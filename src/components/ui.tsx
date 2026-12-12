@@ -64,13 +64,14 @@ export function useConfirm() {
   return { ask, node };
 }
 
-export function Kpi({ dot, label, value, hint, onClick }: { dot: string; label: string; value: number; hint?: string; onClick?: () => void }) {
+/** value null = cannot be computed from the records: shown as "—", never as 0 */
+export function Kpi({ dot, label, value, hint, onClick, unit }: { dot: string; label: string; value: number | null; hint?: string; onClick?: () => void; unit?: string }) {
   const { nf } = useI18n();
   const Tag = onClick ? "button" : "div";
   return (
     <Tag className="kpi glass" onClick={onClick}>
       <div className="lab"><i className={`dot d-${dot}`} />{label}</div>
-      <div className="val num">{nf(value)}</div>
+      <div className="val num">{value === null ? "—" : nf(value)}{value !== null && unit ? <small> {unit}</small> : null}</div>
       {hint && <div className="hint">{hint}</div>}
     </Tag>
   );

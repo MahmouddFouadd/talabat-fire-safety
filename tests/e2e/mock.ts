@@ -17,6 +17,52 @@ export const USERS = {
 const LOGIN: Record<keyof typeof USERS, string> = { admin: "admin01", tech: "tech002", bm: "bm1", rf: "rf1", ac: "ac1" };
 type Row = Record<string, unknown>;
 
+/** dashboard views "stored on the server": shared by every page / browser context of a test worker,
+    so a view saved in one session is there in the next (reset with resetDashViews()). */
+export const dashViews: Row[] = [];
+export function resetDashViews() { dashViews.length = 0; }
+const me_ = (uid: string) => (fx("staff") as Row[]).find((x) => x.auth_user_id === uid);
+
+/** maint_dashboard computed from the fault / due fixtures with the server's rules (zone filter included) */
+function maintDashboard(zone: string | null) {
+  const zones = fx("zones") as Row[]; const now = Date.now(); const day = 86400_000;
+  const f = (fx("asset_faults") as Row[]).filter((x) => !zone || x.zone_id === zone);
+  const d = (fx("maintenance_due") as Row[]).filter((x) => !zone || x.zone_id === zone);
+  const ts = (v: unknown) => Date.parse(String(v));
+  const resolved90 = f.filter((x) => x.status === "resolved" && ts(x.resolved_at) >= now - 90 * day);
+  const prev = new Map<string, number>(); let repeat = 0;
+  for (const x of [...(fx("asset_faults") as Row[])].sort((a, b) => ts(a.reported_at) - ts(b.reported_at))) {
+    const p = prev.get(String(x.asset_id));
+    if (p !== undefined && ts(x.reported_at) - p <= 30 * day && ts(x.reported_at) >= now - 30 * day && (!zone || x.zone_id === zone)) repeat++;
+    prev.set(String(x.asset_id), ts(x.reported_at));
+  }
+  const active = f.filter((x) => x.status !== "resolved");
+  const cnt = <T,>(l: T[], k: (x: T) => string) => l.reduce((m, x) => m.set(k(x), (m.get(k(x)) ?? 0) + 1), new Map<string, number>());
+  const byZone = cnt(active, (x) => String(x.zone_id));
+  const types = new Set(f.map((x) => String(x.type_code)));
+  const due: Record<string, Row> = {};
+  for (const c of ["refrigeration", "ac"]) {
+    const l = d.filter((x) => x.category === c); if (!l.length) continue;
+    due[c] = { units: l.length, ...Object.fromEntries(["ok", "due", "overdue", "no_plan"].map((k) => [k, l.filter((x) => x.status === k).length])) };
+  }
+  const notes = fx("notifications") as Row[];
+  const unread24 = notes.filter((n) => !n.read_at && ts(n.created_at) < now - day);
+  return {
+    faults: { open: f.filter((x) => x.status === "open").length, in_progress: f.filter((x) => x.status === "in_progress").length,
+      resolved_30d: f.filter((x) => x.status === "resolved" && ts(x.resolved_at) >= now - 30 * day).length, reported_30d: f.filter((x) => ts(x.reported_at) >= now - 30 * day).length,
+      repeat_30d: repeat, resolved_90d: resolved90.length,
+      avg_resolution_hours: resolved90.length ? Math.round((resolved90.reduce((a, x) => a + ts(x.resolved_at) - ts(x.reported_at), 0) / resolved90.length / 3600_000) * 10) / 10 : null },
+    by_zone: [...byZone].map(([id, n]) => { const z = zones.find((x) => x.id === id)!; return { id, code: z.code, name_ar: z.name_ar, name_en: z.name_en, active: n }; }).sort((a, b) => b.active - a.active),
+    by_type: [...types].map((tc) => ({ type_code: tc, active: active.filter((x) => x.type_code === tc).length, last_90d: f.filter((x) => x.type_code === tc && ts(x.reported_at) >= now - 90 * day).length })),
+    due,
+    overdue_units: d.filter((x) => x.status === "overdue" || x.status === "due").sort((a, b) => String(b.status).localeCompare(String(a.status))).slice(0, 8)
+      .map((x) => ({ asset_id: x.asset_id, label: x.label, store_code: x.store_code, store_name: x.store_name, category: x.category, days_overdue: x.days_overdue, status: x.status })),
+    recent: active.sort((a, b) => ts(b.reported_at) - ts(a.reported_at)).slice(0, 6)
+      .map((x) => ({ id: x.id, fault_code: x.fault_code, asset_label: x.asset_label, store_code: x.store_code, status: x.status, reported_at: x.reported_at, description: x.description })),
+    notifications: { unread_24h: unread24.length, recipients_24h: new Set(unread24.map((n) => n.recipient_id)).size, sent_7d: notes.filter((n) => ts(n.created_at) >= now - 7 * day).length },
+  };
+}
+
 /** Same rule as public.can_access_assets(): which stores / categories a maintenance user may see. */
 function maintScope(uid: string): { stores: Set<string>; category: string | null } | null {
   const me = (fx("staff") as Row[]).find((s) => s.auth_user_id === uid);
@@ -45,7 +91,7 @@ function applyFilters(rows: Record<string, unknown>[], params: URLSearchParams, 
     else if (table === "zone_technicians") out = out.filter((r) => r.staff_id === me.id);
     else if (["assets", "asset_faults", "asset_maintenance", "asset_audits"].includes(table))
       out = out.filter((r) => scope.stores.has(String(r.store_code)) && (!scope.category || r.category === undefined || r.category === scope.category));
-    else if (!["zones", "app_settings", "equipment_types", "notifications", "asset_fault_events", "asset_photos", "maintenance_plans"].includes(table)) out = [];
+    else if (!["zones", "app_settings", "equipment_types", "notifications", "asset_fault_events", "asset_photos", "maintenance_plans", "dashboard_layouts"].includes(table)) out = [];
   }
   if (table === "notifications") {
     const me = (fx("staff") as Row[]).find((s) => s.auth_user_id === uid);
@@ -130,6 +176,31 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
       if (fn === "submit_asset_audit") return json({ id: "a1000009-0000-4000-8000-000000000000", replayed: false, week_start: "2026-12-12" });
       if (fn === "add_periodic_maintenance") return json({ id: "m0000010-0000-4000-8000-000000000000", replayed: false });
       if (fn === "capture_weekly_snapshots") return json(0);
+      if (fn === "maint_dashboard") {
+        if (me_(uid)?.role !== "admin") return json({ code: "P0001", message: "NOT_AUTHORIZED" }, 400);
+        return json(maintDashboard((rpcCalls[rpcCalls.length - 1].body.p_zone as string | null) ?? null));
+      }
+      if (fn === "save_dashboard_layout" || fn === "delete_dashboard_layout" || fn === "set_default_dashboard_layout") {
+        const me = me_(uid)!; const b = rpcCalls[rpcCalls.length - 1].body as { p_id: string | null; p_name?: string; p_layout?: unknown; p_make_default?: boolean };
+        const mine = dashViews.filter((v) => v.staff_id === me.id);
+        const err = (m: string) => json({ code: "P0001", message: m }, 400);
+        const setDefault = (id: string) => { for (const v of dashViews) if (v.staff_id === me.id) v.is_default = v.id === id; };
+        if (fn === "delete_dashboard_layout") {
+          const i = dashViews.findIndex((v) => v.id === b.p_id && v.staff_id === me.id); if (i < 0) return err("NOT_FOUND");
+          const [gone] = dashViews.splice(i, 1); const rest = dashViews.filter((v) => v.staff_id === me.id);
+          if (gone.is_default && rest[0]) rest[0].is_default = true;
+          return json(null, 204);
+        }
+        if (fn === "set_default_dashboard_layout") { if (!mine.some((v) => v.id === b.p_id)) return err("NOT_FOUND"); setDefault(b.p_id!); return json(null, 204); }
+        const name = String(b.p_name ?? "").trim();
+        if (mine.some((v) => v.name === name && v.id !== b.p_id)) return err("NAME_TAKEN");
+        let v = mine.find((x) => x.id === b.p_id);
+        if (b.p_id && !v) return err("NOT_FOUND");
+        if (!v) { v = { id: `d${String(dashViews.length + 1).padStart(7, "0")}-0000-4000-8000-000000000000`, staff_id: me.id, is_default: false, created_at: new Date().toISOString() }; dashViews.push(v); }
+        Object.assign(v, { name, layout: b.p_layout, updated_at: new Date().toISOString() });
+        if (b.p_make_default || !dashViews.some((x) => x.staff_id === me.id && x.is_default)) setDefault(String(v.id));
+        return json(v.id);
+      }
       if (fn === "notification_overview") {
         const me = (fx("staff") as Row[]).find((x) => x.auth_user_id === uid);
         return me?.role === "admin" ? json(fx(fn)) : json({ code: "P0001", message: "NOT_AUTHORIZED" }, 400);
@@ -153,7 +224,8 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
         return json(null, 201);
       }
       let rows: Record<string, unknown>[] = [];
-      try { rows = fx(table); } catch { rows = []; }
+      if (table === "dashboard_layouts") rows = dashViews.filter((v) => v.staff_id === me_(uid)?.id).map((v) => ({ ...v }));   // RLS: own views
+      else try { rows = fx(table); } catch { rows = []; }
       rows = applyFilters(rows, url.searchParams, uid, table);
       const total = rows.length;
       const offset = Number(url.searchParams.get("offset") ?? 0); const limit = Number(url.searchParams.get("limit") ?? 100000);

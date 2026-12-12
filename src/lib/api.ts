@@ -77,7 +77,7 @@ export const useLatestPerStore = () => useQuery({
   },
 });
 
-export interface IssueFilter { status?: string; priority?: string; zone?: string; store?: string; page: number; }
+export interface IssueFilter { status?: string; priority?: string; zone?: string; store?: string; equipment?: string; page: number; }
 export const useIssues = (f: IssueFilter) => useQuery({
   queryKey: ["issues", f], placeholderData: keepPreviousData,
   queryFn: async () => {
@@ -88,6 +88,7 @@ export const useIssues = (f: IssueFilter) => useQuery({
     if (f.priority) b = b.eq("priority", f.priority);
     if (f.zone) b = b.eq("stores.zone_id", f.zone);
     if (f.store) b = b.eq("store_code", f.store);
+    if (f.equipment) b = b.eq("equipment", f.equipment);
     const { data, error, count } = await b;
     if (error) throw error;
     return { rows: data as (Issue & { stores: { name: string; zone_id: string } })[], count: count ?? 0 };

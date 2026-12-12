@@ -18,6 +18,7 @@ const Settings = lazy(() => import("./pages/admin/Settings"));
 const Audit = lazy(() => import("./pages/admin/Audit"));
 const Assets = lazy(() => import("./pages/admin/Assets"));
 const Weekly = lazy(() => import("./pages/admin/Weekly"));
+const Due = lazy(() => import("./pages/admin/Due"));
 const Labels = lazy(() => import("./pages/admin/Labels"));
 const NotificationMonitor = lazy(() => import("./pages/admin/Notifications"));
 const BranchPage = lazy(() => import("./pages/admin/Places").then((m) => ({ default: m.BranchPage })));
@@ -70,6 +71,7 @@ export default function App() {
           <Route path="/admin/audit" element={<AdminOnly><Audit /></AdminOnly>} />
           <Route path="/admin/assets" element={<AdminOnly><Assets /></AdminOnly>} />
           <Route path="/admin/weekly" element={<AdminOnly><Weekly /></AdminOnly>} />
+          <Route path="/admin/due" element={<AdminOnly><Due /></AdminOnly>} />
           <Route path="/admin/labels" element={<AdminOnly><Labels /></AdminOnly>} />
           <Route path="/admin/notifications" element={<AdminOnly><NotificationMonitor /></AdminOnly>} />
           <Route path="/admin/branch/:code" element={<AdminOnly><BranchPage /></AdminOnly>} />

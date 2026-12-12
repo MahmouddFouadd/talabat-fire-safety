@@ -63,7 +63,7 @@ export function useZoneTechMutations() {
 }
 
 /* ── refrigeration faults ── */
-export interface FaultFilter { status?: FaultStatus | "active" | null; store?: string | null; zone?: string | null; asset?: string | null; from?: string | null; to?: string | null }
+export interface FaultFilter { status?: FaultStatus | "active" | null; store?: string | null; zone?: string | null; asset?: string | null; type?: string | null; from?: string | null; to?: string | null }
 export const useFaults = (f: FaultFilter = {}) => useQuery({
   queryKey: ["faults", f],
   queryFn: async () => {
@@ -72,6 +72,7 @@ export const useFaults = (f: FaultFilter = {}) => useQuery({
     if (f.store) b = b.eq("store_code", f.store);
     if (f.zone) b = b.eq("zone_id", f.zone);
     if (f.asset) b = b.eq("asset_id", f.asset);
+    if (f.type) b = b.eq("type_code", f.type);
     if (f.from) b = b.gte("reported_at", `${f.from}T00:00:00+02:00`);
     if (f.to) b = b.lte("reported_at", `${f.to}T23:59:59+02:00`);
     return q<AssetFault[]>(b);

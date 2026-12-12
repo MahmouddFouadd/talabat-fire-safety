@@ -9,6 +9,7 @@ import { download, toCsv } from "../../lib/csv";
 import { Crumbs } from "../../components/Crumbs";
 import { useAuth } from "../../lib/auth";
 import { useFault, useFaultMutations, useFaults } from "../../lib/maint";
+import { repeatFaults } from "../../lib/rules";
 import { discardPhotos, newId, uploadPhotos } from "../../lib/photos";
 import { useI18n, type TKey } from "../../lib/i18n";
 import type { AssetFault, FaultStatus } from "../../lib/types";
@@ -18,22 +19,27 @@ export function FaultStatusPill({ s }: { s: FaultStatus }) {
   const { t } = useI18n();
   return <span className={`pill ${PILL[s]}`} data-status={s}>{t(`is_${s}` as TKey)}</span>;
 }
+const cairoDaysAgo = (n: number) => new Date(Date.now() - n * 86400_000).toLocaleDateString("en-CA", { timeZone: "Africa/Cairo" });
 export function useWhen() {
   const { lang } = useI18n();
   return (iso: string | null | undefined) => iso ? new Intl.DateTimeFormat(lang === "ar" ? "ar-EG" : "en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo" }).format(new Date(iso)) : "—";
 }
 
 /** Faults list: branch manager → own branch; refrigeration technician → own zones; admin → all (RLS decides).
-    Filters live in the URL (?status=&store=&zone=&asset=&from=&to=) so dashboard links open a filtered list. */
+    Filters live in the URL (?status=&store=&zone=&asset=&type=&from=&to=&repeat=1) so dashboard links open a filtered list.
+    repeat=1: faults reported in the last 30 days on a unit that had another fault in the 30 days before (same rule as maint_dashboard). */
 export default function Faults() {
   const { t, nf } = useI18n();
   const { staff } = useAuth();
   const nav = useNavigate();
   const [sp, setSp] = useSearchParams();
   const status = (sp.get("status") ?? "active") as "all" | "active" | FaultStatus;
-  const f = { status: status === "all" ? null : status, store: sp.get("store"), zone: sp.get("zone"), asset: sp.get("asset"), from: sp.get("from"), to: sp.get("to") };
+  const repeat = sp.get("repeat") === "1";
+  const f = { status: status === "all" || repeat ? null : status, store: sp.get("store"), zone: sp.get("zone"), asset: sp.get("asset"), type: sp.get("type"),
+    from: repeat ? cairoDaysAgo(60) : sp.get("from"), to: repeat ? null : sp.get("to") };
   const set = (k: string, v: string | null) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n, { replace: true }); };
   const list = useFaults(f);
+  const rows = useMemo(() => (repeat ? repeatFaults(list.data ?? []) : list.data ?? []), [list.data, repeat]);
   const stores = useStores(); const zones = useZones();
   const name = useMemo(() => new Map((stores.data ?? []).map((s) => [s.store_code, s.name])), [stores.data]);
   const when = useWhen();
@@ -42,15 +48,15 @@ export default function Faults() {
   const title = staff?.role === "branch_manager" ? t("myReports") : t("fridgeFaults");
   const exportCsv = () => {
     const head = ["code", "status", "store_code", "store", "unit", "description", "reporter", "reported_at", "resolved_at", "resolution"];
-    const rows = (list.data ?? []).map((x) => [x.fault_code, x.status, x.store_code, name.get(x.store_code) ?? "", x.asset_label, x.description, x.reporter_name,
+    const csvRows = rows.map((x) => [x.fault_code, x.status, x.store_code, name.get(x.store_code) ?? "", x.asset_label, x.description, x.reporter_name,
       x.reported_at, x.resolved_at, x.resolution_notes]);
-    download(`refrigeration-faults-${new Date().toISOString().slice(0, 10)}.csv`, toCsv([head, ...rows]));
+    download(`refrigeration-faults-${new Date().toISOString().slice(0, 10)}.csv`, toCsv([head, ...csvRows]));
   };
 
   return (
     <Shell title={title} actions={<>
       {canReport && <button className="btn pri" onClick={() => nav("/faults/new")} data-testid="new-fault"><Icon name="bell" size={16} />{t("reportFault")}</button>}
-      {isAdmin && !!list.data?.length && <button className="btn" onClick={exportCsv} data-testid="faults-export"><Icon name="download" size={16} />{t("export")}</button>}
+      {isAdmin && !!rows.length && <button className="btn" onClick={exportCsv} data-testid="faults-export"><Icon name="download" size={16} />{t("export")}</button>}
     </>}>
       {isAdmin && <Crumbs items={[{ to: "/admin", label: t("dashboard") }, { label: t("fridgeFaults") }]} />}
       <div className="segpills" role="group" aria-label={t("status")} style={{ marginBottom: 10 }}>
@@ -69,11 +75,13 @@ export default function Faults() {
             {stores.data?.map((s) => <option key={s.store_code} value={s.store_code}>{s.name} · {s.store_code}</option>)}
           </select>
           {f.asset && <button className="pill p-info" onClick={() => set("asset", null)}>{t("oneUnit")} ×</button>}
+          {f.type && <button className="pill p-info" onClick={() => set("type", null)} data-testid="clear-type">{t(`t_${f.type}` as TKey)} ×</button>}
+          {repeat && <button className="pill p-warn" onClick={() => set("repeat", null)} data-testid="clear-repeat">{t("repeatFaults")} ×</button>}
         </div>
       )}
-      {list.isLoading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={() => list.refetch()} /> : !list.data?.length ? <Empty text={t("noFaults")} /> : (
+      {list.isLoading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={() => list.refetch()} /> : !rows.length ? <Empty text={t("noFaults")} /> : (
         <div className="rowlist" data-testid="fault-list">
-          {list.data.map((x) => (
+          {rows.map((x) => (
             <Link key={x.id} to={`/faults/${x.id}`} className="rowitem">
               <span style={{ minWidth: 0, display: "grid", gap: 2 }}>
                 <b><span className="num">{x.asset_label}</span> · {name.get(x.store_code) ?? x.store_code} <span className="code num">{x.store_code}</span></b>
