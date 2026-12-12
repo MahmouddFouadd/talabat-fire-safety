@@ -17,6 +17,7 @@ const Staff = lazy(() => import("./pages/admin/Staff"));
 const Settings = lazy(() => import("./pages/admin/Settings"));
 const Audit = lazy(() => import("./pages/admin/Audit"));
 const Assets = lazy(() => import("./pages/admin/Assets"));
+const Weekly = lazy(() => import("./pages/admin/Weekly"));
 const MaintHome = lazy(() => import("./pages/maint/Home"));
 const ReportFault = lazy(() => import("./pages/maint/ReportFault"));
 const Faults = lazy(() => import("./pages/maint/Faults"));
@@ -64,6 +65,7 @@ export default function App() {
           <Route path="/admin/settings" element={<AdminOnly><Settings /></AdminOnly>} />
           <Route path="/admin/audit" element={<AdminOnly><Audit /></AdminOnly>} />
           <Route path="/admin/assets" element={<AdminOnly><Assets /></AdminOnly>} />
+          <Route path="/admin/weekly" element={<AdminOnly><Weekly /></AdminOnly>} />
           <Route path="/tech" element={<FireOnly><MyStores /></FireOnly>} />
           <Route path="/tech/history" element={<FireOnly><Inspections techMode /></FireOnly>} />
           <Route path="/tech/inspect/:code" element={<FireOnly><Inspect /></FireOnly>} />

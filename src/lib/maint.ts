@@ -2,7 +2,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import { useInvalidate } from "./api";
-import type { AppNotification, Asset, AssetFault, AssetHistoryFull, DueRow, MaintenancePlan, AssetPhoto, AssetType, FaultEventRow, FaultStatus, ZoneTech } from "./types";
+import type { AppNotification, Asset, AssetFault, AssetHistoryFull, DueRow, MaintenancePlan, WeeklyAchievement, AssetPhoto, AssetType, FaultEventRow, FaultStatus, ZoneTech } from "./types";
 
 async function q<T>(p: PromiseLike<{ data: unknown; error: unknown }>): Promise<T> {
   const { data, error } = await p;
@@ -155,4 +155,13 @@ export function useServiceMutations() {
       onSuccess: done,
     }),
   };
+}
+
+/* ── weekly achievement (Saturday → Friday, Cairo) ── */
+export const useWeekly = (week: string | null) => useQuery({
+  queryKey: ["weekly", week ?? "current"], queryFn: () => q<WeeklyAchievement>(supabase.rpc("weekly_achievement", { p_week: week })),
+});
+export function useCaptureWeeks() {
+  const inv = useInvalidate();
+  return useMutation({ mutationFn: () => q<number>(supabase.rpc("capture_weekly_snapshots", {})), onSuccess: (n) => { if (n) inv("weekly"); } });
 }

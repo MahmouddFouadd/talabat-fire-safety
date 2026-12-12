@@ -40,6 +40,10 @@ export const arExtra = {
   plans: "خطط الصيانة الوقائية", planHint: "حدد كل كام يوم لازم كل نوع يتراجع/يتعمله صيانة. من غير خطة مفيش ميعاد مستحق.", intervalDays: "كل كام يوم",
   noPlanSet: "مش محددة", audits: "المراجعات", doAudit: "مراجعة التلاجة", doPeriodic: "تسجيل صيانة دورية", daysLate: "يوم تأخير",
   auditTemp: "الحرارة", auditDigital: "الديجيتال", auditCleaning: "الصيانة والنظافة",
+  // weekly achievement
+  weeklyAchievement: "إنجاز الأسبوع", storesWord: "فرع", byMe: "بإيدي", prevWeek: "الأسبوع اللي فات", nextWeek: "الأسبوع الجاي", currentWeek: "الأسبوع الحالي",
+  archivedWeek: "محفوظ في الأرشيف", liveNotArchived: "لسه متحفظش", archive: "الأرشيف", lateCapture: "الأسبوع ده اتحفظ متأخر: الأهداف محسوبة على التعيينات يوم الحفظ.",
+  disc_fire: "السلامة من الحريق", disc_refrigeration: "التبريد", disc_ac: "التكييف", myWeek: "إنجازي الأسبوع ده",
 };
 export const enExtra: typeof arExtra = {
   alOverallAuto: "Overall system status (calculated)", alOverallAutoHint: "All items healthy = working normally. Any faulty item = fault exists.",
@@ -75,4 +79,7 @@ export const enExtra: typeof arExtra = {
   plans: "Preventive maintenance plans", planHint: "Set how often each type must be audited / serviced. Without a plan nothing is due.", intervalDays: "Every N days",
   noPlanSet: "Not set", audits: "Audits", doAudit: "Audit refrigerator", doPeriodic: "Record periodic maintenance", daysLate: "days late",
   auditTemp: "Temperature", auditDigital: "Digital", auditCleaning: "Maintenance & cleaning",
+  weeklyAchievement: "Weekly achievement", storesWord: "stores", byMe: "by me", prevWeek: "Previous week", nextWeek: "Next week", currentWeek: "Current week",
+  archivedWeek: "Archived", liveNotArchived: "Not archived yet", archive: "Archive", lateCapture: "This week was archived late: targets use the assignments of the archive day.",
+  disc_fire: "Fire safety", disc_refrigeration: "Refrigeration", disc_ac: "Air conditioning", myWeek: "My progress this week",
 };
