@@ -6,7 +6,7 @@ export const arExtra = {
   itemComment: "تعليق على العطل", itemCommentReq: "اكتب تعليق للبند ده لأنه فيه عطل.",
   // week
   // roles
-  role_admin: "مدير النظام", role_technician: "فني سلامة من الحريق", role_branch_manager: "مدير فرع", role_refrigeration_tech: "فني تبريد", role_ac_tech: "فني تكييف",
+  role_admin: "مدير النظام", role_technician: "فني كهرباء", role_branch_manager: "مدير فرع", role_refrigeration_tech: "فني تبريد", role_ac_tech: "فني تكييف",
   branch: "الفرع", branchHint: "مدير الفرع بيبلّغ عن أعطال معدات الفرع ده بس.", branchRequired: "اختار الفرع لمدير الفرع.",
   // equipment registry
   maintEquipment: "معدات التبريد والتكييف", fridgeEquipment: "معدات التبريد", acEquipment: "التكييفات", zoneTechs: "فنيين المناطق",
@@ -67,7 +67,7 @@ export const arExtra = {
 export const enExtra: typeof arExtra = {
   alOverallAuto: "Overall system status (calculated)", alOverallAutoHint: "All items healthy = working normally. Any faulty item = fault exists.",
   itemComment: "Fault comment", itemCommentReq: "Write a comment for this item because it has a fault.",
-  role_admin: "Administrator", role_technician: "Fire safety technician", role_branch_manager: "Branch manager", role_refrigeration_tech: "Refrigeration technician", role_ac_tech: "AC technician",
+  role_admin: "Administrator", role_technician: "Electrical technician", role_branch_manager: "Branch manager", role_refrigeration_tech: "Refrigeration technician", role_ac_tech: "AC technician",
   branch: "Branch", branchHint: "A branch manager reports faults for this branch only.", branchRequired: "Choose the branch for a branch manager.",
   maintEquipment: "Refrigeration & AC equipment", fridgeEquipment: "Refrigeration", acEquipment: "Air conditioners", zoneTechs: "Zone technicians",
   t_RE: "Refrigerator", t_FR: "Freezer", t_WC: "Walk-in chiller", t_WF: "Walk-in freezer", t_FRESH: "Fresh room", t_AC: "Air conditioner",

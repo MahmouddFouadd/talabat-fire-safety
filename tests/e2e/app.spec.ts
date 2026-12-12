@@ -182,6 +182,8 @@ test("admin user form: branch manager needs a branch", async ({ page }) => {
   await login(page, "admin");
   await page.goto("./#/admin/staff");
   await expect(page.getByText("مدير فرع").first()).toBeAttached();   // role column is hidden in the phone card layout
+  await expect(page.getByText("فني كهرباء").first()).toBeAttached();   // the "technician" role is shown as electrical technician
+  await expect(page.getByText("فني سلامة من الحريق")).toHaveCount(0);
   await page.getByRole("button", { name: /إضافة مستخدم|إضافة/ }).first().click();
   const dlg = page.getByRole("dialog");
   await dlg.getByRole("combobox").first().selectOption("branch_manager");

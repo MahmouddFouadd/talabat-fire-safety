@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 1.17.0 — 2026-12-12 (technician role title)
+- The "technician" role is now shown as "فني كهرباء / Electrical technician" (was "فني سلامة من الحريق / Fire safety technician") everywhere: staff list and form, the user's own header, notifications and fault history. Display text only: the stored role value stays `technician`, so no database change, accounts and history are untouched.
+
 ## 1.16.0 — 2026-12-12 (refrigeration technicians per zone: no fixed limit)
 - No fixed number of refrigeration technicians in the code. Each zone has an optional maximum set by the admin in the zone settings (Zones → Edit → "Max refrigeration technicians"); empty = no limit.
 - Zones that exist when migration 20 is applied keep today's limit of 2 until the admin changes it. Zones created later have no limit.
