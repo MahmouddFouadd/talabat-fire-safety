@@ -302,3 +302,67 @@ test("AC technician cannot open refrigeration faults", async ({ page }) => {
   await page.goto("./#/faults/new");
   await expect(page).toHaveURL(/#\/m$/);
 });
+
+test("refrigeration technician audits a unit with the sheet's readings and photos", async ({ page }, info) => {
+  await login(page, "rf");
+  await expect(page.getByTestId("due-summary")).toContainText("متأخرة");               // preventive plan: overdue units flagged
+  await page.getByRole("link", { name: /^RE-1 — مراجعة التلاجة \(متأخرة\)/ }).first().click();
+  await expect(page).toHaveURL(/#\/service\/a0000001/);
+  const f = page.getByTestId("audit-form");
+  rpcCalls.length = 0;
+  await page.getByTestId("audit-save").click();
+  await expect(f.getByText("اختار الحالة.")).toBeVisible();
+  expect(rpcCalls.find((c) => c.fn === "submit_asset_audit")).toBeUndefined();
+  await f.getByRole("button", { name: "بها مشكلة" }).click();
+  await page.getByTestId("audit-notes").fill("الكاوتش مقطوع");
+  await page.getByTestId("audit-temp").fill("6°C");
+  await page.getByTestId("audit-temp-photo-input").setInputFiles(JPEG);
+  await page.getByTestId("audit-digital").fill("5.9");
+  await page.getByTestId("audit-digital-photo-input").setInputFiles(JPEG);
+  await page.getByTestId("audit-cleaning").fill("تنظيف المكثف");
+  await page.getByTestId("audit-cleaning-photo-input").setInputFiles(JPEG);
+  await page.getByTestId("audit-save").click();
+  await expect(f.getByText("مطلوب صورتين.")).toBeVisible();                             // cleaning needs two photos
+  await page.getByTestId("audit-cleaning-photo-input").setInputFiles({ ...JPEG, name: "c2.jpg" });
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-rf-audit.png`, fullPage: true });
+  uploads.length = 0;
+  await page.getByTestId("audit-save").click();
+  await expect.poll(() => rpcCalls.find((c) => c.fn === "submit_asset_audit")?.body).toBeTruthy();
+  const p = rpcCalls.find((c) => c.fn === "submit_asset_audit")!.body.p as Record<string, unknown>;
+  expect(p).toMatchObject({ asset_id: "a0000001-0000-4000-8000-000000000000", condition: "problem", notes: "الكاوتش مقطوع", temp_reading: "6°C", digital_reading: "5.9", cleaning_notes: "تنظيف المكثف" });
+  expect([(p.temp_photos as string[]).length, (p.digital_photos as string[]).length, (p.cleaning_photos as string[]).length]).toEqual([1, 1, 2]);
+  expect(uploads).toHaveLength(4);
+  await expect(page).toHaveURL(/#\/asset\/a0000001/);
+});
+
+test("AC technician records periodic maintenance with a photo only", async ({ page }) => {
+  await login(page, "ac");
+  await page.getByRole("link", { name: /^AC 1 — تسجيل صيانة دورية/ }).click();
+  rpcCalls.length = 0;
+  await page.getByTestId("ac-save").click();
+  await expect(page.getByTestId("ac-form").getByText("لازم صورة واحدة على الأقل.")).toBeVisible();
+  await page.getByTestId("ac-photo-input").setInputFiles(JPEG);
+  await page.getByTestId("ac-save").click();
+  await expect.poll(() => rpcCalls.find((c) => c.fn === "add_periodic_maintenance")?.body).toBeTruthy();
+  const p = rpcCalls.find((c) => c.fn === "add_periodic_maintenance")!.body.p as { asset_id: string; photos: string[]; notes: string | null };
+  expect(p.asset_id).toBe("a0000008-0000-4000-8000-000000000000");
+  expect(p.photos).toHaveLength(1);
+  expect(p.notes).toBeNull();
+});
+
+test("admin sets preventive maintenance intervals; unit history shows audits and due status", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("./#/admin/assets?tab=plans");
+  await expect(page.getByTestId("plan-RE")).toContainText("كل كام يوم: 7");
+  await expect(page.getByTestId("plan-FR")).toContainText("مش محددة");
+  writes.length = 0;
+  await page.getByTestId("plan-FR").getByRole("textbox").fill("14");
+  await page.getByTestId("plan-FR").getByRole("button", { name: "حفظ" }).click();
+  await expect.poll(() => writes.find((w) => w.table === "maintenance_plans")?.body).toEqual({ type_code: "FR", interval_days: 14, active: true });
+  await noHorizontalOverflow(page);
+  await page.goto("./#/asset/a0000004-0000-4000-8000-000000000000");
+  await expect(page.getByTestId("history-due")).toContainText("مستحقة");
+  await expect(page.getByTestId("history-audits")).toContainText("4°C");
+  await expect(page.getByTestId("history-audits").locator("img")).toHaveCount(4);
+});

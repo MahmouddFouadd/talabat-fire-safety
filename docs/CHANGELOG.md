@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 1.10.0 — 2026-12-12 (refrigeration audit, AC periodic maintenance, preventive plans)
+- Refrigeration technician audits a unit following the handwritten sheet: condition (OK / has a problem), refrigerator temperature (text + 1 photo), digital reading (text + 1 photo), periodic maintenance & cleaning (text + 2 photos). Enforced in `submit_asset_audit()`; idempotent; stored per Saturday week. No temperature limits are applied (the sheet defines none). Assumption: "has a problem" needs a description.
+- AC technician records periodic maintenance with a photo only (1–4 photos, optional note) — `add_periodic_maintenance()`.
+- Preventive maintenance: the admin sets "every N days" per unit type (*Refrigeration & AC equipment → Preventive maintenance plans*). No defaults are shipped. `maintenance_due()` gives each unit in the caller's scope its last service, next due date and status (on schedule / due / overdue / no plan).
+- Technician home: units link straight to the audit / service form and are marked due / overdue, with a summary banner. Unit history shows audits with their photos and the due status.
+- 32 new SQL checks (tests/sql/60_audit_ac_plans_tests.sql), 3 new e2e tests.
+
 ## 1.9.0 — 2026-12-12 (refrigeration faults, photos, notifications, unit history)
 - Branch manager reports a fault in four steps: refrigerator type (only types registered at the branch) → number → comment → photo (1–4, mandatory). `report_fault()` checks the branch on the server (a manager cannot report for another branch), is idempotent (`client_id`) and records reporter / branch / zone / unit / time from the login, not from the phone.
 - Notifications are stored permanently (`notifications`, read state only): a new fault goes to the zone's refrigeration technicians and every admin (branch, zone, unit, problem, reporter, time); each status change goes to the reporter and the admins. Bell with unread count + inbox page (refreshed every minute and on focus). No push/SMS yet.

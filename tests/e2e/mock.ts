@@ -45,7 +45,7 @@ function applyFilters(rows: Record<string, unknown>[], params: URLSearchParams, 
     else if (table === "zone_technicians") out = out.filter((r) => r.staff_id === me.id);
     else if (["assets", "asset_faults", "asset_maintenance", "asset_audits"].includes(table))
       out = out.filter((r) => scope.stores.has(String(r.store_code)) && (!scope.category || r.category === undefined || r.category === scope.category));
-    else if (!["zones", "app_settings", "equipment_types", "notifications", "asset_fault_events", "asset_photos"].includes(table)) out = [];
+    else if (!["zones", "app_settings", "equipment_types", "notifications", "asset_fault_events", "asset_photos", "maintenance_plans"].includes(table)) out = [];
   }
   if (table === "notifications") {
     const me = (fx("staff") as Row[]).find((s) => s.auth_user_id === uid);
@@ -126,6 +126,13 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
       if (fn === "report_fault") return json({ id: "f0000001-0000-4000-8000-000000000000", code: "RF-261212-NEW01", replayed: false, notified: 3 });
       if (fn === "add_repair") return json({ id: "m0000009-0000-4000-8000-000000000000", replayed: false });
       if (fn === "mark_notifications_read") return json(1);
+      if (fn === "submit_asset_audit") return json({ id: "a1000009-0000-4000-8000-000000000000", replayed: false, week_start: "2026-12-12" });
+      if (fn === "add_periodic_maintenance") return json({ id: "m0000010-0000-4000-8000-000000000000", replayed: false });
+      if (fn === "maintenance_due") {
+        // same scope rule as the server: stores the user may see, and the user's discipline
+        const scope = maintScope(uid); const cat = (rpcCalls[rpcCalls.length - 1].body.p_category as string | null) ?? null;
+        return json((fx(fn) as Row[]).filter((r) => (!cat || r.category === cat) && (!scope || (scope.stores.has(String(r.store_code)) && (!scope.category || r.category === scope.category)))));
+      }
       return json(fx(fn));
     }
     if (url.pathname.startsWith("/rest/v1/")) {

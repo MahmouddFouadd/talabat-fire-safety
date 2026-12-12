@@ -65,3 +65,12 @@ export interface AssetHistory {
     events: { kind: string; from: FaultStatus | null; to: FaultStatus | null; note: string | null; actor: string; role: string; at: string }[] }[];
   maintenance: { id: string; kind: "corrective" | "periodic"; fault_id: string | null; notes: string | null; by: string; at: string; photos: string[] }[];
 }
+
+/* ── refrigeration audit, AC periodic maintenance, preventive plans ── */
+export type DueStatus = "ok" | "due" | "overdue" | "no_plan";
+export interface DueRow { asset_id: string; store_code: string; store_name: string; zone_id: string | null; category: AssetCategory; type_code: AssetType; label: string;
+  last_service: string | null; interval_days: number | null; due_date: string | null; days_overdue: number | null; status: DueStatus; }
+export interface MaintenancePlan { type_code: AssetType; interval_days: number; active: boolean; updated_at: string; }
+export interface AuditEntry { id: string; week_start: string; condition: "ok" | "problem"; temp: string; digital: string; cleaning: string; notes: string | null; by: string; at: string;
+  photos: { temp?: string[]; digital?: string[]; cleaning?: string[] }; }
+export interface AssetHistoryFull extends AssetHistory { audits: AuditEntry[]; due: DueRow | null; }
