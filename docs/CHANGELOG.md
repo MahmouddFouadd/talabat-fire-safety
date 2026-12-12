@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 1.9.0 — 2026-12-12 (refrigeration faults, photos, notifications, unit history)
+- Branch manager reports a fault in four steps: refrigerator type (only types registered at the branch) → number → comment → photo (1–4, mandatory). `report_fault()` checks the branch on the server (a manager cannot report for another branch), is idempotent (`client_id`) and records reporter / branch / zone / unit / time from the login, not from the phone.
+- Notifications are stored permanently (`notifications`, read state only): a new fault goes to the zone's refrigeration technicians and every admin (branch, zone, unit, problem, reporter, time); each status change goes to the reporter and the admins. Bell with unread count + inbox page (refreshed every minute and on focus). No push/SMS yet.
+- Refrigeration technician / admin: fault list per scope, start repair, record a repair with photos (`add_repair`, kept as corrective maintenance), resolve (details required), notes. Only an admin reopens; the earlier resolution stays in the log (`asset_fault_events`, never edited).
+- Unit history page (Dashboard/branch → unit): every fault with photos and timeline, every repair, technicians, and analytics — total faults, open, resolved, repeated faults (within 30 days of the previous one), average days between faults, average repair time, last fault. History follows the unit if it moves to another branch.
+- Photos: private Storage bucket `maintenance` (8 MB, JPEG/PNG/WebP), path `<branch>/<unit>/<random>.jpg`, resized to 1600 px on the phone (also drops EXIF/GPS), shown through 1-hour signed links. Storage policies: upload only for units the user may access, view only by whoever may see the unit, delete only by the uploader while the photo is not attached to a record. Failed submissions remove their uploads.
+- All new tables are read-only to the app (RLS select only); every write goes through checked functions. Nothing is deleted.
+- 46 new SQL checks (tests/sql/50_faults_history_tests.sql), 5 new e2e tests; e2e `login()` now waits for the start page (fixes a CI race).
+
 ## 1.8.0 — 2026-12-12 (maintenance roles, zone assignments, equipment registry)
 - New roles: **Branch manager** (linked to one branch), **Refrigeration technician**, **AC technician**. The existing *technician* is the Fire Safety Technician and keeps exactly its old access; fire-safety store access (`can_access_store`) is now limited to admins and fire-safety technicians.
 - `zone_technicians`: many-to-many technician ↔ zone per discipline; 1–2 refrigeration technicians per zone (enforced, race-safe), any number of AC technicians; role must match the discipline. Admin page *Refrigeration & AC equipment → Zone technicians*.

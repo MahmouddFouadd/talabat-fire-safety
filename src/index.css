@@ -360,3 +360,26 @@ table.t tr.click{cursor:pointer} table.t tr.click:hover td{background:var(--surf
 }
 @media (max-width:380px){.g4{gap:10px}.kpi{padding:13px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* maintenance photos / timeline */
+.thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.thumb{position:relative;width:84px;height:84px;border-radius:14px;overflow:hidden;background:var(--surface);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;flex:none}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb .iconbtn{position:absolute;top:4px;inset-inline-end:4px;width:26px;height:26px;min-height:0;font-size:16px;line-height:1;background:rgba(0,0,0,.55);color:#fff}
+.thumb.add{flex-direction:column;gap:4px;font-size:11.5px;color:var(--ink-2);border-style:dashed;border-width:1.5px}
+.tl{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.tl>li{position:relative;padding-inline-start:18px;border-inline-start:2px solid var(--line)}
+.tl>li::before{content:"";position:absolute;inset-inline-start:-6px;top:6px;width:10px;height:10px;border-radius:50%;background:var(--ink-3)}
+.tl>li.t-open::before{background:var(--alarm)} .tl>li.t-in_progress::before{background:var(--caution)} .tl>li.t-resolved::before{background:var(--safe)}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 12px}
+.stat b{display:block;font-size:22px}
+.stat span{font-size:12px;color:var(--ink-3)}
+.bell-dot{position:absolute;top:2px;inset-inline-end:2px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--alarm);color:#fff;font-size:11px;line-height:18px;text-align:center}
+.notif{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);text-align:start;width:100%}
+.notif.unread{border-color:var(--ember);box-shadow:var(--shadow-sm)}
+.notif pre{white-space:pre-wrap;font:inherit;margin:4px 0 0;font-size:13px;color:var(--ink-2)}
+.rowlist{display:grid;gap:8px}
+.rowitem{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;font-size:14px;color:var(--ink);text-decoration:none}
+.rowitem:hover{border-color:var(--ember)}
+.thumb img{font-size:10px}

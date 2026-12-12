@@ -1,0 +1,108 @@
+import { useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { Shell } from "../../components/Shell";
+import { Empty, ErrorBox, Field, Loading, useErrorToast, useToast } from "../../components/ui";
+import { Icon } from "../../components/icons";
+import { PhotoPicker } from "../../components/Photos";
+import { useStores } from "../../lib/api";
+import { useAuth } from "../../lib/auth";
+import { useAssets, useFaultMutations } from "../../lib/maint";
+import { discardPhotos, newId, uploadPhotos } from "../../lib/photos";
+import { useI18n, type TKey } from "../../lib/i18n";
+import { FRIDGE_TYPES, type AssetType } from "../../lib/types";
+
+/** Branch manager: type → number → comment → photo → send. Goes to the zone's refrigeration technicians and the admins. */
+export default function ReportFault() {
+  const { t, nf } = useI18n();
+  const { staff } = useAuth();
+  const [params] = useSearchParams();
+  const nav = useNavigate();
+  const toast = useToast(); const errToast = useErrorToast();
+  const store = staff?.role === "branch_manager" ? staff.branch_code : params.get("store");
+  const stores = useStores(); const assets = useAssets(store);
+  const { report } = useFaultMutations();
+  const [type, setType] = useState<AssetType | null>(null);
+  const [assetId, setAssetId] = useState<string | null>(params.get("asset"));
+  const [desc, setDesc] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [tried, setTried] = useState(false);
+  const clientId = useRef(newId());
+
+  const units = useMemo(() => (assets.data ?? []).filter((a) => a.active && a.category === "refrigeration"), [assets.data]);
+  const pre = units.find((a) => a.id === assetId);
+  const curType = type ?? pre?.type_code ?? null;
+  const types = FRIDGE_TYPES.filter((ty) => units.some((a) => a.type_code === ty));
+  const numbers = units.filter((a) => a.type_code === curType);
+  const unit = units.find((a) => a.id === assetId && a.type_code === curType);
+  const branch = stores.data?.find((s) => s.store_code === store);
+
+  const title = t("reportFault");
+  if (!store) return <Shell title={title}><div className="banner warn">{t("noBranch")}</div></Shell>;
+  if (assets.isLoading || stores.isLoading) return <Shell title={title}><Loading /></Shell>;
+  if (assets.error) return <Shell title={title}><ErrorBox error={assets.error} /></Shell>;
+
+  const missing = !unit ? "chooseUnit" : !desc.trim() ? "faultDescReq" : files.length === 0 ? "photoReq" : null;
+  async function send() {
+    setTried(true);
+    if (missing || !unit || busy) return;
+    let paths: string[] = [];
+    try {
+      setBusy(t("uploading"));
+      paths = await uploadPhotos(unit.store_code, unit.id, files, (d, n) => setBusy(`${t("uploading")} ${nf(d)}/${nf(n)}`));
+      setBusy(t("sending"));
+      const r = await report.mutateAsync({ client_id: clientId.current, asset_id: unit.id, description: desc.trim(), photos: paths });
+      toast(`${t("faultSent")} · ${r.code}`, "ok");
+      nav(`/faults/${r.id}`, { replace: true });
+    } catch (e) {
+      await discardPhotos(paths);
+      clientId.current = newId();
+      errToast(e);
+    } finally { setBusy(null); }
+  }
+
+  return (
+    <Shell title={title}>
+      <p className="muted" style={{ marginTop: 0 }}>{branch?.name ?? store} <span className="code num">{store}</span></p>
+      {units.length === 0 ? <Empty text={t("noEquipment")} /> : (
+        <div className="grid" style={{ maxWidth: 640 }}>
+          <section className="card glass" style={{ padding: 14 }}>
+            <div className="q">1. {t("chooseFridgeType")}</div>
+            <div className="chips" role="group" aria-label={t("chooseFridgeType")} data-testid="fault-type">
+              {types.map((ty) => (
+                <button key={ty} type="button" className="chip" aria-pressed={curType === ty} onClick={() => { setType(ty); setAssetId(null); }}>
+                  <Icon name="fridge" size={16} /> {t(`t_${ty}` as TKey)} <span className="code">{ty === "FRESH" ? "Fresh" : ty}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+          {curType && (
+            <section className="card glass" style={{ padding: 14 }}>
+              <div className="q">2. {t("chooseFridgeNumber")}</div>
+              <div className="chips" role="group" aria-label={t("chooseFridgeNumber")} data-testid="fault-number">
+                {numbers.map((a) => (
+                  <button key={a.id} type="button" className="chip num" style={{ minWidth: 64 }} aria-pressed={assetId === a.id} onClick={() => setAssetId(a.id)}>{a.label}</button>
+                ))}
+              </div>
+            </section>
+          )}
+          {unit && (
+            <section className="card glass" style={{ padding: 14, display: "grid", gap: 10 }}>
+              <div className="q">3. {t("faultDetails")} — <b className="num">{unit.label}</b></div>
+              <Field label={t("faultDesc")} error={tried && !desc.trim() ? t("faultDescReq") : undefined}>
+                <textarea className="input" maxLength={2000} value={desc} onChange={(e) => setDesc(e.target.value)} placeholder={t("faultDescPh")} data-testid="fault-desc" />
+              </Field>
+              <PhotoPicker files={files} onChange={setFiles} label={t("faultPhoto")} testId="fault-photos" />
+              {tried && files.length === 0 && <div className="banner bad" style={{ margin: 0 }}>{t("photoReq")}</div>}
+            </section>
+          )}
+          {tried && missing === "chooseUnit" && <div className="banner bad">{t("chooseUnit")}</div>}
+          <button className="btn pri lg" disabled={!!busy} onClick={send} data-testid="fault-send">
+            <Icon name="bell" size={18} />{busy ?? t("sendFault")}
+          </button>
+          <p className="code" style={{ margin: 0 }}>{t("faultGoesTo")}</p>
+        </div>
+      )}
+    </Shell>
+  );
+}

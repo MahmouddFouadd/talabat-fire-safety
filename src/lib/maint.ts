@@ -2,7 +2,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import { useInvalidate } from "./api";
-import type { Asset, AssetType, ZoneTech } from "./types";
+import type { AppNotification, Asset, AssetFault, AssetHistory, AssetPhoto, AssetType, FaultEventRow, FaultStatus, ZoneTech } from "./types";
 
 async function q<T>(p: PromiseLike<{ data: unknown; error: unknown }>): Promise<T> {
   const { data, error } = await p;
@@ -60,4 +60,64 @@ export function useZoneTechMutations() {
       onSuccess: () => inv("zone-techs"),
     }),
   };
+}
+
+/* ── refrigeration faults ── */
+export const useFaults = (status?: FaultStatus | "active" | null) => useQuery({
+  queryKey: ["faults", status ?? "*"],
+  queryFn: async () => {
+    let b = supabase.from("asset_faults").select("*").order("reported_at", { ascending: false }).limit(500);
+    if (status === "active") b = b.neq("status", "resolved"); else if (status) b = b.eq("status", status);
+    return q<AssetFault[]>(b);
+  },
+  refetchInterval: 60_000,
+});
+export const useFault = (id: string | null | undefined) => useQuery({
+  enabled: !!id, queryKey: ["fault", id],
+  queryFn: async () => {
+    const [f, ev, ph] = await Promise.all([
+      q<AssetFault>(supabase.from("asset_faults").select("*").eq("id", id!).single()),
+      q<FaultEventRow[]>(supabase.from("asset_fault_events").select("*").eq("fault_id", id!).order("at")),
+      q<AssetPhoto[]>(supabase.from("asset_photos").select("*").eq("record_kind", "fault").eq("record_id", id!)),
+    ]);
+    return { fault: f, events: ev, photos: ph.map((p) => p.path) };
+  },
+});
+export const useAssetHistory = (id: string | null | undefined) => useQuery({
+  enabled: !!id, queryKey: ["asset-history", id], queryFn: () => q<AssetHistory>(supabase.rpc("asset_history", { p_asset: id })),
+});
+
+export function useFaultMutations() {
+  const inv = useInvalidate();
+  const done = () => inv("faults", "fault", "asset-history", "notifications", "maint-dashboard");
+  return {
+    report: useMutation({
+      mutationFn: (p: { client_id: string; asset_id: string; description: string; photos: string[] }) =>
+        q<{ id: string; code: string; replayed: boolean }>(supabase.rpc("report_fault", { p })),
+      onSuccess: done,
+    }),
+    update: useMutation({
+      mutationFn: (a: { id: string; status: FaultStatus | null; note: string | null }) =>
+        q(supabase.rpc("update_fault", { p_fault: a.id, p_status: a.status, p_note: a.note })),
+      onSuccess: done,
+    }),
+    repair: useMutation({
+      mutationFn: (p: { client_id: string; fault_id: string | null; asset_id: string; notes: string; photos: string[] }) =>
+        q<{ id: string }>(supabase.rpc("add_repair", { p })),
+      onSuccess: done,
+    }),
+  };
+}
+
+/* ── in-app notifications (persistent inbox) ── */
+export const useNotifications = (enabled = true) => useQuery({
+  enabled, queryKey: ["notifications"], refetchInterval: 60_000, refetchOnWindowFocus: true,
+  queryFn: () => q<AppNotification[]>(supabase.from("notifications").select("*").order("created_at", { ascending: false }).limit(200)),
+});
+export function useMarkRead() {
+  const inv = useInvalidate();
+  return useMutation({
+    mutationFn: (ids: number[] | null) => q<number>(supabase.rpc("mark_notifications_read", { p_ids: ids })),
+    onSuccess: () => inv("notifications"),
+  });
 }
