@@ -47,6 +47,10 @@ function applyFilters(rows: Record<string, unknown>[], params: URLSearchParams, 
       out = out.filter((r) => scope.stores.has(String(r.store_code)) && (!scope.category || r.category === undefined || r.category === scope.category));
     else if (!["zones", "app_settings", "equipment_types", "notifications", "asset_fault_events", "asset_photos"].includes(table)) out = [];
   }
+  if (table === "notifications") {
+    const me = (fx("staff") as Row[]).find((s) => s.auth_user_id === uid);
+    out = out.filter((r) => r.recipient_id === me?.id);
+  }
   if (uid === USERS.tech) {
     const me = (fx("staff") as { id: string; auth_user_id: string }[]).find((s) => s.auth_user_id === uid)!.id;
     if (table === "stores" || table === "v_store_status") out = out.filter((r) => r.assigned_tech_id === me);
@@ -75,6 +79,10 @@ function applyFilters(rows: Record<string, unknown>[], params: URLSearchParams, 
 /** request bodies of RPC calls and table writes, newest last (for asserting what the app sends) */
 export const rpcCalls: { fn: string; body: Record<string, unknown> }[] = [];
 export const writes: { table: string; method: string; body: unknown; query: string }[] = [];
+/** storage object paths uploaded / removed in the bucket */
+export const uploads: string[] = [];
+export const removed: string[] = [];
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
 
 export async function mockSupabase(page: Page, who: keyof typeof USERS) {
   const uid = USERS[who];
@@ -91,11 +99,33 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
     if (url.pathname.startsWith("/auth/v1/token")) return json(session(uid));
     if (url.pathname.startsWith("/auth/v1/user")) return json(session(uid).user);
     if (url.pathname.startsWith("/auth/v1/logout")) return route.fulfill({ status: 204 });
+    if (url.pathname.startsWith("/storage/v1/")) {
+      const rest = url.pathname.replace("/storage/v1/", "");
+      if (rest.startsWith("object/sign/") && req.method() === "POST") {
+        const b = JSON.parse(req.postData() ?? "{}") as { paths?: string[] };
+        return json((b.paths ?? []).map((p) => ({ path: p, signedURL: `/object/sign/maintenance/${p}?token=t`, error: null })));
+      }
+      if (rest.startsWith("object/sign/")) return route.fulfill({ status: 200, contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: PNG });
+      if (rest.startsWith("object/maintenance") && req.method() === "DELETE") {
+        const b = JSON.parse(req.postData() ?? "{}") as { prefixes?: string[] };
+        removed.push(...(b.prefixes ?? []));
+        return json([]);
+      }
+      if (rest.startsWith("object/maintenance/") && req.method() === "POST") {
+        const p = decodeURIComponent(rest.replace("object/maintenance/", ""));
+        uploads.push(p);
+        return json({ Key: `maintenance/${p}`, Id: "x" });
+      }
+      return route.fulfill({ status: 404 });
+    }
     if (url.pathname.startsWith("/rest/v1/rpc/")) {
       const fn = url.pathname.split("/").pop()!;
       try { rpcCalls.push({ fn, body: JSON.parse(req.postData() ?? "{}") }); } catch { /* not JSON */ }
       if (fn === "submit_inspection") return json({ id: "11111111-1111-1111-1111-111111111111", code: "INS-TEST-0001", overall: "warn", issues: [{ equipment: "p6", priority: "medium" }], replayed: false });
-      if (fn === "update_issue") return json(null, 204);
+      if (fn === "update_issue" || fn === "update_fault") return json(null, 204);
+      if (fn === "report_fault") return json({ id: "f0000001-0000-4000-8000-000000000000", code: "RF-261212-NEW01", replayed: false, notified: 3 });
+      if (fn === "add_repair") return json({ id: "m0000009-0000-4000-8000-000000000000", replayed: false });
+      if (fn === "mark_notifications_read") return json(1);
       return json(fx(fn));
     }
     if (url.pathname.startsWith("/rest/v1/")) {
@@ -125,4 +155,6 @@ export async function login(page: Page, who: keyof typeof USERS) {
   await page.getByLabel(/اسم المستخدم|Username/).fill(LOGIN[who]);
   await page.getByLabel(/كلمة المرور|Password/).fill("Test-password-123");
   await page.getByRole("button", { name: /تسجيل الدخول|Sign in/ }).click();
+  // wait until signed in (the role's start page is showing), so a following page.goto cannot race the session save
+  await page.locator("main h1").waitFor();
 }

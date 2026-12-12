@@ -18,6 +18,11 @@ const Settings = lazy(() => import("./pages/admin/Settings"));
 const Audit = lazy(() => import("./pages/admin/Audit"));
 const Assets = lazy(() => import("./pages/admin/Assets"));
 const MaintHome = lazy(() => import("./pages/maint/Home"));
+const ReportFault = lazy(() => import("./pages/maint/ReportFault"));
+const Faults = lazy(() => import("./pages/maint/Faults"));
+const FaultPage = lazy(() => import("./pages/maint/Faults").then((m) => ({ default: m.FaultPage })));
+const AssetHistory = lazy(() => import("./pages/maint/AssetHistory"));
+const Inbox = lazy(() => import("./pages/maint/Inbox"));
 const MyStores = lazy(() => import("./pages/tech/MyStores"));
 const Inspect = lazy(() => import("./pages/tech/Inspect"));
 
@@ -33,6 +38,8 @@ function Only({ roles, children }: { roles: Role[]; children: ReactNode }) {
 const AdminOnly = ({ children }: { children: ReactNode }) => <Only roles={["admin"]}>{children}</Only>;
 const FireOnly = ({ children }: { children: ReactNode }) => <Only roles={["admin", "technician"]}>{children}</Only>;
 const MaintOnly = ({ children }: { children: ReactNode }) => <Only roles={MAINT_ROLES}>{children}</Only>;
+const FridgeFaults = ({ children }: { children: ReactNode }) => <Only roles={["admin", "branch_manager", "refrigeration_tech"]}>{children}</Only>;
+const MaintOrAdmin = ({ children }: { children: ReactNode }) => <Only roles={["admin", ...MAINT_ROLES]}>{children}</Only>;
 
 export default function App() {
   const { session, staff, loading, mustChangePassword } = useAuth();
@@ -60,6 +67,11 @@ export default function App() {
           <Route path="/tech/history" element={<FireOnly><Inspections techMode /></FireOnly>} />
           <Route path="/tech/inspect/:code" element={<FireOnly><Inspect /></FireOnly>} />
           <Route path="/m" element={<MaintOnly><MaintHome /></MaintOnly>} />
+          <Route path="/faults" element={<FridgeFaults><Faults /></FridgeFaults>} />
+          <Route path="/faults/new" element={<Only roles={["branch_manager"]}><ReportFault /></Only>} />
+          <Route path="/faults/:id" element={<FridgeFaults><FaultPage /></FridgeFaults>} />
+          <Route path="/asset/:id" element={<MaintOrAdmin><AssetHistory /></MaintOrAdmin>} />
+          <Route path="/inbox" element={<MaintOrAdmin><Inbox /></MaintOrAdmin>} />
           <Route path="*" element={<Navigate to={home} replace />} />
         </Routes>
       </Suspense>

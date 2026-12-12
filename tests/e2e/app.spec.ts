@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { login, mockSupabase, rpcCalls, writes } from "./mock";
+import { login, mockSupabase, removed, rpcCalls, uploads, writes } from "./mock";
 
 async function noHorizontalOverflow(page: Page) {
   const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
@@ -198,3 +198,107 @@ for (const [who, expected, hidden] of [["bm", "Lebanon Square", "Maadi"], ["rf",
     await page.screenshot({ path: `test-results/shots/${info.project.name}-${who}-home.png` });
   });
 }
+
+const JPEG = { name: "fault.jpg", mimeType: "image/jpeg", buffer: Buffer.from("/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==", "base64") };
+
+test("branch manager reports a fault: type → number → comment → photo", async ({ page }, info) => {
+  await login(page, "bm");
+  await page.getByTestId("home-report").click();
+  await expect(page).toHaveURL(/#\/faults\/new$/);
+  // only types registered for the branch are offered
+  await expect(page.getByTestId("fault-type").getByRole("button")).toHaveCount(5);
+  await page.getByTestId("fault-type").getByRole("button", { name: /تلاجة تبريد/ }).click();
+  await expect(page.getByTestId("fault-number").getByRole("button")).toHaveCount(3);
+  await page.getByTestId("fault-number").getByRole("button", { name: "RE-2" }).click();
+  await page.getByTestId("fault-desc").fill("التلاجة مش بتبرد");
+  rpcCalls.length = 0; uploads.length = 0;
+  await page.getByTestId("fault-send").click();
+  await expect(page.getByText("لازم صورة واحدة على الأقل.").first()).toBeVisible();     // photo is mandatory
+  expect(rpcCalls.find((c) => c.fn === "report_fault")).toBeUndefined();
+  await page.getByTestId("fault-photos-input").setInputFiles(JPEG);
+  await expect(page.getByTestId("fault-photos").locator("img")).toHaveCount(1);
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-bm-report.png`, fullPage: true });
+  await page.getByTestId("fault-send").click();
+  await expect.poll(() => rpcCalls.find((c) => c.fn === "report_fault")?.body).toBeTruthy();
+  const p = rpcCalls.find((c) => c.fn === "report_fault")!.body.p as { asset_id: string; description: string; photos: string[]; client_id: string };
+  expect(p.asset_id).toBe("a0000002-0000-4000-8000-000000000000");
+  expect(p.description).toBe("التلاجة مش بتبرد");
+  expect(p.photos).toHaveLength(1);
+  expect(p.photos[0]).toMatch(/^DS5\/a0000002-0000-4000-8000-000000000000\/[0-9a-f-]{36}\.jpg$/);
+  expect(uploads).toEqual(p.photos);                                         // uploaded to the private bucket first
+  expect(p.client_id).toMatch(/^[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(/#\/faults\/f0000001/);
+  await expect(page.getByTestId("fault-card")).toContainText("RE-2");
+});
+
+test("branch manager: a failed report removes the uploaded photos", async ({ page }) => {
+  await login(page, "bm");
+  await page.route(/rest\/v1\/rpc\/report_fault/, (r) => r.fulfill({ status: 400, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+    body: JSON.stringify({ code: "P0001", message: "PHOTO_NOT_UPLOADED" }) }));
+  await page.goto("./#/faults/new");
+  await page.getByTestId("fault-type").getByRole("button", { name: /تلاجة تجميد/ }).click();
+  await page.getByTestId("fault-number").getByRole("button", { name: "FR-1" }).click();
+  await page.getByTestId("fault-desc").fill("x");
+  await page.getByTestId("fault-photos-input").setInputFiles(JPEG);
+  uploads.length = 0; removed.length = 0;
+  await page.getByTestId("fault-send").click();
+  await expect(page.getByText("الصورة مترفعتش. حاول تاني.")).toBeVisible();
+  await expect.poll(() => removed).toEqual(uploads);
+  expect(uploads).toHaveLength(1);
+  await expect(page).toHaveURL(/#\/faults\/new$/);
+});
+
+test("refrigeration technician: zone faults, notification, repair and resolve", async ({ page }, info) => {
+  await login(page, "rf");
+  await expect(page.getByTestId("bell")).toHaveAccessibleName(/\(1\)/);     // one unread notification
+  await page.getByTestId("bell").click();
+  await expect(page.getByTestId("inbox")).toContainText("عطل تبريد جديد — Lebanon Square · RE-2");
+  await expect(page.getByTestId("inbox")).not.toContainText("FR-1");          // other people's notifications are not shown
+  await page.goto("./#/faults");
+  await expect(page.getByTestId("fault-list")).toContainText("RE-2");
+  await expect(page.getByTestId("fault-list")).not.toContainText("Maadi");    // another zone
+  await page.getByTestId("fault-list").getByRole("link").first().click();
+  await expect(page.getByTestId("fault-log")).toContainText("اتبلّغ عن العطل");
+  await expect(page.getByTestId("fault-card").locator("img")).toHaveCount(1); // photo through a signed link
+  await expect.poll(() => page.getByTestId("fault-card").locator("img").evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);   // allowed by the CSP
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-rf-fault.png`, fullPage: true });
+  rpcCalls.length = 0;
+  await page.getByTestId("fault-actions").getByRole("button", { name: /تسجيل إصلاح/ }).click();
+  await page.getByTestId("repair-notes").fill("تغيير ريليه الكمبروسر");
+  await page.getByTestId("repair-photos-input").setInputFiles(JPEG);
+  await page.getByTestId("repair-save").click();
+  await expect.poll(() => rpcCalls.find((c) => c.fn === "add_repair")?.body).toBeTruthy();
+  const r = rpcCalls.find((c) => c.fn === "add_repair")!.body.p as { fault_id: string; notes: string; photos: string[] };
+  expect(r.fault_id).toBe("f0000001-0000-4000-8000-000000000000");
+  expect(r.notes).toBe("تغيير ريليه الكمبروسر");
+  expect(r.photos).toHaveLength(1);
+  await page.getByTestId("fault-actions").getByRole("button", { name: "اتحل" }).click();
+  await expect(page.getByTestId("status-save")).toBeDisabled();               // resolution notes required
+  await page.getByTestId("status-note").fill("اتصلحت واتجربت");
+  await page.getByTestId("status-save").click();
+  await expect.poll(() => rpcCalls.find((c) => c.fn === "update_fault")?.body)
+    .toEqual({ p_fault: "f0000001-0000-4000-8000-000000000000", p_status: "resolved", p_note: "اتصلحت واتجربت" });
+});
+
+test("unit history shows every fault, repair and the analytics", async ({ page }, info) => {
+  await login(page, "admin");
+  await page.goto("./#/asset/a0000004-0000-4000-8000-000000000000");
+  const st = page.getByTestId("history-stats");
+  await expect(st).toContainText("إجمالي الأعطال");
+  await expect(st).toContainText("أعطال متكررة (خلال 30 يوم)");
+  await expect(page.getByTestId("history-faults").locator("li")).toHaveCount(3);
+  await expect(page.getByTestId("history-faults")).toContainText("تغيير مروحة المكثف");
+  await expect(page.getByTestId("history-faults")).toContainText("إصلاح بواسطة Karim");
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-unit-history.png`, fullPage: true });
+});
+
+test("AC technician cannot open refrigeration faults", async ({ page }) => {
+  await login(page, "ac");
+  await page.goto("./#/faults");
+  await expect(page).toHaveURL(/#\/m$/);
+  await page.goto("./#/faults/new");
+  await expect(page).toHaveURL(/#\/m$/);
+});

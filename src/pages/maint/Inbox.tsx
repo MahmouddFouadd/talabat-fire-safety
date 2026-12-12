@@ -1,0 +1,37 @@
+import { useNavigate } from "react-router-dom";
+import { Shell } from "../../components/Shell";
+import { Empty, ErrorBox, Loading } from "../../components/ui";
+import { Icon } from "../../components/icons";
+import { useMarkRead, useNotifications } from "../../lib/maint";
+import { useI18n } from "../../lib/i18n";
+import { useWhen } from "./Faults";
+
+/** Persistent notification history (read ones stay). */
+export default function Inbox() {
+  const { t } = useI18n();
+  const n = useNotifications();
+  const mark = useMarkRead();
+  const nav = useNavigate();
+  const when = useWhen();
+  const unread = (n.data ?? []).filter((x) => !x.read_at).length;
+  return (
+    <Shell title={t("notifications")}
+      actions={unread > 0 ? <button className="btn" disabled={mark.isPending} onClick={() => mark.mutate(null)}>{t("markAllRead")}</button> : undefined}>
+      {n.isLoading ? <Loading /> : n.error ? <ErrorBox error={n.error} onRetry={() => n.refetch()} /> : !n.data?.length ? <Empty text={t("noNotifications")} /> : (
+        <div className="rowlist" data-testid="inbox">
+          {n.data.map((x) => (
+            <button key={x.id} className={`notif ${x.read_at ? "" : "unread"}`}
+              onClick={() => { if (!x.read_at) mark.mutate([x.id]); if (x.fault_id) nav(`/faults/${x.fault_id}`); else if (x.asset_id) nav(`/asset/${x.asset_id}`); }}>
+              <Icon name="bell" size={18} />
+              <span style={{ minWidth: 0, flex: 1 }}>
+                <b>{x.title}</b>
+                <pre>{x.body}</pre>
+                <span className="code">{when(x.created_at)}{x.read_at ? "" : ` · ${t("unread")}`}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </Shell>
+  );
+}

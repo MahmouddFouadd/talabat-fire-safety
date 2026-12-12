@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams, Link } from "react-router-dom";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Field, Loading, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
@@ -127,6 +127,7 @@ function AssetForm({ a, onClose }: { a: Asset; onClose: () => void }) {
         <Field label={t("notes")}><textarea className="input" maxLength={500} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
         <label className="check"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} />{t("active")}</label>
         <p className="code" style={{ margin: 0 }}>{t("assetHistoryKept")}</p>
+        <Link className="btn" to={`/asset/${a.id}`} style={{ justifySelf: "start" }} data-testid="asset-history-link"><Icon name="timeline" size={16} />{t("unitHistory")}</Link>
       </div>
       {node}
     </Modal>

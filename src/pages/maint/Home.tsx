@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { Link } from "react-router-dom";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Loading } from "../../components/ui";
 import { Icon } from "../../components/icons";
@@ -31,7 +32,7 @@ export default function MaintHome() {
   if (role !== "branch_manager" && myZones.length === 0) return <Shell title={title}><div className="banner warn">{t("noAssignment")}</div></Shell>;
 
   return (
-    <Shell title={title}>
+    <Shell title={title} actions={role === "branch_manager" ? <Link className="btn pri" to="/faults/new" data-testid="home-report"><Icon name="bell" size={16} />{t("reportFault")}</Link> : undefined}>
       {role !== "branch_manager" && (
         <p className="muted" data-testid="my-zones">{t("assignedZones")}: {myZones.map((z) => (lang === "ar" ? z!.name_ar : z!.name_en)).join(" · ")}</p>
       )}
@@ -46,9 +47,10 @@ export default function MaintHome() {
                 {list.length === 0 ? <p className="muted" style={{ margin: 0 }}>{t("noEquipment")}</p> : (
                   <div className="chips">
                     {list.map((a) => (
-                      <span key={a.id} className="pill p-info num" title={t(`t_${a.type_code}` as TKey)} style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+                      <Link key={a.id} to={`/asset/${a.id}`} className="chip num" title={`${t(`t_${a.type_code}` as TKey)} — ${t("unitHistory")}`}
+                        aria-label={`${a.label} — ${t("unitHistory")}`} style={{ display: "inline-flex", gap: 4, alignItems: "center", textDecoration: "none" }}>
                         <Icon name={a.category === "ac" ? "ac" : "fridge"} size={14} />{a.label}
-                      </span>
+                      </Link>
                     ))}
                   </div>
                 )}
