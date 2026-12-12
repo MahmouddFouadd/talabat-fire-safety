@@ -12,7 +12,7 @@ import type { Inspection } from "../../lib/types";
 export const INS_COLUMNS: (keyof Inspection)[] = ["inspection_code", "store_code", "store_name_snapshot", "zone_snapshot", "tech_name_snapshot", "week_start", "inspection_date", "submitted_at",
   "p6_qty", "p6_good", "p6_dmg", "p6_miss", "p6_status", "p6_rmk", "co2_qty", "co2_good", "co2_dmg", "co2_miss", "co2_status", "co2_rmk",
   "fs_qty", "fs_good", "fs_dmg", "fs_miss", "fs_status", "fs_rmk", "hc_total", "hc_ok", "hc_hose", "hc_valve", "hc_glass", "hc_status", "hc_rmk",
-  "al_system", "al_battery", "al_detectors", "al_mcp", "al_sounders", "al_status", "al_rmk", "fp_available", "fp_running", "fp_tested", "fp_status", "fp_rmk",
+  "al_system", "al_battery", "al_detectors", "al_mcp", "al_sounders", "al_battery_rmk", "al_detectors_rmk", "al_mcp_rmk", "al_sounders_rmk", "al_status", "al_rmk", "fp_available", "fp_running", "fp_tested", "fp_status", "fp_rmk",
   "overall_status", "general_remarks", "duplicate_override", "override_reason"];
 
 export default function Inspections({ techMode = false }: { techMode?: boolean }) {

@@ -6,6 +6,7 @@ import { useDashboard, useStoreStatus, useZones } from "../../lib/api";
 import { useI18n, type TKey } from "../../lib/i18n";
 import { EqIcon, useEq } from "../../components/EqIcon";
 import type { StoreStatus, StoreStatusRow, Zone } from "../../lib/types";
+import { addDays } from "../../lib/week";
 
 const ORDER: StoreStatus[] = ["overdue", "never", "pending", "issues", "ok"];
 
@@ -37,7 +38,7 @@ export default function Dashboard() {
 
   return (
     <Shell title={t("dashboard")} actions={actions}>
-      <p className="muted" style={{ marginTop: -10, marginBottom: 16 }}>{t("weekOf")} {df(s.week_start)}</p>
+      <p className="muted" style={{ marginTop: -10, marginBottom: 16 }} data-testid="week-range">{t("weekRange")}: {t("weekFrom")} {df(s.week_start)} — {t("weekTo")} {df(s.week_end ?? addDays(s.week_start, 6))}</p>
       <section className="grid hero">
         <div className="hero-card" style={{ display: "flex", alignItems: "center", gap: 20 }}>
           <div className="gauge" style={{ ["--p" as string]: pct }}><div><b className="num">{pctFmt.format(pct / 100)}</b><span className="code">{t("completion")}</span></div></div>

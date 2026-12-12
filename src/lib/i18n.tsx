@@ -1,3 +1,4 @@
+import { arExtra, enExtra } from "./i18n-extra";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 export type Lang = "ar" | "en";
@@ -81,6 +82,7 @@ const ar = {
   action: "الإجراء", entity: "الجدول", actor: "بواسطة", details: "التفاصيل",
   // misc
   preview: "معاينة", dark: "ليلي", light: "فاتح", system: "حسب الجهاز", installApp: "تثبيت التطبيق", updateReady: "فيه تحديث جديد", updateNow: "حدّث دلوقتي",
+  ...arExtra,
 };
 
 type Dict = typeof ar;
@@ -150,6 +152,7 @@ const en: Dict = {
   techScopeHint: "In zone mode, set a zone for each technician on the Users page. Several technicians can share a zone; each store is still inspected once per week.", downloadBackup: "Download backup", language: "Language", theme: "Appearance",
   action: "Action", entity: "Table", actor: "By", details: "Details",
   preview: "Preview", dark: "Dark", light: "Light", system: "System", installApp: "Install app", updateReady: "A new version is available", updateNow: "Update now",
+  ...enExtra,
 };
 
 const DICTS: Record<Lang, Dict> = { ar, en };
