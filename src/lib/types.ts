@@ -23,13 +23,14 @@ export interface Inspection {
   fs_qty: number; fs_good: number; fs_dmg: number; fs_miss: number; fs_status: string; fs_rmk: string | null;
   hc_total: number; hc_ok: number; hc_hose: string | null; hc_valve: string | null; hc_glass: string | null; hc_status: string; hc_rmk: string | null;
   al_system: string | null; al_battery: string | null; al_detectors: string | null; al_mcp: string | null; al_sounders: string | null; al_status: string; al_rmk: string | null;
+  al_battery_rmk?: string | null; al_detectors_rmk?: string | null; al_mcp_rmk?: string | null; al_sounders_rmk?: string | null;
   fp_available: boolean | null; fp_running: string | null; fp_tested: string | null; fp_status: string; fp_rmk: string | null;
   overall_status: "ok" | "warn"; general_remarks: string | null; duplicate_override: boolean; override_reason: string | null;
 }
 export interface Issue { id: string; issue_code: string; inspection_id: string | null; store_code: string; equipment: string; description: string; priority: Priority; status: IssueStatus; assigned_to: string | null; created_at: string; resolved_at: string | null; resolution_notes: string | null; }
 export interface AuditRow { id: number; at: string; actor_staff: string | null; action: string; entity: string; entity_id: string | null; detail: unknown; }
 export interface Dashboard {
-  week_start: string; today: string; stores: number; by_status: Partial<Record<StoreStatus, number>>; no_base: number; flagged: number;
+  week_start: string; week_end?: string; today: string; stores: number; by_status: Partial<Record<StoreStatus, number>>; no_base: number; flagged: number;
   open_issues: number; issues_by_priority: Partial<Record<Priority, number>>; issues_by_equipment: Record<string, number>; issues_by_status: Partial<Record<IssueStatus, number>>;
   zones: { id: string; code: string; name_ar: string; name_en: string; stores: number; done: number; overdue: number }[];
   techs: { id: string; name: string; stores: number; done: number; overdue: number }[];

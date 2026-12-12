@@ -34,6 +34,9 @@ export function InspectionDetail({ id, onClose }: { id: string; onClose: () => v
             {(["p6", "co2", "fs"] as const).map((k) => counted(r, k))}
             <div className="r"><span>{t("eq_hc")}</span><span>{nf(r.hc_ok)}/{nf(r.hc_total)} · {t("hose")}: {v(r.hc_hose)} · {t("valve")}: {v(r.hc_valve)} · {t("glass")}: {v(r.hc_glass)} {st(r.hc_status)}</span></div>
             <div className="r"><span>{t("eq_al")}</span><span>{v(r.al_system)} · {t("battery")}: {v(r.al_battery)} · {t("detectors")}: {v(r.al_detectors)} · MCP: {v(r.al_mcp)} · {t("sounders")}: {v(r.al_sounders)} {st(r.al_status)}</span></div>
+            {([["battery", r.al_battery_rmk], ["detectors", r.al_detectors_rmk], ["mcp", r.al_mcp_rmk], ["sounders", r.al_sounders_rmk]] as const).filter(([, x]) => x).map(([k, x]) => (
+              <div className="r" key={`al-${k}`} style={{ paddingInlineStart: 18 }}><span className="muted">↳ {t(k)}</span><span>{x}</span></div>
+            ))}
             {(items.data ?? []).map((it) => (
               <div className="r" key={it.type_code}>
                 <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}><EqIcon code={it.type_code} icon={eqm.icon(it.type_code)} size={18} />{eqm.name(it.type_code)}</span>

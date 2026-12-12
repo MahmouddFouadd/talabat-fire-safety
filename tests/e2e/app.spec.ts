@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { login, mockSupabase } from "./mock";
+import { login, mockSupabase, rpcCalls } from "./mock";
 
 async function noHorizontalOverflow(page: Page) {
   const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
@@ -93,4 +93,43 @@ test("custom equipment added by the admin appears as an inspection step", async 
   for (let i = 0; i < 12 && !(await page.getByRole("heading", { name: "كشافات الطوارئ" }).isVisible()); i++) await page.getByRole("button", { name: "التالي" }).click();
   await expect(page.getByRole("heading", { name: "كشافات الطوارئ" })).toBeVisible();
   await expect(page.getByText("المجموع مظبوط (3)")).toBeVisible();
+});
+
+test("fire alarm: overall status is calculated and a faulty item needs its own comment", async ({ page }, info) => {
+  await login(page, "tech");
+  await page.getByRole("button", { name: /ابدأ الفحص|كمّل المسودة/ }).first().click();
+  for (let i = 0; i < 12 && !(await page.getByRole("heading", { name: "نظام إنذار الحريق" }).isVisible()); i++) await page.getByRole("button", { name: "التالي" }).click();
+  // no manual "overall status" choice any more
+  await expect(page.getByRole("radiogroup", { name: "الحالة العامة للنظام" })).toHaveCount(0);
+  await expect(page.getByTestId("al-overall")).toHaveText("يعمل بشكل طبيعي");
+  // one faulty item → overall becomes "fault" and a mandatory comment appears
+  await page.getByRole("radiogroup", { name: "أجهزة الإنذار الصوتي" }).getByRole("radio", { name: "خلل" }).click();
+  await expect(page.getByTestId("al-overall")).toHaveText("يوجد عطل");
+  await expect(page.getByTestId("al-sounders-rmk")).toBeVisible();
+  await page.getByRole("button", { name: "التالي" }).click();
+  await expect(page.getByRole("alert")).toContainText("اكتب تعليق");
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-tech-alarm.png` });
+  // back to healthy → comment no longer required
+  await page.getByRole("radiogroup", { name: "أجهزة الإنذار الصوتي" }).getByRole("radio", { name: "تعمل" }).click();
+  await expect(page.getByTestId("al-sounders-rmk")).toHaveCount(0);
+  await expect(page.getByTestId("al-overall")).toHaveText("يعمل بشكل طبيعي");
+  // faulty again, with comment → can continue and submit
+  await page.getByRole("radiogroup", { name: "أجهزة الإنذار الصوتي" }).getByRole("radio", { name: "خلل" }).click();
+  await page.getByTestId("al-sounders-rmk").fill("الجرس في المخزن مش بيضرب");
+  await page.getByRole("button", { name: "التالي" }).click();
+  for (let i = 0; i < 12 && !(await page.getByRole("button", { name: "إرسال الفحص" }).isVisible()); i++) await page.getByRole("button", { name: "التالي" }).click();
+  rpcCalls.length = 0;
+  await page.getByRole("button", { name: "إرسال الفحص" }).click();
+  await expect(page.getByText("INS-TEST-0001")).toBeVisible();
+  const sent = rpcCalls.find((c) => c.fn === "submit_inspection")!.body.p as { al: Record<string, string> };
+  expect(sent.al.system).toBe("fault");
+  expect(sent.al.sounders_rmk).toBe("الجرس في المخزن مش بيضرب");
+  expect(sent.al.battery_rmk).toBeUndefined();
+});
+
+test("admin dashboard shows the Saturday → Friday week", async ({ page }) => {
+  await login(page, "admin");
+  await expect(page.getByTestId("week-range")).toContainText("من السبت");
+  await expect(page.getByTestId("week-range")).toContainText("للجمعة");
 });

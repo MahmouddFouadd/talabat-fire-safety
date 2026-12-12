@@ -9,7 +9,9 @@ export interface InspectionPayload {
   co2: { good: number; dmg: number; miss: number; rmk?: string };
   fs: { good: number; dmg: number; miss: number; rmk?: string };
   hc: { ok: number; hose: string; valve: string; glass: string; rmk?: string };
-  al: { system: string; battery: string; detectors: string; mcp: string; sounders: string; rmk?: string };
+  /** system is computed from the items (never chosen); *_rmk is required for every item that is not healthy */
+  al: { system: string; battery: string; detectors: string; mcp: string; sounders: string; rmk?: string;
+        battery_rmk?: string; detectors_rmk?: string; mcp_rmk?: string; sounders_rmk?: string };
   fp: { available: boolean; running: string; tested: string; rmk?: string };
   /** custom equipment added by admins: count → good/dmg/miss, check → ok */
   items?: Record<string, { good?: number; dmg?: number; miss?: number; ok?: boolean; rmk?: string }>;

@@ -45,7 +45,11 @@ export default function Reports() {
     switch (tab) {
       case "p6": case "co2": case "fs": { const q = qty(r)!; return [[`${nf(q.total - q.dmg - q.miss)} ${t("good")}`, "ok"], [`${nf(q.dmg)} ${t("dmg")}`, q.dmg ? "warn" : "ok"], [`${nf(q.miss)} ${t("miss")}`, q.miss ? "bad" : "ok"]]; }
       case "hc": return [[`${nf(r.hc_ok)}/${nf(r.hc_total)} ${t("good")}`, r.hc_ok < r.hc_total ? "warn" : "ok"], [`${t("hose")}: ${v(r.hc_hose)}`, g(r.hc_hose)], [`${t("valve")}: ${v(r.hc_valve)}`, g(r.hc_valve)], [`${t("glass")}: ${v(r.hc_glass)}`, g(r.hc_glass)]];
-      case "al": return [[v(r.al_system), g(r.al_system, "ok")], [`${t("battery")}: ${v(r.al_battery)}`, g(r.al_battery)], [`${t("detectors")}: ${v(r.al_detectors)}`, g(r.al_detectors)], [`MCP: ${v(r.al_mcp)}`, g(r.al_mcp)], [`${t("sounders")}: ${v(r.al_sounders)}`, g(r.al_sounders, "working")]];
+      case "al": {
+        const c = (x?: string | null) => (x ? ` (${x})` : "");
+        return [[v(r.al_system), g(r.al_system, "ok")], [`${t("battery")}: ${v(r.al_battery)}${c(r.al_battery_rmk)}`, g(r.al_battery)], [`${t("detectors")}: ${v(r.al_detectors)}${c(r.al_detectors_rmk)}`, g(r.al_detectors)],
+          [`MCP: ${v(r.al_mcp)}${c(r.al_mcp_rmk)}`, g(r.al_mcp)], [`${t("sounders")}: ${v(r.al_sounders)}${c(r.al_sounders_rmk)}`, g(r.al_sounders, "working")]];
+      }
       case "fp": return [[v(r.fp_running), g(r.fp_running, "running")], [v(r.fp_tested), g(r.fp_tested, "tested")]];
     }
     return [];

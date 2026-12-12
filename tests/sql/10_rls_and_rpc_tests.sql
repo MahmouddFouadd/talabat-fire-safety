@@ -56,13 +56,13 @@ do $$ begin
   exception when others then if sqlerrm not in ('STORE_NOT_ASSIGNED','STORE_NOT_FOUND') then raise; end if; raise notice 'ok - other technician store rejected (%)', sqlerrm; end;
 end $$;
 -- valid submission with damage + alarm fault (DS1 base: read it)
-select format('{"client_id":"33333333-3333-3333-3333-333333333333","store_code":"DS1","p6":{"good":%s,"dmg":1,"miss":0},"co2":{"good":%s,"dmg":0,"miss":0},"fs":{"good":%s,"dmg":0,"miss":0},"hc":{"ok":%s,"hose":"damaged","valve":"good","glass":"good"},"al":{"system":"fault","battery":"low","detectors":"good","mcp":"good","sounders":"working"},"fp":{"available":true,"running":"running","tested":"tested"}}',
+select format('{"client_id":"33333333-3333-3333-3333-333333333333","store_code":"DS1","p6":{"good":%s,"dmg":1,"miss":0},"co2":{"good":%s,"dmg":0,"miss":0},"fs":{"good":%s,"dmg":0,"miss":0},"hc":{"ok":%s,"hose":"damaged","valve":"good","glass":"good"},"al":{"system":"fault","battery":"failed","battery_rmk":"battery swollen","detectors":"good","mcp":"good","sounders":"working"},"fp":{"available":true,"running":"running","tested":"tested"}}',
   p6_qty-1, co2_qty, fs_qty, hc_total) as payload from public.store_equipment where store_code='DS1' \gset
 select set_config('fs.payload', :'payload', false);
 select public.submit_inspection(:'payload'::jsonb) as res \gset
 select pg_temp.expect((:'res'::jsonb->>'overall') = 'warn', 'submission accepted, overall=warn');
 select pg_temp.expect(jsonb_array_length(:'res'::jsonb->'issues') = 3, 'issues created server-side (p6, hose, alarm)');
-select pg_temp.expect((select priority::text from public.issues where equipment='al') = 'critical', 'alarm fault is critical');
+select pg_temp.expect((select priority::text from public.issues where equipment='al') = 'critical', 'alarm with a failed battery is critical');
 -- replay = idempotent
 select pg_temp.expect((public.submit_inspection(:'payload'::jsonb)->>'replayed')::boolean, 'replay returns existing record');
 -- duplicate week with new client id

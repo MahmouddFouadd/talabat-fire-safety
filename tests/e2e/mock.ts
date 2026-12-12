@@ -47,6 +47,9 @@ function applyFilters(rows: Record<string, unknown>[], params: URLSearchParams, 
   return out;
 }
 
+/** request bodies of RPC calls, newest last (for asserting what the app sends) */
+export const rpcCalls: { fn: string; body: Record<string, unknown> }[] = [];
+
 export async function mockSupabase(page: Page, who: keyof typeof USERS) {
   const uid = USERS[who];
   await page.route(/supabase\.co\//, async (route: Route) => {
@@ -64,6 +67,7 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
     if (url.pathname.startsWith("/auth/v1/logout")) return route.fulfill({ status: 204 });
     if (url.pathname.startsWith("/rest/v1/rpc/")) {
       const fn = url.pathname.split("/").pop()!;
+      try { rpcCalls.push({ fn, body: JSON.parse(req.postData() ?? "{}") }); } catch { /* not JSON */ }
       if (fn === "submit_inspection") return json({ id: "11111111-1111-1111-1111-111111111111", code: "INS-TEST-0001", overall: "warn", issues: [{ equipment: "p6", priority: "medium" }], replayed: false });
       if (fn === "update_issue") return json(null, 204);
       return json(fx(fn));

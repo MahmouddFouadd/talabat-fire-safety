@@ -23,6 +23,12 @@ const OPTS: Record<string, Opt[]> = {
   running: [["running", "ok"], ["not_running", "bad"]],
   tested: [["tested", "ok"], ["not_tested", "bad"]],
 };
+/** Fire-alarm items and their healthy value. The overall alarm status is calculated from these, never chosen. */
+const AL_ITEMS = [["battery", "good"], ["detectors", "good"], ["mcp", "good"], ["sounders", "working"]] as const;
+type AlItem = (typeof AL_ITEMS)[number][0];
+const alItemBad = (al: InspectionPayload["al"], k: AlItem) => al[k] !== AL_ITEMS.find(([x]) => x === k)![1];
+const alBad = (al: InspectionPayload["al"]) => AL_ITEMS.some(([k]) => alItemBad(al, k));
+const alMissingComment = (al: InspectionPayload["al"]) => AL_ITEMS.find(([k]) => alItemBad(al, k) && !(al[`${k}_rmk`] ?? "").trim())?.[0];
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (Number(c) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(c) / 4)))).toString(16)));
 
 export default function Inspect() {
@@ -95,7 +101,7 @@ export default function Inspect() {
     switch (k) {
       case "p6": case "co2": case "fs": return p[k].dmg + p[k].miss > 0;
       case "hc": return base.hc_total > 0 && (p.hc.ok < base.hc_total || p.hc.hose !== "good" || p.hc.valve !== "good" || p.hc.glass !== "good");
-      case "al": return p.al.system !== "ok" || p.al.battery !== "good" || p.al.detectors !== "good" || p.al.mcp !== "good" || p.al.sounders !== "working";
+      case "al": return alBad(p.al);
       case "fp": return p.fp.available && (p.fp.running === "not_running" || p.fp.tested === "not_tested");
     }
   };
@@ -108,6 +114,7 @@ export default function Inspect() {
       return "";
     }
     if (k === "p6" || k === "co2" || k === "fs") { if (sumBad(k)) return `${t("tallyBad")} ${nf(qtyOf(k))}`; }
+    if (k === "al" && alMissingComment(p!.al)) return t("itemCommentReq");
     if (k === "fp" && p!.fp.available && (p!.fp.running === "na" || p!.fp.tested === "na")) return errorText(new Error("MISSING_FIELD"), lang);
     if (k !== "rev" && requireRemarks && hasIssue(k) && !((p![k as EqCode] as { rmk?: string }).rmk ?? "").trim()) return t("remarksRequired");
     return "";
@@ -117,7 +124,10 @@ export default function Inspect() {
     if (submitting.current) return;
     for (const s of steps) { const e = validate(s); if (e) { setStep(steps.indexOf(s)); setErr(e); return; } }
     if (doneThisWeek && !(isAdmin && (p!.override_reason ?? "").trim())) { setErr(t("duplicateWeek")); return; }
-    const payload: InspectionPayload = { ...p!, override: doneThisWeek && isAdmin ? true : undefined };
+    // overall alarm status follows the items; comments are sent only for items with a fault
+    const al = { ...p!.al, system: alBad(p!.al) ? "fault" : "ok" };
+    AL_ITEMS.forEach(([k]) => { if (!alItemBad(al, k)) delete al[`${k}_rmk`]; });
+    const payload: InspectionPayload = { ...p!, al, override: doneThisWeek && isAdmin ? true : undefined };
     submitting.current = true; setBusy(true); setErr("");
     try { await sendOrQueue(payload); } finally { submitting.current = false; setBusy(false); }
   }
@@ -211,8 +221,24 @@ export default function Inspect() {
     </>);
   } else if (cur === "al") {
     body = (<>
-      {Chips({ group: "al", field: "system", label: t("alSystem") })}{Chips({ group: "al", field: "battery", label: t("battery") })}
-      {Chips({ group: "al", field: "detectors", label: t("detectors") })}{Chips({ group: "al", field: "mcp", label: t("mcp") })}{Chips({ group: "al", field: "sounders", label: t("sounders") })}
+      {AL_ITEMS.map(([k]) => (
+        <div key={k}>
+          {Chips({ group: "al", field: k, label: t(k) })}
+          {alItemBad(p.al, k) && (
+            <label className="field" style={{ marginTop: 8 }}>
+              <span>{t("itemComment")} *</span>
+              <textarea className="input" maxLength={1000} aria-required="true" aria-label={`${t("itemComment")} — ${t(k)}`} data-testid={`al-${k}-rmk`}
+                value={p.al[`${k}_rmk`] ?? ""} onChange={(e) => upd({ al: { ...p.al, [`${k}_rmk`]: e.target.value } })} />
+              {!(p.al[`${k}_rmk`] ?? "").trim() && <span className="err">{t("itemCommentReq")}</span>}
+            </label>
+          )}
+        </div>
+      ))}
+      <div className="q">{t("alOverallAuto")}</div>
+      <div className={`banner ${alBad(p.al) ? "bad" : "ok"}`} role="status" aria-live="polite" data-testid="al-overall">
+        <b>{t(alBad(p.al) ? "v_fault" : "v_ok")}</b>
+      </div>
+      <p className="code" style={{ margin: "6px 0 0" }}>{t("alOverallAutoHint")}</p>
       {Remarks({ k: "al" })}
     </>);
   } else if (customOf(cur)) {

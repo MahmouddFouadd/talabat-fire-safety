@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 1.7.0 — 2026-12-12 (fire alarm audit + Saturday week)
+- Fire alarm: the overall system status is no longer chosen — it is calculated from the items (all healthy → "working normally", any faulty item → "fault exists"), in the app and on the server. A client sending a contradicting status is rejected (`AL_STATUS_MISMATCH`), and a table trigger blocks contradicting rows.
+- Every alarm item that is not healthy (battery, detectors, MCP, sounders) needs its own comment; the comment field appears for that item only and disappears when it is set back to healthy. Comments are stored per item (`al_*_rmk`) and shown in the inspection detail, equipment status and CSV.
+- Alarm issue priority: critical when an item is failed/missing, otherwise high.
+- The working week now runs Saturday 00:00 → Friday 23:59 (Africa/Cairo). No record is deleted or rewritten: older rows keep their Sunday `week_start`, and "inspected this week" / the dashboard trend use the inspection date, so they land in the right week. The dashboard shows the week range.
+- `scripts/build_setup_all.sh` regenerates `supabase/setup_all.sql` (now includes migrations 10 and 11).
+- 22 new SQL tests (tests/sql/30_fire_alarm_and_week_tests.sql), 2 new e2e tests.
+
 ## 1.6.0 — 2026-11-21 (security review — docs/SECURITY_REVIEW_2026-11-21.md)
 - Missing files under /assets/ now return 404 instead of index.html (small Worker); the app reloads once on a stale chunk after a deploy.
 - CSP, COOP and frame-ancestors sent as real HTTP headers; long-lived cache for hashed assets.

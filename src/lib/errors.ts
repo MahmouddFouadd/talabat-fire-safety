@@ -11,6 +11,8 @@ const MSG: Record<string, [string, string]> = {
   COUNT_MISMATCH: ["مجموع السليم والتالف والمفقود لازم يساوي الكمية المثبتة.", "Good + damaged + missing must equal the installed quantity."],
   INVALID_COUNT: ["فيه رقم غير صحيح.", "One of the counts is invalid."],
   MISSING_FIELD: ["فيه اختيار ناقص في الفحص.", "A required choice is missing."],
+  ITEM_COMMENT_REQUIRED: ["اكتب تعليق لكل بند فيه عطل.", "Write a comment for every item that has a fault."],
+  AL_STATUS_MISMATCH: ["الحالة العامة لنظام الإنذار لازم تطابق البنود. حدّث التطبيق وحاول تاني.", "The alarm's overall status must match its items. Update the app and try again."],
   REMARKS_REQUIRED: ["الملاحظات مطلوبة لكل معدة فيها مشكلة.", "Remarks are required for every item with an issue."],
   RESOLUTION_NOTES_REQUIRED: ["اكتب تفاصيل الحل.", "Enter the resolution details."],
   ASSIGNEE_REQUIRED: ["اختار حد تعيّن له العطل.", "Choose who to assign the issue to."],
