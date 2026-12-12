@@ -2,14 +2,14 @@ import { useState } from "react";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Field, Loading, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
-import { adminUsers, useInvalidate, useStaff, useStoreStatus, useZones } from "../../lib/api";
+import { adminUsers, useInvalidate, useStaff, useStoreStatus, useStores, useZones } from "../../lib/api";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../lib/auth";
-import { useI18n } from "../../lib/i18n";
+import { useI18n, type TKey } from "../../lib/i18n";
 import { strong } from "../ChangePassword";
 import { PinDialog } from "../../components/PinDialog";
 import { useQuery } from "@tanstack/react-query";
-import type { Role, Staff as StaffT } from "../../lib/types";
+import { ROLES, type Role, type Staff as StaffT } from "../../lib/types";
 
 export default function Staff() {
   const { t, nf, lang } = useI18n();
@@ -46,9 +46,9 @@ export default function Staff() {
             <tbody>{staff.data.map((s) => (
               <tr key={s.id}>
                 <td><b>{s.full_name}</b><div className="code num" dir="ltr" style={{ textAlign: "start" }}>{s.username ?? "—"}{s.legacy_code ? ` · ${s.legacy_code}` : ""}</div></td>
-                <td className="mh">{t(s.role === "admin" ? "admin" : "technician")}</td>
+                <td className="mh">{t(`role_${s.role}` as TKey)}{s.role === "branch_manager" && s.branch_code ? <div className="code num">{s.branch_code}</div> : null}</td>
                 <td className="mh">{zoneName(s.zone_id)}</td>
-                <td className="mh num">{nf(stores.data?.filter((x) => x.assigned_tech_id === s.id).length ?? 0)}</td>
+                <td className="mh num">{s.role === "technician" || s.role === "admin" ? nf(stores.data?.filter((x) => x.assigned_tech_id === s.id).length ?? 0) : "—"}</td>
                 <td className="mh">{s.auth_user_id ? <span className="pill p-ok">✓</span> : <span className="pill p-none">{t("noLogin")}</span>} {pins.data?.has(s.id) && <span className="pill p-info">PIN</span>}</td>
                 <td><span className={`pill ${s.active ? "p-ok" : "p-none"}`}>{t(s.active ? "active" : "inactive")}</span></td>
                 <td><div className="flow">
@@ -72,23 +72,27 @@ export default function Staff() {
 }
 
 function StaffForm({ s, onClose }: { s: StaffT | null; onClose: () => void }) {
-    const { t, lang } = useI18n(); const zones = useZones(); const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast();
+    const { t, lang } = useI18n(); const zones = useZones(); const branches = useStores(); const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast();
     const zoneName = (id: string | null) => { const z = zones.data?.find((x) => x.id === id); return z ? (lang === "ar" ? z.name_ar : z.name_en) : "—"; };
-    const [f, setF] = useState({ full_name: s?.full_name ?? "", role: (s?.role ?? "technician") as Role, zone_id: s?.zone_id ?? "", phone: s?.phone ?? "" });
+    const [f, setF] = useState({ full_name: s?.full_name ?? "", role: (s?.role ?? "technician") as Role, zone_id: s?.zone_id ?? "", phone: s?.phone ?? "", branch_code: s?.branch_code ?? "" });
+    const needsBranch = f.role === "branch_manager";
     const [busy, setBusy] = useState(false);
     async function save() {
       setBusy(true);
-      const row = { full_name: f.full_name.trim(), role: f.role, zone_id: f.zone_id || null, phone: f.phone.trim() || null };
+      // a branch is kept only for branch managers (the database refuses it on other roles)
+      const row = { full_name: f.full_name.trim(), role: f.role, zone_id: f.zone_id || null, phone: f.phone.trim() || null, branch_code: needsBranch ? f.branch_code || null : null };
       const r = s ? await supabase.from("staff").update(row).eq("id", s.id) : await supabase.from("staff").insert(row);
       setBusy(false);
       if (r.error) return toastErr(r.error);
       await inv("staff", "dashboard"); toast(t("saved"), "ok"); onClose();
     }
     return (
-      <Modal title={s ? s.full_name : t("addStaff")} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{t("cancel")}</button><button className="btn pri" disabled={!f.full_name.trim() || busy} onClick={save}>{t("save")}</button></>}>
+      <Modal title={s ? s.full_name : t("addStaff")} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{t("cancel")}</button><button className="btn pri" disabled={!f.full_name.trim() || busy || (needsBranch && !f.branch_code)} onClick={save}>{t("save")}</button></>}>
         <div style={{ display: "grid", gap: 12 }}>
           <Field label={t("fullName")}><input className="input" maxLength={80} value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} /></Field>
-          <Field label={t("role")}><select className="input" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}><option value="technician">{t("technician")}</option><option value="admin">{t("admin")}</option></select></Field>
+          <Field label={t("role")}><select className="input" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}>{ROLES.map((r) => <option key={r} value={r}>{t(`role_${r}` as TKey)}</option>)}</select></Field>
+          {needsBranch && <Field label={t("branch")} hint={t("branchHint")} error={!f.branch_code ? t("branchRequired") : undefined}>
+            <select className="input" value={f.branch_code} onChange={(e) => setF({ ...f, branch_code: e.target.value })}><option value="">—</option>{branches.data?.map((b) => <option key={b.store_code} value={b.store_code}>{b.name} · {b.store_code}</option>)}</select></Field>}
           <Field label={t("zone")}><select className="input" value={f.zone_id} onChange={(e) => setF({ ...f, zone_id: e.target.value })}><option value="">—</option>{zones.data?.map((z) => <option key={z.id} value={z.id}>{zoneName(z.id)}</option>)}</select></Field>
           <Field label={t("phone")} hint={t("phoneLoginHint")}><input className="input" dir="ltr" inputMode="tel" maxLength={30} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
         </div>

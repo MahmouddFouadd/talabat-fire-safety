@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./lib/auth";
 import { Loading } from "./components/ui";
+import { MAINT_ROLES, type Role } from "./lib/types";
 import Login from "./pages/Login";
 import ChangePassword from "./pages/ChangePassword";
 
@@ -15,20 +16,30 @@ const Zones = lazy(() => import("./pages/admin/Zones"));
 const Staff = lazy(() => import("./pages/admin/Staff"));
 const Settings = lazy(() => import("./pages/admin/Settings"));
 const Audit = lazy(() => import("./pages/admin/Audit"));
+const Assets = lazy(() => import("./pages/admin/Assets"));
+const MaintHome = lazy(() => import("./pages/maint/Home"));
 const MyStores = lazy(() => import("./pages/tech/MyStores"));
 const Inspect = lazy(() => import("./pages/tech/Inspect"));
 
-function AdminOnly({ children }: { children: ReactNode }) {
-  const { staff } = useAuth();
-  return staff?.role === "admin" ? <>{children}</> : <Navigate to="/tech" replace />;
+/** Start page of each role. */
+export function homeOf(role: Role | undefined) {
+  return role === "admin" ? "/admin" : role === "technician" ? "/tech" : "/m";
 }
+/** Route guard: other roles are sent to their own start page (the database enforces access anyway). */
+function Only({ roles, children }: { roles: Role[]; children: ReactNode }) {
+  const { staff } = useAuth();
+  return staff && roles.includes(staff.role) ? <>{children}</> : <Navigate to={homeOf(staff?.role)} replace />;
+}
+const AdminOnly = ({ children }: { children: ReactNode }) => <Only roles={["admin"]}>{children}</Only>;
+const FireOnly = ({ children }: { children: ReactNode }) => <Only roles={["admin", "technician"]}>{children}</Only>;
+const MaintOnly = ({ children }: { children: ReactNode }) => <Only roles={MAINT_ROLES}>{children}</Only>;
 
 export default function App() {
   const { session, staff, loading, mustChangePassword } = useAuth();
   if (loading) return <Loading />;
   if (!session || !staff) return <Login />;
   if (mustChangePassword) return <ChangePassword />;
-  const home = staff.role === "admin" ? "/admin" : "/tech";
+  const home = homeOf(staff.role);
   return (
     // HashRouter works the same on static hosting, in the installed PWA and inside the Android app.
     <HashRouter>
@@ -44,9 +55,11 @@ export default function App() {
           <Route path="/admin/staff" element={<AdminOnly><Staff /></AdminOnly>} />
           <Route path="/admin/settings" element={<AdminOnly><Settings /></AdminOnly>} />
           <Route path="/admin/audit" element={<AdminOnly><Audit /></AdminOnly>} />
-          <Route path="/tech" element={<MyStores />} />
-          <Route path="/tech/history" element={<Inspections techMode />} />
-          <Route path="/tech/inspect/:code" element={<Inspect />} />
+          <Route path="/admin/assets" element={<AdminOnly><Assets /></AdminOnly>} />
+          <Route path="/tech" element={<FireOnly><MyStores /></FireOnly>} />
+          <Route path="/tech/history" element={<FireOnly><Inspections techMode /></FireOnly>} />
+          <Route path="/tech/inspect/:code" element={<FireOnly><Inspect /></FireOnly>} />
+          <Route path="/m" element={<MaintOnly><MaintHome /></MaintOnly>} />
           <Route path="*" element={<Navigate to={home} replace />} />
         </Routes>
       </Suspense>

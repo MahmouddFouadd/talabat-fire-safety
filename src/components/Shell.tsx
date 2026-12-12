@@ -6,6 +6,7 @@ import { useDashboard } from "../lib/api";
 import { Icon } from "./icons";
 import { Modal } from "./ui";
 import { PinDialog } from "./PinDialog";
+import type { Role } from "../lib/types";
 
 type Item = { to: string; key: TKey; icon: string };
 const ADMIN: Item[] = [
@@ -14,6 +15,7 @@ const ADMIN: Item[] = [
   { to: "/admin/issues", key: "issues", icon: "issues" },
   { to: "/admin/inspections", key: "inspections", icon: "inspections" },
   { to: "/admin/equipment", key: "equipment", icon: "equipment" },
+  { to: "/admin/assets", key: "maintEquipment", icon: "fridge" },
   { to: "/admin/reports", key: "reports", icon: "reports" },
   { to: "/admin/zones", key: "zones", icon: "zones" },
   { to: "/admin/staff", key: "staff", icon: "staff" },
@@ -24,6 +26,11 @@ const TECH: Item[] = [
   { to: "/tech", key: "myStores", icon: "myStores" },
   { to: "/tech/history", key: "history", icon: "history" },
 ];
+/** navigation of the maintenance roles */
+function maintNav(role: Role): Item[] {
+  if (role === "branch_manager") return [{ to: "/m", key: "myBranch", icon: "stores" }];
+  return [{ to: "/m", key: "myZone", icon: role === "ac_tech" ? "ac" : "fridge" }];
+}
 
 export function useTheme() {
   const [theme, setTheme] = useState<string>(() => localStorage.getItem("fs-theme") || "");
@@ -53,7 +60,7 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
   const { t } = useI18n();
   const { staff, signOut } = useAuth();
   const isAdmin = staff?.role === "admin";
-  const items = isAdmin ? ADMIN : TECH;
+  const items = isAdmin ? ADMIN : staff?.role === "technician" || !staff ? TECH : maintNav(staff.role);
   const { data: dash } = useDashboard(null, isAdmin);
   const openIssues = isAdmin ? dash?.open_issues ?? 0 : 0;
   const loc = useLocation();
@@ -61,7 +68,7 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
   const [more, setMore] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
   const mobileMain = isAdmin ? items.slice(0, 4) : items;
-  const isActive = (to: string) => (to === "/admin" || to === "/tech" ? loc.pathname === to || (to === "/tech" && loc.pathname.startsWith("/tech/inspect")) : loc.pathname.startsWith(to));
+  const isActive = (to: string) => (to === "/admin" || to === "/tech" || to === "/m" ? loc.pathname === to || (to === "/tech" && loc.pathname.startsWith("/tech/inspect")) : loc.pathname.startsWith(to));
 
   useEffect(() => { document.title = `${title} · ${t("app")}`; }, [title, t]);
 
@@ -74,7 +81,7 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
         </div>
         <nav>
           {items.map((i) => (
-            <NavLink key={i.to} to={i.to} end={i.to === "/admin" || i.to === "/tech"} className={() => `navi ${isActive(i.to) ? "active" : ""}`}>
+            <NavLink key={i.to} to={i.to} end={i.to === "/admin" || i.to === "/tech" || i.to === "/m"} className={() => `navi ${isActive(i.to) ? "active" : ""}`}>
               <Icon name={i.icon} /><span>{t(i.key)}</span>
               {i.key === "issues" && openIssues > 0 && <span className="cnt num">{openIssues}</span>}
             </NavLink>
@@ -84,7 +91,7 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
           <div className="av">{(staff?.full_name ?? "?").slice(0, 2).toUpperCase()}</div>
           <div style={{ minWidth: 0, flex: 1 }}>
             <b style={{ fontSize: 14, display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{staff?.full_name}</b>
-            <span className="code">{t(isAdmin ? "admin" : "technician")}</span>
+            <span className="code">{staff ? t(`role_${staff.role}` as TKey) : ""}</span>
           </div>
           <button className="iconbtn" onClick={signOut} aria-label={t("signOut")} title={t("signOut")}><Icon name="logout" size={18} /></button>
         </div>

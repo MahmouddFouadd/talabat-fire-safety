@@ -1,4 +1,13 @@
-export type Role = "admin" | "technician";
+/** technician = Fire Safety Technician. The other three roles work on refrigeration / AC maintenance. */
+export type Role = "admin" | "technician" | "branch_manager" | "refrigeration_tech" | "ac_tech";
+export const ROLES: Role[] = ["admin", "technician", "branch_manager", "refrigeration_tech", "ac_tech"];
+export const MAINT_ROLES: Role[] = ["branch_manager", "refrigeration_tech", "ac_tech"];
+export type AssetCategory = "refrigeration" | "ac";
+export type AssetType = "RE" | "FR" | "WC" | "WF" | "FRESH" | "AC";
+export const FRIDGE_TYPES: Exclude<AssetType, "AC">[] = ["RE", "FR", "WC", "WF", "FRESH"];
+export const FRIDGE_MAX = 15;
+export interface Asset { id: string; store_code: string; category: AssetCategory; type_code: AssetType; number: number; label: string; active: boolean; notes: string | null; created_at: string; }
+export interface ZoneTech { zone_id: string; staff_id: string; discipline: AssetCategory; assigned_at: string; assigned_by: string | null; }
 export type StoreStatus = "ok" | "issues" | "pending" | "overdue" | "never";
 export type IssueStatus = "open" | "assigned" | "in_progress" | "resolved" | "closed";
 export type Priority = "critical" | "high" | "medium" | "low";
@@ -7,7 +16,7 @@ export type BuiltinEq = "p6" | "co2" | "fs" | "hc" | "al" | "fp";
 export type EqCode = BuiltinEq;
 export const BUILTIN: BuiltinEq[] = ["p6", "co2", "fs", "hc", "al", "fp"];
 
-export interface Staff { id: string; legacy_code: string | null; full_name: string; username: string | null; role: Role; zone_id: string | null; phone: string | null; auth_user_id: string | null; active: boolean; }
+export interface Staff { id: string; legacy_code: string | null; full_name: string; username: string | null; role: Role; zone_id: string | null; phone: string | null; auth_user_id: string | null; active: boolean; branch_code?: string | null; }
 export interface Zone { id: string; code: string; name_ar: string; name_en: string; sort: number; active: boolean; }
 export interface Store { store_code: string; name: string; zone_id: string | null; assigned_tech_id: string | null; active: boolean; flagged: boolean; notes: string | null; }
 export interface StoreEquipment { store_code: string; p6_qty: number; co2_qty: number; fs_qty: number; hc_total: number; updated_at: string; }

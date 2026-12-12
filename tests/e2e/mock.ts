@@ -10,7 +10,22 @@ const fx = (n: string) => JSON.parse(fs.readFileSync(path.join(dir, `${n}.json`)
 export const USERS = {
   admin: "00000000-0000-0000-0000-00000000000a",
   tech: "00000000-0000-0000-0000-000000000002",
+  bm: "00000000-0000-0000-0000-0000000000b1",
+  rf: "00000000-0000-0000-0000-0000000000c1",
+  ac: "00000000-0000-0000-0000-0000000000d1",
 };
+const LOGIN: Record<keyof typeof USERS, string> = { admin: "admin01", tech: "tech002", bm: "bm1", rf: "rf1", ac: "ac1" };
+type Row = Record<string, unknown>;
+
+/** Same rule as public.can_access_assets(): which stores / categories a maintenance user may see. */
+function maintScope(uid: string): { stores: Set<string>; category: string | null } | null {
+  const me = (fx("staff") as Row[]).find((s) => s.auth_user_id === uid);
+  if (!me || me.role === "admin" || me.role === "technician") return null;
+  if (me.role === "branch_manager") return { stores: new Set(me.branch_code ? [String(me.branch_code)] : []), category: null };
+  const d = me.role === "ac_tech" ? "ac" : "refrigeration";
+  const zones = new Set((fx("zone_technicians") as Row[]).filter((z) => z.staff_id === me.id && z.discipline === d).map((z) => z.zone_id));
+  return { stores: new Set((fx("stores") as Row[]).filter((s) => zones.has(s.zone_id)).map((s) => String(s.store_code))), category: d };
+}
 
 function b64(o: object) { return Buffer.from(JSON.stringify(o)).toString("base64url"); }
 function session(uid: string) {
@@ -22,6 +37,16 @@ function session(uid: string) {
 function applyFilters(rows: Record<string, unknown>[], params: URLSearchParams, uid: string, table: string) {
   let out = rows;
   // emulate RLS for the technician on the tables the tech UI reads
+  const scope = maintScope(uid);
+  if (scope) {
+    const me = (fx("staff") as Row[]).find((s) => s.auth_user_id === uid)!;
+    if (table === "stores" || table === "v_store_status") out = out.filter((r) => scope.stores.has(String(r.store_code)));
+    else if (table === "staff") out = out.filter((r) => r.auth_user_id === uid);
+    else if (table === "zone_technicians") out = out.filter((r) => r.staff_id === me.id);
+    else if (["assets", "asset_faults", "asset_maintenance", "asset_audits"].includes(table))
+      out = out.filter((r) => scope.stores.has(String(r.store_code)) && (!scope.category || r.category === undefined || r.category === scope.category));
+    else if (!["zones", "app_settings", "equipment_types", "notifications", "asset_fault_events", "asset_photos"].includes(table)) out = [];
+  }
   if (uid === USERS.tech) {
     const me = (fx("staff") as { id: string; auth_user_id: string }[]).find((s) => s.auth_user_id === uid)!.id;
     if (table === "stores" || table === "v_store_status") out = out.filter((r) => r.assigned_tech_id === me);
@@ -47,8 +72,9 @@ function applyFilters(rows: Record<string, unknown>[], params: URLSearchParams, 
   return out;
 }
 
-/** request bodies of RPC calls, newest last (for asserting what the app sends) */
+/** request bodies of RPC calls and table writes, newest last (for asserting what the app sends) */
 export const rpcCalls: { fn: string; body: Record<string, unknown> }[] = [];
+export const writes: { table: string; method: string; body: unknown; query: string }[] = [];
 
 export async function mockSupabase(page: Page, who: keyof typeof USERS) {
   const uid = USERS[who];
@@ -74,7 +100,11 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
     }
     if (url.pathname.startsWith("/rest/v1/")) {
       const table = url.pathname.split("/").pop()!;
-      if (req.method() !== "GET") return json(null, 201);
+      if (req.method() !== "GET") {
+        let body: unknown = null; try { body = JSON.parse(req.postData() ?? "null"); } catch { /* not JSON */ }
+        writes.push({ table, method: req.method(), body, query: url.search });
+        return json(null, 201);
+      }
       let rows: Record<string, unknown>[] = [];
       try { rows = fx(table); } catch { rows = []; }
       rows = applyFilters(rows, url.searchParams, uid, table);
@@ -92,7 +122,7 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
 export async function login(page: Page, who: keyof typeof USERS) {
   await mockSupabase(page, who);
   await page.goto("./");
-  await page.getByLabel(/اسم المستخدم|Username/).fill(who === "admin" ? "admin01" : "tech002");
+  await page.getByLabel(/اسم المستخدم|Username/).fill(LOGIN[who]);
   await page.getByLabel(/كلمة المرور|Password/).fill("Test-password-123");
   await page.getByRole("button", { name: /تسجيل الدخول|Sign in/ }).click();
 }
