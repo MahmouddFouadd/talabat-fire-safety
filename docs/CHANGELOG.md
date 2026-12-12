@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 1.13.0 — 2026-12-12 (customizable, interactive admin dashboard)
+- The admin dashboard is built from widgets: fire-safety completion and KPIs, by zone, weekly trend, by technician, open issues by equipment, store map; refrigeration & AC fault KPIs (open, in progress, repeated within 30 days, average time to resolve), open faults by zone and by unit type, latest open faults; preventive maintenance due (refrigeration and AC, overdue units); weekly achievement of the team; notification health.
+- *Customize*: add from the widget library, remove, reorder (drag and drop, or the ↑ ↓ buttons from the keyboard), resize (S / M / L), hide / show, preview, save, cancel (asks before discarding), reset to the default. Named views: save as new, switch, rename, make default, delete.
+- Views are stored per user in the database (`dashboard_layouts`, migration 18), so they follow the user to every device. RLS: each user reads only their own views; all writes go through `save_dashboard_layout` / `set_default_dashboard_layout` / `delete_dashboard_layout`, which validate the layout and touch nothing else.
+- Every KPI, bar, row and dot opens a filtered list and keeps the dashboard's zone filter: faults (status / zone / type / repeated), stores, issues (new: by equipment), inspections (dates / technician), the new *Preventive maintenance due* list (`/admin/due`), zone and branch pages, unit history. Breadcrumbs back to the dashboard.
+- Figures come from the records only: `maint_dashboard()` (admin only) counts faults, due status and notifications in the database. A value that cannot be computed is shown as "—" (for example average time to resolve with no resolved faults), never as 0. Without preventive plans the due widget says so instead of showing zeros.
+- 35 new SQL checks (tests/sql/90_dashboard_layout_tests.sql), including user isolation, validation, and a fingerprint check that saving / deleting views changed no operational table and wrote no audit entries. 6 new e2e tests and 5 unit tests.
+
 ## 1.12.0 — 2026-12-12 (admin control center: QR plates, drill-down, notification monitor)
 - Printable equipment plates per branch (*Equipment plates (QR)*), in the style of the branch metal plates: "DS45 - FR1", "DS45 - Walk in Chiller", "DS45 - Fresh Room", "DS45 - AC 1", with the talabat mart logo and a QR code that opens the unit's history. Scanning needs a signed-in user with access to that unit (RLS still applies). Units can be left out before printing.
 - Drill-down: Zones → zone page (technicians of every discipline, branches with open faults) → branch page (fire-safety status, refrigeration/AC units with due status and open faults, people) → unit history. Breadcrumbs on the new pages.

@@ -15,7 +15,7 @@ export default function Issues() {
   const { t, nf, df, lang } = useI18n();
   // filters in the URL so dashboard / branch links open a filtered list and "back" keeps it
   const [sp, setSp] = useSearchParams();
-  const f = { status: sp.get("status") ?? "active", priority: sp.get("priority") ?? "", zone: sp.get("zone") ?? "", store: sp.get("store") ?? "", page: Number(sp.get("page") ?? 0) || 0 };
+  const f = { status: sp.get("status") ?? "active", priority: sp.get("priority") ?? "", zone: sp.get("zone") ?? "", store: sp.get("store") ?? "", equipment: sp.get("equipment") ?? "", page: Number(sp.get("page") ?? 0) || 0 };
   const setF = (n: typeof f) => setSp(Object.fromEntries(Object.entries(n).filter(([k, v]) => v !== "" && !(k === "page" && !v) && !(k === "status" && v === "active"))
     .map(([k, v]) => [k, String(v)])), { replace: true });
   const list = useIssues(f); const staff = useStaff(); const zones = useZones(); const dash = useDashboard(null);
@@ -37,7 +37,10 @@ export default function Issues() {
         <Kpi dot="info" label={t("is_in_progress")} value={bs.in_progress ?? 0} onClick={() => set("status", "in_progress")} />
         <Kpi dot="ok" label={t("is_resolved")} value={(bs.resolved ?? 0) + (bs.closed ?? 0)} onClick={() => set("status", "resolved")} />
       </div>
-      {f.store && <div className="chips" style={{ marginBottom: 8 }}><button className="pill p-info" onClick={() => set("store", "")} data-testid="clear-store">{t("store")}: {f.store} ×</button></div>}
+      {(f.store || f.equipment) && <div className="chips" style={{ marginBottom: 8 }}>
+        {f.store && <button className="pill p-info" onClick={() => set("store", "")} data-testid="clear-store">{t("store")}: {f.store} ×</button>}
+        {f.equipment && <button className="pill p-info" onClick={() => set("equipment", "")} data-testid="clear-equipment">{eqm.name(f.equipment)} ×</button>}
+      </div>}
       <div className="filters">
         <select className="input" value={f.status} onChange={(e) => set("status", e.target.value)} aria-label={t("status")}>
           <option value="active">{t("openIssues")}</option><option value="">{t("all")}</option>

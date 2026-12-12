@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
 import { Crumbs } from "../../components/Crumbs";
@@ -13,7 +12,8 @@ export default function NotificationMonitor() {
   const { t, nf } = useI18n();
   const [sp, setSp] = useSearchParams();
   const recipient = sp.get("recipient");
-  const [days, setDays] = useState(30);
+  const days = [7, 30, 90].includes(Number(sp.get("days"))) ? Number(sp.get("days")) : 30;
+  const setDays = (d: number) => { const n = new URLSearchParams(sp); n.set("days", String(d)); setSp(n); };
   const ov = useNotificationOverview(days); const all = useAllNotifications(recipient);
   const when = useWhen();
   const who = ov.data?.find((r) => r.recipient_id === recipient);
@@ -29,8 +29,8 @@ export default function NotificationMonitor() {
           <div className="tw"><table className="t cards" data-testid="notif-overview">
             <thead><tr><th>{t("recipient")}</th><th>{t("total")}</th><th>{t("unread")}</th><th>{t("notSeen24h")}</th><th>{t("lastRead")}</th></tr></thead>
             <tbody>{ov.data.map((r) => (
-              <tr key={r.recipient_id} className="click" onClick={() => setSp({ recipient: r.recipient_id })} tabIndex={0}
-                onKeyDown={(e) => { if (e.key === "Enter") setSp({ recipient: r.recipient_id }); }} aria-label={`${r.recipient_name}: ${r.unread} ${t("unread")}`}>
+              <tr key={r.recipient_id} className="click" onClick={() => setSp({ recipient: r.recipient_id, days: String(days) })} tabIndex={0}
+                onKeyDown={(e) => { if (e.key === "Enter") setSp({ recipient: r.recipient_id, days: String(days) }); }} aria-label={`${r.recipient_name}: ${r.unread} ${t("unread")}`}>
                 <td><b>{r.recipient_name}</b> <span className="code">{t(`role_${r.recipient_role}` as TKey)}</span>{!r.recipient_active && <span className="pill p-none">{t("inactive")}</span>}</td>
                 <td className="num">{nf(r.total)}</td>
                 <td className="num">{nf(r.unread)}</td>
@@ -41,7 +41,7 @@ export default function NotificationMonitor() {
           </table></div>
         </div>
       )}
-      <h3 style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>{t("notifications")} {who && <button className="pill p-info" onClick={() => setSp({})}>{who.recipient_name} ×</button>}</h3>
+      <h3 style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>{t("notifications")} {who && <button className="pill p-info" onClick={() => setSp({ days: String(days) })}>{who.recipient_name} ×</button>}</h3>
       {all.isLoading ? <Loading /> : all.error ? <ErrorBox error={all.error} /> : !all.data?.length ? <Empty text={t("noNotifications")} /> : (
         <div className="rowlist" data-testid="notif-all">
           {all.data.map((n) => (

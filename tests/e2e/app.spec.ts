@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import jsQR from "jsqr";
-import { login, mockSupabase, removed, rpcCalls, uploads, writes } from "./mock";
+import { dashViews, login, mockSupabase, removed, resetDashViews, rpcCalls, uploads, writes } from "./mock";
 
 async function noHorizontalOverflow(page: Page) {
   const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
@@ -499,4 +499,172 @@ test("non-admin cannot open the control-center pages", async ({ page }) => {
     await page.goto(`./#/${p}`);
     await expect(page).not.toHaveURL(new RegExp(p.replace(/\//g, "\\/")));
   }
+});
+
+/* ── customizable dashboard ── */
+const dashOrder = (page: Page) => page.getByTestId("dash-grid").locator("section.widget").evaluateAll((l) => l.map((e) => e.getAttribute("data-testid")));
+
+test("dashboard figures come from the records and every KPI opens the matching filtered list", async ({ page }, info) => {
+  resetDashViews();
+  await login(page, "admin");
+  const kpis = page.getByTestId("w-faults_kpis");
+  await expect(kpis.locator(".kpi").nth(0)).toContainText("2");                                // RE-2 (DS5) + RE-1 (DS1) are open
+  await expect(kpis.locator(".kpi").nth(3)).toContainText("6");                                // FR-1: resolved in 6 h
+  await expect(page.getByTestId("w-maint_due")).toContainText("RE-1");                         // the overdue unit
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-admin-dashboard-widgets.png`, fullPage: true });
+  await kpis.locator(".kpi").nth(0).click();
+  await expect(page).toHaveURL(/#\/faults\?status=open$/);
+  await expect(page.getByTestId("fault-list").locator(".rowitem")).toHaveCount(2);
+  await page.goBack();
+  // zone filter: kept in the URL, applied to the figures and passed on by every drill-down link
+  await page.getByTestId("dash-zone").selectOption("716574a7-a41d-48c0-8de4-a7515c5f4ccc");
+  await expect(page).toHaveURL(/zone=716574a7/);
+  await expect(page.getByTestId("dash-zone-crumb")).toBeVisible();
+  await expect(kpis.locator(".kpi").nth(0)).toContainText("1");
+  await kpis.locator(".kpi").nth(0).click();
+  await expect(page).toHaveURL(/#\/faults\?status=open&zone=716574a7/);
+  await expect(page.getByTestId("fault-list").locator(".rowitem")).toHaveCount(1);
+  await expect(page.getByTestId("fault-list")).toContainText("RE-2");
+  await page.goBack();
+  await expect(page.getByTestId("dash-zone")).toHaveValue("716574a7-a41d-48c0-8de4-a7515c5f4ccc");   // filter preserved on the way back
+  await page.getByTestId("w-maint_due").getByRole("link", { name: /متأخر|Overdue/ }).first().click();
+  await expect(page).toHaveURL(/#\/admin\/due\?category=refrigeration&status=overdue&zone=716574a7/);
+  await expect(page.getByTestId("due-list").locator(".rowitem")).toHaveCount(1);
+  await expect(page.getByTestId("due-list")).toContainText("RE-1");
+  await page.goBack();
+  await page.getByTestId("w-fire_trend").locator("a.b").last().click();
+  await expect(page).toHaveURL(/#\/admin\/inspections\?from=2026-11-14&to=2026-11-20&zone=Zone(\+|%20)1/);   // last week of the fixture's trend
+  await page.goBack();
+  await page.getByTestId("w-fire_by_zone").getByRole("link").first().click();
+  await expect(page).toHaveURL(/#\/admin\/zone\//);                                          // company → zone → branch → unit
+  await page.getByTestId("zone-branches").getByRole("link", { name: /Lebanon Square/ }).click();
+  await page.getByTestId("branch-units").getByRole("link", { name: /RE-2/ }).click();
+  await expect(page).toHaveURL(/#\/asset\/a0000002/);
+});
+
+test("dashboard layout: edit, save, and it follows the user to a new session", async ({ page, browser }) => {
+  resetDashViews();
+  rpcCalls.length = 0; writes.length = 0;
+  await login(page, "admin");
+  const before = await dashOrder(page);
+  expect(before.slice(0, 3)).toEqual(["w-fire_completion", "w-fire_kpis", "w-faults_kpis"]);
+  await page.getByTestId("dash-edit").click();
+  await page.getByTestId("remove-store_map").click();                                          // remove
+  await page.getByRole("button", { name: /لتحت: مؤشرات أعطال التبريد/ }).click();             // reorder with the keyboard-accessible buttons
+  const w = page.getByTestId("w-faults_kpis");
+  await w.getByRole("button", { name: /الحجم ك/ }).click();                                    // resize to L
+  await page.getByTestId("w-fire_trend").getByRole("button", { name: /^إخفاء/ }).click();     // hide
+  await page.getByTestId("add-faults_by_type").click();                                        // add from the library
+  await page.getByTestId("dash-save").click();
+  await expect(page.getByTestId("dash-editbar")).toHaveCount(0);
+  expect(dashViews).toHaveLength(1);
+  const after = await dashOrder(page);
+  expect(after).not.toContain("w-store_map");
+  expect(after).not.toContain("w-fire_trend");                                                 // hidden
+  expect(after.indexOf("w-faults_kpis")).toBe(after.indexOf("w-maint_due") + 1);
+  expect(after[after.length - 1]).toBe("w-faults_by_type");
+  await expect(page.getByTestId("w-faults_kpis")).toHaveClass(/w-l/);
+  // customization wrote nothing but the view
+  expect(writes).toHaveLength(0);
+  expect(rpcCalls.filter((c) => /submit|update|add_|report|mark|delete_|admin_/.test(c.fn))).toHaveLength(0);
+  // another browser session (other device) gets the same layout from the server
+  const ctx2 = await browser.newContext(); const p2 = await ctx2.newPage();
+  await login(p2, "admin");
+  await expect.poll(() => dashOrder(p2)).toEqual(after);
+  await ctx2.close();
+});
+
+test("dashboard layout: cancel discards, reset restores the default, drag and drop reorders", async ({ page }) => {
+  resetDashViews();
+  await login(page, "admin");
+  const def = await dashOrder(page);
+  await page.getByTestId("dash-edit").click();
+  await page.getByTestId("remove-fire_kpis").click();
+  await page.getByTestId("dash-cancel").click();
+  await page.getByRole("dialog").getByRole("button", { name: "تأكيد" }).click();
+  await expect.poll(() => dashOrder(page)).toEqual(def);
+  expect(dashViews).toHaveLength(0);                                                           // nothing stored
+  await page.getByTestId("dash-edit").click();
+  // HTML5 drag and drop: dragstart on the widget, dragover + drop on the target (the browser's own DnD events)
+  const dt = await page.evaluateHandle(() => new DataTransfer());
+  await page.getByTestId("w-notif_health").dispatchEvent("dragstart", { dataTransfer: dt });
+  await page.getByTestId("w-fire_completion").dispatchEvent("dragover", { dataTransfer: dt });
+  await page.getByTestId("w-fire_completion").dispatchEvent("drop", { dataTransfer: dt });
+  await expect.poll(async () => (await dashOrder(page))[0]).toBe("w-notif_health");
+  await page.getByTestId("remove-fire_trend").click();
+  await page.getByTestId("dash-preview").click();                                              // preview without the edit controls
+  await expect(page.locator(".wtools")).toHaveCount(0);
+  await page.getByTestId("dash-preview").click();
+  await page.getByTestId("dash-save").click();
+  await expect.poll(() => dashViews.length).toBe(1);
+  await page.getByTestId("dash-edit").click();
+  await page.getByTestId("dash-reset").click();
+  await page.getByRole("dialog").getByRole("button", { name: "تأكيد" }).click();
+  await page.getByTestId("dash-save").click();
+  await expect.poll(() => dashOrder(page)).toEqual(def);
+  expect((dashViews[0].layout as { w: string }[]).map((x) => `w-${x.w}`)).toEqual(def);
+});
+
+test("dashboard named views: save as new, switch, make default, delete", async ({ page }) => {
+  resetDashViews();
+  await login(page, "admin");
+  const confirm = () => page.getByRole("dialog").getByRole("button", { name: "تأكيد" }).click();
+  await page.getByTestId("dash-edit").click();
+  for (const w of ["fire_completion", "fire_kpis", "maint_due", "fire_by_zone", "fire_trend", "fire_by_tech", "fire_by_equipment", "weekly_team", "notif_health", "store_map"])
+    await page.getByTestId(`remove-${w}`).click();
+  await page.getByTestId("dash-save-new").click();
+  await page.getByTestId("view-name").fill("التبريد");
+  await page.getByTestId("view-name-save").click();
+  await expect(page).toHaveURL(/view=d0000001/);
+  const fridge = ["w-faults_kpis", "w-faults_by_zone", "w-recent_faults"];
+  await expect.poll(() => dashOrder(page)).toEqual(fridge);
+  expect(dashViews[0].is_default).toBe(true);                                                  // the first view becomes the default
+  // a second view
+  await page.getByTestId("dash-edit").click();
+  await page.getByTestId("add-store_map").click();
+  await page.getByTestId("dash-save-new").click();
+  await page.getByTestId("view-name").fill("التبريد");                                          // same name → refused by the server
+  await page.getByTestId("view-name-save").click();
+  await expect(page.locator(".toast.bad")).toContainText("الاسم");                             // shown as a readable message
+  await page.getByTestId("view-name").fill("كامل");
+  await page.getByTestId("view-name-save").click();
+  await expect(page).toHaveURL(/view=d0000002/);
+  expect(dashViews.map((v) => v.is_default)).toEqual([true, false]);
+  await page.getByTestId("dash-view").selectOption("d0000001-0000-4000-8000-000000000000");     // switch views
+  await expect.poll(() => dashOrder(page)).toEqual(fridge);
+  await page.getByTestId("dash-view").selectOption("d0000002-0000-4000-8000-000000000000");
+  await expect.poll(() => dashOrder(page)).toEqual([...fridge, "w-store_map"]);
+  await page.getByTestId("dash-edit").click();
+  await page.getByTestId("dash-make-default").click();
+  await expect.poll(() => dashViews.map((v) => v.is_default)).toEqual([false, true]);
+  await page.getByTestId("dash-cancel").click();
+  await page.goto("./#/admin");                                                                // the default view opens without ?view=
+  await expect.poll(() => dashOrder(page)).toEqual([...fridge, "w-store_map"]);
+  await page.getByTestId("dash-edit").click();
+  await page.getByTestId("dash-delete").click();
+  await confirm();
+  await expect.poll(() => dashViews.length).toBe(1);
+  expect(dashViews[0].is_default).toBe(true);                                                  // the default moved to the remaining view
+  await expect.poll(() => dashOrder(page)).toEqual(fridge);
+});
+
+test("dashboard: no refrigeration data is invented and other roles cannot open it", async ({ page }) => {
+  resetDashViews();
+  rpcCalls.length = 0; writes.length = 0;
+  await login(page, "rf");
+  await page.goto("./#/admin");
+  await expect(page).not.toHaveURL(/#\/admin$/);
+  await page.goto("./#/admin/due");
+  await expect(page).not.toHaveURL(/#\/admin\/due/);
+  expect(rpcCalls.filter((c) => c.fn === "maint_dashboard")).toHaveLength(0);
+});
+
+test("repeated-faults KPI opens the repeated-faults list", async ({ page }) => {
+  resetDashViews();
+  await login(page, "admin");
+  await page.getByTestId("w-faults_kpis").locator(".kpi").nth(2).click();
+  await expect(page).toHaveURL(/#\/faults\?repeat=1/);
+  await expect(page.getByTestId("clear-repeat")).toBeVisible();
+  await expect(page.getByText(/مفيش أعطال|No faults/).first()).toBeVisible();                   // the fixtures have no repeat → 0 on the KPI and an empty list, consistently
 });
