@@ -31,6 +31,15 @@ export const arExtra = {
   hAvgBetween: "متوسط المدة بين الأعطال", hAvgResolution: "متوسط وقت الإصلاح", hRepairs: "عدد الإصلاحات", hLastFault: "آخر عطل", days: "يوم", hours: "ساعة",
   faultHistory: "سجل الأعطال", repairBy: "إصلاح بواسطة", maintHistory: "الصيانة", periodicMaint: "صيانة دورية",
   markAllRead: "تعليم الكل كمقروء", noNotifications: "مفيش إشعارات.", unread: "جديد",
+  // audit / AC periodic / preventive plans
+  service: "صيانة", fridgeAudit: "مراجعة التلاجة", condition: "الحالة", condOk: "سليم", condProblem: "بها مشكلة", condReq: "اختار الحالة.",
+  problemNotes: "إيه المشكلة؟", problemNotesReq: "اكتب المشكلة.", fridgeTemp: "درجة حرارة الثلاجة", fridgeTempPhoto: "صورة درجة الحرارة",
+  digitalReading: "درجة الديجيتال", digitalPhoto: "صورة الديجيتال", cleaningNotes: "الصيانة الدورية ونظافة الثلاجة", cleaningPhotos: "صور الصيانة والنظافة",
+  twoPhotosReq: "مطلوب صورتين.", saveAudit: "حفظ المراجعة", periodicPhoto: "صورة الصيانة الدورية", optional: "اختياري",
+  due_ok: "في الميعاد", due_due: "مستحقة", due_overdue: "متأخرة", due_no_plan: "مفيش خطة", lastService: "آخر صيانة", nextDue: "الميعاد الجاي",
+  plans: "خطط الصيانة الوقائية", planHint: "حدد كل كام يوم لازم كل نوع يتراجع/يتعمله صيانة. من غير خطة مفيش ميعاد مستحق.", intervalDays: "كل كام يوم",
+  noPlanSet: "مش محددة", audits: "المراجعات", doAudit: "مراجعة التلاجة", doPeriodic: "تسجيل صيانة دورية", daysLate: "يوم تأخير",
+  auditTemp: "الحرارة", auditDigital: "الديجيتال", auditCleaning: "الصيانة والنظافة",
 };
 export const enExtra: typeof arExtra = {
   alOverallAuto: "Overall system status (calculated)", alOverallAutoHint: "All items healthy = working normally. Any faulty item = fault exists.",
@@ -58,4 +67,12 @@ export const enExtra: typeof arExtra = {
   hAvgBetween: "Average time between faults", hAvgResolution: "Average repair time", hRepairs: "Repairs", hLastFault: "Last fault", days: "days", hours: "hours",
   faultHistory: "Fault history", repairBy: "Repair by", maintHistory: "Maintenance", periodicMaint: "Periodic maintenance",
   markAllRead: "Mark all read", noNotifications: "No notifications.", unread: "New",
+  service: "Service", fridgeAudit: "Refrigerator audit", condition: "Condition", condOk: "OK", condProblem: "Has a problem", condReq: "Choose the condition.",
+  problemNotes: "What is the problem?", problemNotesReq: "Describe the problem.", fridgeTemp: "Refrigerator temperature", fridgeTempPhoto: "Temperature photo",
+  digitalReading: "Digital reading", digitalPhoto: "Digital reading photo", cleaningNotes: "Periodic maintenance & cleaning", cleaningPhotos: "Maintenance & cleaning photos",
+  twoPhotosReq: "Two photos are required.", saveAudit: "Save audit", periodicPhoto: "Periodic maintenance photo", optional: "optional",
+  due_ok: "On schedule", due_due: "Due", due_overdue: "Overdue", due_no_plan: "No plan", lastService: "Last service", nextDue: "Next due",
+  plans: "Preventive maintenance plans", planHint: "Set how often each type must be audited / serviced. Without a plan nothing is due.", intervalDays: "Every N days",
+  noPlanSet: "Not set", audits: "Audits", doAudit: "Audit refrigerator", doPeriodic: "Record periodic maintenance", daysLate: "days late",
+  auditTemp: "Temperature", auditDigital: "Digital", auditCleaning: "Maintenance & cleaning",
 };

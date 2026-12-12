@@ -2,7 +2,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import { useInvalidate } from "./api";
-import type { AppNotification, Asset, AssetFault, AssetHistory, AssetPhoto, AssetType, FaultEventRow, FaultStatus, ZoneTech } from "./types";
+import type { AppNotification, Asset, AssetFault, AssetHistoryFull, DueRow, MaintenancePlan, AssetPhoto, AssetType, FaultEventRow, FaultStatus, ZoneTech } from "./types";
 
 async function q<T>(p: PromiseLike<{ data: unknown; error: unknown }>): Promise<T> {
   const { data, error } = await p;
@@ -84,7 +84,7 @@ export const useFault = (id: string | null | undefined) => useQuery({
   },
 });
 export const useAssetHistory = (id: string | null | undefined) => useQuery({
-  enabled: !!id, queryKey: ["asset-history", id], queryFn: () => q<AssetHistory>(supabase.rpc("asset_history", { p_asset: id })),
+  enabled: !!id, queryKey: ["asset-history", id], queryFn: () => q<AssetHistoryFull>(supabase.rpc("asset_history_full", { p_asset: id })),
 });
 
 export function useFaultMutations() {
@@ -120,4 +120,39 @@ export function useMarkRead() {
     mutationFn: (ids: number[] | null) => q<number>(supabase.rpc("mark_notifications_read", { p_ids: ids })),
     onSuccess: () => inv("notifications"),
   });
+}
+
+/* ── audits, AC periodic maintenance, preventive plans ── */
+export const useDue = (category: "refrigeration" | "ac" | null) => useQuery({
+  queryKey: ["maint-due", category ?? "*"], queryFn: () => q<DueRow[]>(supabase.rpc("maintenance_due", { p_category: category })),
+});
+export const usePlans = () => useQuery({ queryKey: ["maint-plans"], queryFn: () => q<MaintenancePlan[]>(supabase.from("maintenance_plans").select("*")) });
+export function usePlanMutations() {
+  const inv = useInvalidate();
+  const done = () => inv("maint-plans", "maint-due", "asset-history");
+  return {
+    save: useMutation({
+      mutationFn: async (r: { type_code: AssetType; interval_days: number; active: boolean }) => { await q(supabase.from("maintenance_plans").upsert(r)); },
+      onSuccess: done,
+    }),
+    remove: useMutation({
+      mutationFn: async (type: AssetType) => { await q(supabase.from("maintenance_plans").delete().eq("type_code", type)); },
+      onSuccess: done,
+    }),
+  };
+}
+export interface AuditPayload {
+  client_id: string; asset_id: string; condition: "ok" | "problem"; temp_reading: string; digital_reading: string; cleaning_notes: string; notes: string | null;
+  temp_photos: string[]; digital_photos: string[]; cleaning_photos: string[];
+}
+export function useServiceMutations() {
+  const inv = useInvalidate();
+  const done = () => inv("asset-history", "maint-due", "maint-dashboard", "weekly");
+  return {
+    audit: useMutation({ mutationFn: (p: AuditPayload) => q<{ id: string; replayed: boolean }>(supabase.rpc("submit_asset_audit", { p })), onSuccess: done }),
+    periodic: useMutation({
+      mutationFn: (p: { client_id: string; asset_id: string; notes: string | null; photos: string[] }) => q<{ id: string }>(supabase.rpc("add_periodic_maintenance", { p })),
+      onSuccess: done,
+    }),
+  };
 }

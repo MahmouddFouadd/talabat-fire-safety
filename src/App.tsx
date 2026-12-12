@@ -23,6 +23,7 @@ const Faults = lazy(() => import("./pages/maint/Faults"));
 const FaultPage = lazy(() => import("./pages/maint/Faults").then((m) => ({ default: m.FaultPage })));
 const AssetHistory = lazy(() => import("./pages/maint/AssetHistory"));
 const Inbox = lazy(() => import("./pages/maint/Inbox"));
+const Service = lazy(() => import("./pages/maint/Service"));
 const MyStores = lazy(() => import("./pages/tech/MyStores"));
 const Inspect = lazy(() => import("./pages/tech/Inspect"));
 
@@ -71,6 +72,7 @@ export default function App() {
           <Route path="/faults/new" element={<Only roles={["branch_manager"]}><ReportFault /></Only>} />
           <Route path="/faults/:id" element={<FridgeFaults><FaultPage /></FridgeFaults>} />
           <Route path="/asset/:id" element={<MaintOrAdmin><AssetHistory /></MaintOrAdmin>} />
+          <Route path="/service/:id" element={<Only roles={["admin", "refrigeration_tech", "ac_tech"]}><Service /></Only>} />
           <Route path="/inbox" element={<MaintOrAdmin><Inbox /></MaintOrAdmin>} />
           <Route path="*" element={<Navigate to={home} replace />} />
         </Routes>

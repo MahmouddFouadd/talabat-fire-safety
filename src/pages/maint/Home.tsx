@@ -5,7 +5,7 @@ import { Empty, ErrorBox, Loading } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { useStores, useZones } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
-import { useAssets, useZoneTechs } from "../../lib/maint";
+import { useAssets, useDue, useZoneTechs } from "../../lib/maint";
 import { useI18n, type TKey } from "../../lib/i18n";
 import type { Asset } from "../../lib/types";
 
@@ -24,6 +24,14 @@ export default function MaintHome() {
     return m;
   }, [assets.data, category]);
   const title = role === "branch_manager" ? t("myBranch") : t("myZone");
+  const tech = role === "refrigeration_tech" || role === "ac_tech";
+  const due = useDue(tech ? category : null);
+  const dueOf = useMemo(() => new Map((due.data ?? []).map((d) => [d.asset_id, d])), [due.data]);
+  const counts = useMemo(() => {
+    const c = { overdue: 0, due: 0 };
+    (due.data ?? []).forEach((d) => { if (d.status === "overdue") c.overdue += 1; else if (d.status === "due") c.due += 1; });
+    return c;
+  }, [due.data]);
 
   if (stores.isLoading || assets.isLoading || zt.isLoading) return <Shell title={title}><Loading /></Shell>;
   const err = stores.error ?? assets.error ?? zt.error;
@@ -33,6 +41,12 @@ export default function MaintHome() {
 
   return (
     <Shell title={title} actions={role === "branch_manager" ? <Link className="btn pri" to="/faults/new" data-testid="home-report"><Icon name="bell" size={16} />{t("reportFault")}</Link> : undefined}>
+      {tech && (counts.overdue > 0 || counts.due > 0) && (
+        <div className={`banner ${counts.overdue ? "bad" : "warn"}`} data-testid="due-summary">
+          {counts.overdue > 0 && <span>{t("due_overdue")}: <b className="num">{nf(counts.overdue)}</b></span>}
+          {counts.due > 0 && <span>{t("due_due")}: <b className="num">{nf(counts.due)}</b></span>}
+        </div>
+      )}
       {role !== "branch_manager" && (
         <p className="muted" data-testid="my-zones">{t("assignedZones")}: {myZones.map((z) => (lang === "ar" ? z!.name_ar : z!.name_en)).join(" · ")}</p>
       )}
@@ -46,12 +60,17 @@ export default function MaintHome() {
                 <div className="code num">{s.store_code} · {nf(list.length)} {t("unitsCount")}</div>
                 {list.length === 0 ? <p className="muted" style={{ margin: 0 }}>{t("noEquipment")}</p> : (
                   <div className="chips">
-                    {list.map((a) => (
-                      <Link key={a.id} to={`/asset/${a.id}`} className="chip num" title={`${t(`t_${a.type_code}` as TKey)} — ${t("unitHistory")}`}
-                        aria-label={`${a.label} — ${t("unitHistory")}`} style={{ display: "inline-flex", gap: 4, alignItems: "center", textDecoration: "none" }}>
-                        <Icon name={a.category === "ac" ? "ac" : "fridge"} size={14} />{a.label}
-                      </Link>
-                    ))}
+                      {list.map((a) => {
+                        const d = dueOf.get(a.id);
+                        const st = d && d.status !== "no_plan" ? d.status : null;
+                        const label = tech ? `${a.label} — ${t(a.category === "ac" ? "doPeriodic" : "doAudit")}${st ? ` (${t(`due_${st}` as TKey)})` : ""}` : `${a.label} — ${t("unitHistory")}`;
+                        return (
+                          <Link key={a.id} to={tech ? `/service/${a.id}` : `/asset/${a.id}`} className={`chip num ${st === "overdue" ? "due-bad" : st === "due" ? "due-warn" : ""}`}
+                            title={label} aria-label={label} style={{ display: "inline-flex", gap: 4, alignItems: "center", textDecoration: "none" }}>
+                            <Icon name={a.category === "ac" ? "ac" : "fridge"} size={14} />{a.label}
+                          </Link>
+                        );
+                      })}
                   </div>
                 )}
               </article>

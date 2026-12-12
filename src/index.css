@@ -383,3 +383,4 @@ table.t tr.click{cursor:pointer} table.t tr.click:hover td{background:var(--surf
 .rowitem{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;font-size:14px;color:var(--ink);text-decoration:none}
 .rowitem:hover{border-color:var(--ember)}
 .thumb img{font-size:10px}
+.chip.due-warn{border-color:var(--caution)} .chip.due-bad{border-color:var(--alarm);color:var(--alarm)}
