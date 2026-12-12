@@ -1,11 +1,20 @@
 # CHANGELOG
 
+## 1.19.0 — 2026-12-12 (AC faults + technician performance)
+- Branch managers report AC faults exactly like refrigeration ones (type → number → comment → photo). Code AC-…; the report goes to the zone's AC technicians (not the refrigeration ones) and the admins; notification "عطل تكييف جديد".
+- AC technicians: "AC faults" in their menu and home KPIs; they see, start, repair and resolve the AC faults of their zones only. Refrigeration technicians still see refrigeration faults only (RLS by the unit's section), and neither can work the other's faults (checked in the database).
+- Dashboard AC tab: the fault cards are back (AC faults only); their links open the list filtered to AC.
+- New admin page "أداء الفنيين / Technician performance" (menu: Refrigeration & AC; also linked from the weekly achievement): per technician, faults resolved, average resolution time (report → closed), started, repairs, audits & periodic service, faults open now in their zones and the oldest one, and the last 8 weeks. Filters: section and period (this week from Saturday, last 4 weeks, 30 / 90 days, custom; at most one year). "Their faults" opens the list of faults the technician resolved in that period.
+- Fault list: new filter "resolved by" (?by=&rfrom=&rto=).
+- Labels: "Faults" for the admin, "Refrigeration faults" / "AC faults" for each technician; the report form says "unit" instead of "refrigerator".
+- Migration 22 (additive, safe to run again; no data changed): report_fault / add_repair / fault permissions by section, fault read policies by the unit's section, tech_performance(p_from, p_to, p_category) for admins, read-only, counted from the permanent fault log, repairs, audits and periodic maintenance. Until it is applied, the app keeps working; AC reports are refused by the database and the performance page says the database needs the update. SQL file 99b (34 checks); SQL file 50 now expects AC reports to be accepted.
+
 ## 1.18.0 — 2026-12-12 (dashboard by section)
 - Admin dashboard: section tabs at the top — All · Electrical · Refrigeration · AC (URL ?section=). A section shows only its own cards, with its week achievement first; "All" is the saved view as before. Customizing always works on the whole view.
 - Week achievement for every section: Electrical = stores inspected this week (as before); Refrigeration = units audited this week; AC = units with periodic maintenance this week (new "Week completion" card, each unit counted once), plus each section's technicians in the team card.
 - Refrigeration and AC are no longer mixed: in their tab, fault KPIs, faults by zone / type, recent faults and preventive maintenance are for that section only; their links open the fault list filtered by section (?category=).
 - Weekly achievement page: section filter (All · Electrical · Refrigeration · AC).
-- The AC section has no fault cards: faults are reported on refrigeration units only (AC units have periodic maintenance).
+- The AC section has no fault cards: faults are reported on refrigeration units only (AC units have periodic maintenance). (Changed in 1.19.0.)
 - docs/ADMIN_GUIDE_AR.html: admin guide (setup order, equipment codes, QR plates, weekly achievement).
 - Migration 21: maint_dashboard(p_zone, p_category) + this week's completion. Read-only, safe to run again. Until it is applied, "All" keeps working; the section tabs for refrigeration / AC say the database needs the update. SQL file 99 (26 checks).
 

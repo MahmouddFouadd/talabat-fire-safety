@@ -90,7 +90,7 @@ export default function MaintHome() {
           <Progress r={r} mine />
         </section>
       ))}
-      {(role === "branch_manager" || role === "refrigeration_tech") && <FaultKpis manager={role === "branch_manager"} />}
+      {(role === "branch_manager" || role === "refrigeration_tech" || role === "ac_tech") && <FaultKpis manager={role === "branch_manager"} />}
       {tech && due.data && (
         due.data.every((d) => d.status === "no_plan") ? <p className="muted" data-testid="due-summary">{t("noPlanSet")} — {t("plans")}</p> : (
           <div className="grid g2" style={{ marginBottom: 12 }} data-testid="due-summary">

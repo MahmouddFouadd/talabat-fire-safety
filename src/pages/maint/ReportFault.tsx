@@ -11,7 +11,8 @@ import { discardPhotos, newId, uploadPhotos } from "../../lib/photos";
 import { useI18n, type TKey } from "../../lib/i18n";
 import { FRIDGE_TYPES, type AssetType } from "../../lib/types";
 
-/** Branch manager: type → number → comment → photo → send. Goes to the zone's refrigeration technicians and the admins. */
+/** Branch manager: type → number → comment → photo → send. Refrigeration and AC units alike (migration 22);
+    the report goes to the zone's technicians of that section and the admins. */
 export default function ReportFault() {
   const { t, nf } = useI18n();
   const { staff } = useAuth();
@@ -29,10 +30,10 @@ export default function ReportFault() {
   const [tried, setTried] = useState(false);
   const clientId = useRef(newId());
 
-  const units = useMemo(() => (assets.data ?? []).filter((a) => a.active && a.category === "refrigeration"), [assets.data]);
+  const units = useMemo(() => (assets.data ?? []).filter((a) => a.active && (a.category === "refrigeration" || a.category === "ac")), [assets.data]);
   const pre = units.find((a) => a.id === assetId);
   const curType = type ?? pre?.type_code ?? null;
-  const types = FRIDGE_TYPES.filter((ty) => units.some((a) => a.type_code === ty));
+  const types = ([...FRIDGE_TYPES, "AC"] as AssetType[]).filter((ty) => units.some((a) => a.type_code === ty));
   const numbers = units.filter((a) => a.type_code === curType);
   const unit = units.find((a) => a.id === assetId && a.type_code === curType);
   const branch = stores.data?.find((s) => s.store_code === store);
@@ -71,7 +72,7 @@ export default function ReportFault() {
             <div className="chips" role="group" aria-label={t("chooseFridgeType")} data-testid="fault-type">
               {types.map((ty) => (
                 <button key={ty} type="button" className="chip" aria-pressed={curType === ty} onClick={() => { setType(ty); setAssetId(null); }}>
-                  <Icon name="fridge" size={16} /> {t(`t_${ty}` as TKey)} <span className="code">{ty === "FRESH" ? "Fresh" : ty}</span>
+                  <Icon name={ty === "AC" ? "ac" : "fridge"} size={16} /> {t(`t_${ty}` as TKey)} <span className="code">{ty === "FRESH" ? "Fresh" : ty}</span>
                 </button>
               ))}
             </div>

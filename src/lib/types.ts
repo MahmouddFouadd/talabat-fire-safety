@@ -85,3 +85,12 @@ export interface AssetHistoryFull extends AssetHistory { audits: AuditEntry[]; d
 /* ── weekly achievement ── */
 export interface WeekRow { staff_id: string; staff_name: string; discipline: "fire" | "refrigeration" | "ac"; done: number; by_me: number; total: number; zones: string[]; late?: boolean; }
 export interface WeeklyAchievement { week_start: string; week_end: string; current: boolean; archived: boolean; rows: WeekRow[]; weeks: string[]; }
+
+/** tech_performance (migration 22): one refrigeration / AC technician's work in a period, from the permanent records */
+export type TechPerfWeek = { week_start: string; resolved: number; service: number };
+export type TechPerf = {
+  staff_id: string; name: string; active: boolean; discipline: "refrigeration" | "ac"; zones: string[];
+  resolved: number; avg_hours: number | null; started: number; notes: number; repairs: number; service: number;
+  open_now: number; oldest_open_days: number | null; weeks: TechPerfWeek[];
+};
+export type TechPerformance = { from: string; to: string; category: "refrigeration" | "ac" | null; techs: TechPerf[] };

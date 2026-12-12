@@ -24,6 +24,7 @@ const ADMIN: Item[] = [
   { to: "/admin/reports", key: "reports", icon: "reports", sec: "sec_fire" },
   { to: "/admin/assets", key: "maintEquipment", icon: "fridge", sec: "sec_cold" },
   { to: "/faults", key: "fridgeFaults", icon: "wrench", sec: "sec_cold" },
+  { to: "/admin/performance", key: "techPerformance", icon: "reports", sec: "sec_cold" },
   { to: "/admin/labels", key: "labels", icon: "qr", sec: "sec_cold" },
   { to: "/admin/settings", key: "settings", icon: "settings", sec: "sec_admin" },
   { to: "/admin/notifications", key: "notifMonitor", icon: "bell", sec: "sec_admin" },
@@ -42,9 +43,9 @@ function maintNav(role: Role): Item[] {
     { to: "/faults", key: "myReports", icon: "report" }, { to: "/inbox", key: "notifications", icon: "bell" },
   ];
   if (role === "refrigeration_tech") return [
-    { to: "/m", key: "myZone", icon: "fridge" }, { to: "/faults", key: "fridgeFaults", icon: "wrench" }, { to: "/inbox", key: "notifications", icon: "bell" },
+    { to: "/m", key: "myZone", icon: "fridge" }, { to: "/faults", key: "rfFaults", icon: "wrench" }, { to: "/inbox", key: "notifications", icon: "bell" },
   ];
-  return [{ to: "/m", key: "myZone", icon: "ac" }, { to: "/inbox", key: "notifications", icon: "bell" }];
+  return [{ to: "/m", key: "myZone", icon: "ac" }, { to: "/faults", key: "acFaults", icon: "wrench" }, { to: "/inbox", key: "notifications", icon: "bell" }];
 }
 
 export function useTheme() {

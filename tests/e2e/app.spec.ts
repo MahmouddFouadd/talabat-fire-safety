@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import jsQR from "jsqr";
-import { dashViews, login, missingColumns, mockSupabase, removed, resetDashViews, rpcCalls, uploads, writes } from "./mock";
+import { dashViews, login, missingColumns, missingRpc, mockSupabase, removed, resetDashViews, rpcCalls, uploads, writes } from "./mock";
 
 async function noHorizontalOverflow(page: Page) {
   const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
@@ -214,8 +214,8 @@ test("branch manager reports a fault: type → number → comment → photo", as
   await login(page, "bm");
   await page.getByTestId("home-report").click();
   await expect(page).toHaveURL(/#\/faults\/new$/);
-  // only types registered for the branch are offered
-  await expect(page.getByTestId("fault-type").getByRole("button")).toHaveCount(5);
+  // only types registered for the branch are offered: the five refrigeration types and AC
+  await expect(page.getByTestId("fault-type").getByRole("button")).toHaveCount(6);
   await page.getByTestId("fault-type").getByRole("button", { name: /تلاجة تبريد/ }).click();
   await expect(page.getByTestId("fault-number").getByRole("button")).toHaveCount(3);
   await page.getByTestId("fault-number").getByRole("button", { name: "RE-2" }).click();
@@ -304,11 +304,40 @@ test("unit history shows every fault, repair and the analytics", async ({ page }
   await page.screenshot({ path: `test-results/shots/${info.project.name}-unit-history.png`, fullPage: true });
 });
 
-test("AC technician cannot open refrigeration faults", async ({ page }) => {
-  await login(page, "ac");
-  await page.goto("./#/faults");
-  await expect(page).toHaveURL(/#\/m$/);
+test("branch manager reports an AC fault the same way; it goes to the AC technicians", async ({ page }) => {
+  await login(page, "bm");
   await page.goto("./#/faults/new");
+  await page.getByTestId("fault-type").getByRole("button", { name: /تكييف/ }).click();
+  await expect(page.getByTestId("fault-number").getByRole("button")).toHaveCount(2);
+  await page.getByTestId("fault-number").getByRole("button", { name: "AC 2" }).click();
+  await page.getByTestId("fault-desc").fill("التكييف مش بيبرد");
+  await page.getByTestId("fault-photos-input").setInputFiles(JPEG);
+  await expect(page.getByText("لفني القسم المسؤول عن الزون (تبريد أو تكييف)")).toBeVisible();
+  rpcCalls.length = 0; uploads.length = 0;
+  await page.getByTestId("fault-send").click();
+  await expect.poll(() => rpcCalls.find((c) => c.fn === "report_fault")?.body).toBeTruthy();
+  const p = rpcCalls.find((c) => c.fn === "report_fault")!.body.p as { asset_id: string; photos: string[] };
+  expect(p.asset_id).toBe("a0000009-0000-4000-8000-000000000000");
+  expect(p.photos[0]).toMatch(/^DS5\/a0000009-0000-4000-8000-000000000000\//);
+  await expect(page.getByText("AC-261212-NEW01")).toBeVisible();                                 // the code the server gave
+});
+
+test("AC technician works AC faults only; refrigeration faults stay out of reach", async ({ page }, info) => {
+  await login(page, "ac");
+  await expect(page.locator('a[href$="#/faults"]').first()).toBeAttached();                      // in the AC technician's menu now
+  await page.goto("./#/faults");
+  await expect(page.getByRole("heading", { name: "أعطال التكييف" }).first()).toBeVisible();
+  const list = page.getByTestId("fault-list");
+  await expect(list.locator(".rowitem")).toHaveCount(1);
+  await expect(list).toContainText("AC 1");
+  await expect(list).not.toContainText("RE-2");
+  await list.locator(".rowitem").first().click();
+  await expect(page.getByTestId("fault-actions")).toBeVisible();                                 // can record a repair and resolve
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-ac-fault.png`, fullPage: true });
+  await page.goto("./#/faults/f0000001-0000-4000-8000-000000000000");                            // a refrigeration fault: RLS returns nothing
+  await expect(page.getByTestId("fault-card")).toHaveCount(0);
+  await page.goto("./#/faults/new");                                                              // reporting is the branch manager's
   await expect(page).toHaveURL(/#\/m$/);
 });
 
@@ -682,7 +711,7 @@ test("branch manager dashboard: own-branch KPIs open the matching lists", async 
   await login(page, "bm");
   const k = page.getByTestId("role-kpis").locator(".kpi");
   await expect(k.nth(0)).toContainText("1");                                                   // RE-2 open (DS1's fault is not in this branch)
-  await expect(k.nth(1)).toContainText("0");
+  await expect(k.nth(1)).toContainText("1");                                                   // AC 1 in progress (AC faults are the branch's too)
   await expect(k.nth(2)).toContainText("1");                                                   // FR-1 resolved this month
   await expect(page.getByTestId("latest-reports")).toContainText("RE-2");
   await expect(page.getByTestId("latest-reports")).not.toContainText("Maadi");
@@ -719,9 +748,11 @@ test("refrigeration technician dashboard: zone faults and due units, each opens 
   expect(await page.getByTestId("maint-stores").locator("a.chip").count()).toBeGreaterThan(1);
 });
 
-test("AC technician dashboard: AC due only, no refrigeration fault figures", async ({ page }) => {
+test("AC technician dashboard: AC faults and AC due only, no refrigeration figures", async ({ page }) => {
   await login(page, "ac");
-  await expect(page.getByTestId("role-kpis")).toHaveCount(0);
+  const fk = page.getByTestId("role-kpis").locator(".kpi");
+  await expect(fk.nth(0)).toContainText("0");                                                  // RE-2 (open) is refrigeration: not counted
+  await expect(fk.nth(1)).toContainText("1");                                                  // AC 1 in progress
   const due = page.getByTestId("due-summary").locator(".kpi");
   await expect(due.nth(0)).toContainText("0");
   await due.nth(0).click();
@@ -846,7 +877,12 @@ test("dashboard sections: electrical, refrigeration and AC each show only their 
   await expect(page.getByTestId("week-refrigeration")).toHaveCount(0);
   await expect(page.getByTestId("w-weekly_team")).toContainText("Walid");
   await expect(page.getByTestId("w-weekly_team")).not.toContainText("Karim");
-  await expect(page.getByTestId("w-faults_kpis")).toHaveCount(0);                            // faults are reported on refrigeration units only
+  await expect(page.getByTestId("w-faults_kpis")).toBeVisible();                              // AC faults (migration 22)
+  await expect(page.getByTestId("w-faults_kpis").locator(".kpi").nth(1)).toContainText("1");   // AC 1 in progress
+  await page.getByTestId("w-faults_kpis").locator(".kpi").first().click();
+  await expect(page).toHaveURL(/#\/faults\?.*category=ac/);
+  await expect(page.getByTestId("clear-category")).toContainText("تكييف");
+  await page.goBack();
   await expect(page.getByTestId("w-maint_due")).toBeVisible();
 
   // Electrical (fire safety)
@@ -879,4 +915,56 @@ test("weekly achievement page filters by section", async ({ page }) => {
   await page.getByTestId("wsec-all").click();
   await expect(page.getByTestId("weekly-refrigeration")).toBeVisible();
   await expect(page.getByTestId("weekly-fire")).toBeVisible();
+});
+
+test("technician performance: per section and period, each figure opens the technician's faults", async ({ page }, info) => {
+  rpcCalls.length = 0;
+  await login(page, "admin");
+  await page.goto("./#/admin/weekly?disc=refrigeration");
+  await page.getByTestId("perf-link-refrigeration").click();                                   // from the weekly achievement
+  await expect(page).toHaveURL(/#\/admin\/performance\?disc=refrigeration/);
+  await expect(page.getByTestId("perf-refrigeration")).toBeVisible();
+  await expect(page.getByTestId("perf-ac")).toHaveCount(0);
+  const karim = page.locator('[data-testid="perf-card"][data-staff="Karim"]');
+  await expect(karim.getByTestId("pf-resolved")).toHaveText("3");
+  await expect(karim.getByTestId("pf-avg")).toContainText("5.5");
+  await expect(karim.getByTestId("perf-weeks").locator("i")).toHaveCount(8);
+  await expect(page.locator('[data-testid="perf-card"][data-staff="Mostafa"]').getByTestId("perf-idle")).toBeVisible();   // nothing done → said plainly
+  // the default period is this week (Saturday → today, Cairo) and the section is sent to the server
+  const call = () => rpcCalls.filter((c) => c.fn === "tech_performance").at(-1)!.body;
+  await expect.poll(() => call()?.p_category).toBe("refrigeration");
+  expect(new Date(`${call().p_from as string}T12:00:00Z`).getUTCDay()).toBe(6);
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-performance.png`, fullPage: true });
+
+  // AC section, last 30 days
+  await page.getByTestId("psec-ac").click();
+  await page.getByTestId("pp-30").click();
+  await expect(page).toHaveURL(/disc=ac/);
+  await expect(page).toHaveURL(/p=30/);
+  const walid = page.locator('[data-testid="perf-card"][data-staff="Walid"]');
+  await expect(walid.getByTestId("pf-avg")).toContainText("2.1");                              // 50 h shown in days
+  await expect(walid.getByTestId("pf-open")).toHaveText("1");
+  await expect(page.getByTestId("perf-refrigeration")).toHaveCount(0);
+  await expect.poll(() => call().p_category).toBe("ac");
+  const [f, t] = [call().p_from as string, call().p_to as string];
+  expect((Date.parse(t) - Date.parse(f)) / 86400_000).toBe(29);
+
+  // custom period, then the technician's resolved faults
+  await page.getByTestId("pp-custom").click();
+  await page.getByTestId("perf-from").fill("2026-11-01");
+  await expect.poll(() => call().p_from).toBe("2026-11-01");
+  await walid.getByTestId("perf-faults").click();
+  await expect(page).toHaveURL(/#\/faults\?status=resolved&category=ac&by=/);
+  await expect(page.getByTestId("clear-by")).toContainText("Walid");
+  await expect(page.getByTestId("clear-by")).toContainText("2026-11-01");
+});
+
+test("technician performance before migration 22: says what is missing", async ({ page }) => {
+  missingRpc.add("tech_performance");
+  try {
+    await login(page, "admin");
+    await page.goto("./#/admin/performance");
+    await expect(page.getByText(/محتاج تحديث قاعدة البيانات/)).toBeVisible();
+  } finally { missingRpc.delete("tech_performance"); }
 });

@@ -2,7 +2,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import { useInvalidate } from "./api";
-import type { AppNotification, Asset, AssetFault, AssetHistoryFull, DueRow, MaintenancePlan, WeeklyAchievement, AssetPhoto, AssetType, FaultEventRow, FaultStatus, ZoneTech } from "./types";
+import type { AppNotification, Asset, TechPerformance, AssetFault, AssetHistoryFull, DueRow, MaintenancePlan, WeeklyAchievement, AssetPhoto, AssetType, FaultEventRow, FaultStatus, ZoneTech } from "./types";
 
 async function q<T>(p: PromiseLike<{ data: unknown; error: unknown }>): Promise<T> {
   const { data, error } = await p;
@@ -63,7 +63,9 @@ export function useZoneTechMutations() {
 }
 
 /* ── refrigeration faults ── */
-export interface FaultFilter { status?: FaultStatus | "active" | null; store?: string | null; zone?: string | null; asset?: string | null; type?: string | null; category?: "refrigeration" | "ac" | null; from?: string | null; to?: string | null }
+export interface FaultFilter { status?: FaultStatus | "active" | null; store?: string | null; zone?: string | null; asset?: string | null; type?: string | null; category?: "refrigeration" | "ac" | null; from?: string | null; to?: string | null;
+  /** resolved by this technician, closed between rfrom and rto (Cairo days) — the performance page links here */
+  by?: string | null; rfrom?: string | null; rto?: string | null }
 export const useFaults = (f: FaultFilter = {}) => useQuery({
   queryKey: ["faults", f],
   queryFn: async () => {
@@ -76,6 +78,9 @@ export const useFaults = (f: FaultFilter = {}) => useQuery({
     if (f.category === "ac") b = b.eq("type_code", "AC"); else if (f.category === "refrigeration") b = b.neq("type_code", "AC");
     if (f.from) b = b.gte("reported_at", `${f.from}T00:00:00+02:00`);
     if (f.to) b = b.lte("reported_at", `${f.to}T23:59:59+02:00`);
+    if (f.by) b = b.eq("resolved_by", f.by);
+    if (f.rfrom) b = b.gte("resolved_at", `${f.rfrom}T00:00:00+02:00`);
+    if (f.rto) b = b.lte("resolved_at", `${f.rto}T23:59:59+02:00`);
     return q<AssetFault[]>(b);
   },
   refetchInterval: 60_000,
@@ -186,3 +191,9 @@ export function useCaptureWeeks() {
   const inv = useInvalidate();
   return useMutation({ mutationFn: () => q<number>(supabase.rpc("capture_weekly_snapshots", {})), onSuccess: (n) => { if (n) inv("weekly"); } });
 }
+
+/** Admin: per-technician fault and service figures for [from, to] (Cairo days), optionally one section. */
+export const useTechPerformance = (from: string, to: string, category: "refrigeration" | "ac" | null) => useQuery({
+  queryKey: ["tech-performance", from, to, category],
+  queryFn: () => q<TechPerformance>(supabase.rpc("tech_performance", { p_from: from, p_to: to, p_category: category })),
+});

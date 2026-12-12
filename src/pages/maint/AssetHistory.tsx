@@ -34,7 +34,7 @@ export default function AssetHistory() {
   return (
     <Shell title={`${a.label} · ${store?.name ?? a.store_code}`}
       actions={<>
-        {staff?.role === "branch_manager" && fridge && a.active && <Link className="btn pri" to={`/faults/new?asset=${a.id}`}><Icon name="bell" size={16} />{t("reportFault")}</Link>}
+        {staff?.role === "branch_manager" && a.active && <Link className="btn pri" to={`/faults/new?asset=${a.id}`}><Icon name="bell" size={16} />{t("reportFault")}</Link>}
         {canService && <Link className="btn pri" to={`/service/${a.id}`} data-testid="do-service"><Icon name="wrench" size={16} />{t(fridge ? "doAudit" : "doPeriodic")}</Link>}
       </>}>
       <div className="grid" style={{ maxWidth: 900 }}>

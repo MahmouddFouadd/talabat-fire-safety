@@ -37,7 +37,7 @@ export default function Faults() {
   const repeat = sp.get("repeat") === "1";
   const category: "refrigeration" | "ac" | null = sp.get("category") === "ac" ? "ac" : sp.get("category") === "refrigeration" ? "refrigeration" : null;
   const f = { status: status === "all" || repeat ? null : status, store: sp.get("store"), zone: sp.get("zone"), asset: sp.get("asset"), type: sp.get("type"), category,
-    from: repeat ? cairoDaysAgo(60) : sp.get("from"), to: repeat ? null : sp.get("to") };
+    from: repeat ? cairoDaysAgo(60) : sp.get("from"), to: repeat ? null : sp.get("to"), by: sp.get("by"), rfrom: sp.get("rfrom"), rto: sp.get("rto") };
   const set = (k: string, v: string | null) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n, { replace: true }); };
   const list = useFaults(f);
   const rows = useMemo(() => (repeat ? repeatFaults(list.data ?? []) : list.data ?? []), [list.data, repeat]);
@@ -46,12 +46,12 @@ export default function Faults() {
   const when = useWhen();
   const isAdmin = staff?.role === "admin";
   const canReport = staff?.role === "branch_manager";
-  const title = staff?.role === "branch_manager" ? t("myReports") : t("fridgeFaults");
+  const title = staff?.role === "branch_manager" ? t("myReports") : staff?.role === "refrigeration_tech" ? t("rfFaults") : staff?.role === "ac_tech" ? t("acFaults") : t("fridgeFaults");
   const exportCsv = () => {
     const head = ["code", "status", "store_code", "store", "unit", "description", "reporter", "reported_at", "resolved_at", "resolution"];
     const csvRows = rows.map((x) => [x.fault_code, x.status, x.store_code, name.get(x.store_code) ?? "", x.asset_label, x.description, x.reporter_name,
       x.reported_at, x.resolved_at, x.resolution_notes]);
-    download(`refrigeration-faults-${new Date().toISOString().slice(0, 10)}.csv`, toCsv([head, ...csvRows]));
+    download(`faults-${new Date().toISOString().slice(0, 10)}.csv`, toCsv([head, ...csvRows]));
   };
 
   return (
@@ -77,6 +77,7 @@ export default function Faults() {
           </select>
           {category && <button className="pill p-info" onClick={() => set("category", null)} data-testid="clear-category">{t(`tab_${category}` as TKey)} ×</button>}
           {f.asset && <button className="pill p-info" onClick={() => set("asset", null)}>{t("oneUnit")} ×</button>}
+          {f.by && <button className="pill p-info" onClick={() => { const n = new URLSearchParams(sp); ["by", "rfrom", "rto", "who"].forEach((k) => n.delete(k)); setSp(n, { replace: true }); }} data-testid="clear-by">{t("resolvedBy")}: {sp.get("who") ?? "…"}{f.rfrom ? ` · ${f.rfrom} → ${f.rto ?? ""}` : ""} ×</button>}
           {f.type && <button className="pill p-info" onClick={() => set("type", null)} data-testid="clear-type">{t(`t_${f.type}` as TKey)} ×</button>}
           {repeat && <button className="pill p-warn" onClick={() => set("repeat", null)} data-testid="clear-repeat">{t("repeatFaults")} ×</button>}
         </div>
@@ -114,7 +115,7 @@ export function FaultPage() {
   if (q.error || !q.data) return <Shell title={title}><ErrorBox error={q.error ?? new Error("FAULT_NOT_FOUND")} /></Shell>;
   const { fault: f, events, photos } = q.data;
   const st = stores.data?.find((s) => s.store_code === f.store_code);
-  const worker = staff?.role === "admin" || staff?.role === "refrigeration_tech";
+  const worker = staff?.role === "admin" || staff?.role === "refrigeration_tech" || staff?.role === "ac_tech";   // the database checks the unit's section
   const isAdmin = staff?.role === "admin";
 
   return (

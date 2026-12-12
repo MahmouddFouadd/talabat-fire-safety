@@ -23,6 +23,8 @@ export const dashViews: Row[] = [];
 export function resetDashViews() { dashViews.length = 0; }
 /** emulate a database where a migration is not applied yet: drop these columns from the rows of these tables */
 export const missingColumns: Record<string, string[]> = {};
+/** RPCs to answer as missing (PGRST202), to emulate a database where a migration is not applied yet */
+export const missingRpc = new Set<string>();
 const me_ = (uid: string) => (fx("staff") as Row[]).find((x) => x.auth_user_id === uid);
 
 /** maint_dashboard computed from the fault / due fixtures with the server's rules (zone filter included) */
@@ -100,7 +102,9 @@ function applyFilters(rows: Record<string, unknown>[], params: URLSearchParams, 
     else if (table === "staff") out = out.filter((r) => r.auth_user_id === uid);
     else if (table === "zone_technicians") out = out.filter((r) => r.staff_id === me.id);
     else if (["assets", "asset_faults", "asset_maintenance", "asset_audits"].includes(table))
-      out = out.filter((r) => scope.stores.has(String(r.store_code)) && (!scope.category || r.category === undefined || r.category === scope.category));
+      // faults carry no category column: they belong to their unit's (AC units → AC technicians, the rest → refrigeration)
+      out = out.filter((r) => scope.stores.has(String(r.store_code)) && (!scope.category
+        || (table === "asset_faults" ? (r.type_code === "AC" ? "ac" : "refrigeration") === scope.category : r.category === undefined || r.category === scope.category)));
     else if (!["zones", "app_settings", "equipment_types", "notifications", "asset_fault_events", "asset_photos", "maintenance_plans", "dashboard_layouts"].includes(table)) out = [];
   }
   if (table === "notifications") {
@@ -180,7 +184,18 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
       try { rpcCalls.push({ fn, body: JSON.parse(req.postData() ?? "{}") }); } catch { /* not JSON */ }
       if (fn === "submit_inspection") return json({ id: "11111111-1111-1111-1111-111111111111", code: "INS-TEST-0001", overall: "warn", issues: [{ equipment: "p6", priority: "medium" }], replayed: false });
       if (fn === "update_issue" || fn === "update_fault") return json(null, 204);
-      if (fn === "report_fault") return json({ id: "f0000001-0000-4000-8000-000000000000", code: "RF-261212-NEW01", replayed: false, notified: 3 });
+      if (fn === "report_fault") {
+        const b = rpcCalls[rpcCalls.length - 1].body as { p?: { asset_id?: string } };
+        const ac = (fx("assets") as Row[]).find((a) => a.id === b.p?.asset_id)?.type_code === "AC";
+        return json({ id: "f0000001-0000-4000-8000-000000000000", code: ac ? "AC-261212-NEW01" : "RF-261212-NEW01", replayed: false, notified: ac ? 2 : 3 });
+      }
+      if (fn === "tech_performance") {
+        if (me_(uid)?.role !== "admin") return json({ code: "P0001", message: "NOT_AUTHORIZED" }, 400);
+        if (missingRpc.has(fn)) return json({ code: "PGRST202", message: "Could not find the function public.tech_performance" }, 404);
+        const b = rpcCalls[rpcCalls.length - 1].body as { p_from: string; p_to: string; p_category: string | null };
+        if (b.p_from > b.p_to) return json({ code: "P0001", message: "INVALID_RANGE" }, 400);
+        return json({ from: b.p_from, to: b.p_to, category: b.p_category, techs: techPerformance(b.p_category) });
+      }
       if (fn === "add_repair") return json({ id: "m0000009-0000-4000-8000-000000000000", replayed: false });
       if (fn === "mark_notifications_read") return json(1);
       if (fn === "submit_asset_audit") return json({ id: "a1000009-0000-4000-8000-000000000000", replayed: false, week_start: "2026-12-12" });
@@ -258,4 +273,17 @@ export async function login(page: Page, who: keyof typeof USERS) {
   await page.getByRole("button", { name: /تسجيل الدخول|Sign in/ }).click();
   // wait until signed in (the role's start page is showing), so a following page.goto cannot race the session save
   await page.locator("main h1").waitFor();
+}
+
+/** tech_performance: fixed figures for the three cold-chain technicians (the SQL tests check the real counting) */
+function techPerformance(category: string | null) {
+  const weeks = (r: number[]) => r.map((n, i) => ({ week_start: `2026-${i < 4 ? "10" : "11"}-${String(3 + 7 * (i % 4)).padStart(2, "0")}`, resolved: n, service: n + 1 }));
+  const rows = [
+    { name: "Karim", discipline: "refrigeration", zones: ["Zone 1"], resolved: 3, avg_hours: 5.5, started: 4, notes: 2, repairs: 3, service: 9, open_now: 1, oldest_open_days: 0, weeks: weeks([0, 1, 2, 0, 1, 3, 2, 3]) },
+    { name: "Mostafa", discipline: "refrigeration", zones: ["Zone 2"], resolved: 0, avg_hours: null, started: 0, notes: 0, repairs: 0, service: 0, open_now: 0, oldest_open_days: null, weeks: weeks([0, 0, 0, 0, 0, 0, 0, 0]) },
+    { name: "Walid", discipline: "ac", zones: ["Zone 1"], resolved: 1, avg_hours: 50, started: 1, notes: 0, repairs: 1, service: 1, open_now: 1, oldest_open_days: 2, weeks: weeks([0, 0, 0, 0, 0, 0, 1, 1]) },
+  ];
+  const staff = fx("staff") as Row[];
+  return rows.filter((r) => !category || r.discipline === category)
+    .map((r) => ({ staff_id: staff.find((s) => s.full_name === r.name)!.id, active: true, ...r }));
 }

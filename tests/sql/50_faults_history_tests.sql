@@ -44,7 +44,7 @@ select pg_temp.must_fail(format($$select public.report_fault('{"client_id":"dddd
 select pg_temp.must_fail(format($$select public.report_fault('{"client_id":"dddddddd-0000-4000-8000-000000000001","asset_id":"%s","description":"x","photos":["RB1/%s/x.jpg"]}')$$, current_setting('t.rb1'), current_setting('t.rb1')),
   'NOT_AUTHORIZED', 'branch manager cannot report for another branch (IDOR)');
 select pg_temp.must_fail(format($$select public.report_fault('{"client_id":"dddddddd-0000-4000-8000-000000000001","asset_id":"%s","description":"x","photos":["RA1/%s/x.jpg"]}')$$, current_setting('t.ac1'), current_setting('t.ac1')),
-  'ASSET_NOT_FOUND', 'AC units are not reported through the refrigeration fault form');
+  'PHOTO_NOT_UPLOADED', 'AC units go through the same fault form (migration 22): only the missing photo stops this one');
 select pg_temp.must_fail($$insert into public.asset_faults(fault_code, client_id, asset_id, store_code, asset_label, type_code, description, reporter_name)
   values ('X', gen_random_uuid(), current_setting('t.re1')::uuid, 'RA1', 'RE-1', 'RE', 'x', 'forged')$$, '42501', 'direct insert into faults is blocked');
 
