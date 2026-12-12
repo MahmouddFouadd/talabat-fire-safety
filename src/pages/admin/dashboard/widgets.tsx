@@ -34,7 +34,7 @@ export type Group = "overview" | "fire" | "faults" | "maint" | "performance" | "
 /** which technical area a widget reports on ("all" = cross-discipline); shown as a coloured dot on the card */
 export type WidgetDisc = "all" | "fire" | "cold";
 export interface WidgetDef { title: TKey; group: Group; icon: string; size: Size; disc: WidgetDisc; render: (c: Ctx) => ReactNode;
-  /** dashboard sections that show this widget (empty = only in "All") */
+  /** dashboard sections that show this widget (empty = only in "All"). Faults are reported on refrigeration units only, so fault cards are not in the AC section. */
   tabs: Section[] }
 
 /** drill-down link that keeps the dashboard zone filter (each list takes the zone in its own form) */
@@ -349,15 +349,15 @@ export const WIDGETS: Record<string, WidgetDef> = {
   fire_completion: { title: "completion", group: "overview", icon: "dashboard", size: "m", disc: "fire", tabs: ["fire"], render: (c) => <FireCompletion c={c} /> },
   fire_kpis: { title: "w_fireKpis", group: "overview", icon: "flame", size: "m", disc: "fire", tabs: ["fire"], render: (c) => <FireKpis c={c} /> },
   cold_week: { title: "w_coldWeek", group: "maint", icon: "check", size: "m", disc: "cold", tabs: ["refrigeration", "ac"], render: (c) => <ColdWeek c={c} /> },
-  faults_kpis: { title: "w_faultKpis", group: "faults", icon: "wrench", size: "m", disc: "cold", tabs: ["refrigeration", "ac"], render: (c) => <FaultKpis c={c} /> },
+  faults_kpis: { title: "w_faultKpis", group: "faults", icon: "wrench", size: "m", disc: "cold", tabs: ["refrigeration"], render: (c) => <FaultKpis c={c} /> },
   maint_due: { title: "w_maintDue", group: "maint", icon: "timeline", size: "m", disc: "cold", tabs: ["refrigeration", "ac"], render: (c) => <MaintDue c={c} /> },
   fire_by_zone: { title: "byZone", group: "fire", icon: "zones", size: "m", disc: "fire", tabs: ["fire"], render: (c) => <FireByZone c={c} /> },
   fire_trend: { title: "trend", group: "fire", icon: "reports", size: "m", disc: "fire", tabs: ["fire"], render: (c) => <FireTrend c={c} /> },
   fire_by_tech: { title: "byTech", group: "performance", icon: "staff", size: "m", disc: "fire", tabs: ["fire"], render: (c) => <FireByTech c={c} /> },
   fire_by_equipment: { title: "byEquipment", group: "fire", icon: "equipment", size: "m", disc: "fire", tabs: ["fire"], render: (c) => <FireByEquipment c={c} /> },
-  faults_by_zone: { title: "w_faultsByZone", group: "faults", icon: "zones", size: "m", disc: "cold", tabs: ["refrigeration", "ac"], render: (c) => <FaultsByZone c={c} /> },
-  faults_by_type: { title: "w_faultsByType", group: "faults", icon: "fridge", size: "m", disc: "cold", tabs: ["refrigeration", "ac"], render: (c) => <FaultsByType c={c} /> },
-  recent_faults: { title: "w_recentFaults", group: "faults", icon: "issues", size: "m", disc: "cold", tabs: ["refrigeration", "ac"], render: (c) => <RecentFaults c={c} /> },
+  faults_by_zone: { title: "w_faultsByZone", group: "faults", icon: "zones", size: "m", disc: "cold", tabs: ["refrigeration"], render: (c) => <FaultsByZone c={c} /> },
+  faults_by_type: { title: "w_faultsByType", group: "faults", icon: "fridge", size: "m", disc: "cold", tabs: ["refrigeration"], render: (c) => <FaultsByType c={c} /> },
+  recent_faults: { title: "w_recentFaults", group: "faults", icon: "issues", size: "m", disc: "cold", tabs: ["refrigeration"], render: (c) => <RecentFaults c={c} /> },
   weekly_team: { title: "weeklyAchievement", group: "performance", icon: "check", size: "m", disc: "all", tabs: ["fire", "refrigeration", "ac"], render: (c) => <WeeklyTeam c={c} /> },
   notif_health: { title: "notifMonitor", group: "notifications", icon: "bell", size: "m", disc: "all", tabs: [], render: (c) => <NotifHealth c={c} /> },
   store_map: { title: "storeMap", group: "overview", icon: "stores", size: "l", disc: "fire", tabs: ["fire"], render: (c) => <StoreMap c={c} /> },

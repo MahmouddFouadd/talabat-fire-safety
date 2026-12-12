@@ -846,6 +846,8 @@ test("dashboard sections: electrical, refrigeration and AC each show only their 
   await expect(page.getByTestId("week-refrigeration")).toHaveCount(0);
   await expect(page.getByTestId("w-weekly_team")).toContainText("Walid");
   await expect(page.getByTestId("w-weekly_team")).not.toContainText("Karim");
+  await expect(page.getByTestId("w-faults_kpis")).toHaveCount(0);                            // faults are reported on refrigeration units only
+  await expect(page.getByTestId("w-maint_due")).toBeVisible();
 
   // Electrical (fire safety)
   await page.getByTestId("section-fire").click();

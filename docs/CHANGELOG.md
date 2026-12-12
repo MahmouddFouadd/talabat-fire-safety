@@ -5,6 +5,8 @@
 - Week achievement for every section: Electrical = stores inspected this week (as before); Refrigeration = units audited this week; AC = units with periodic maintenance this week (new "Week completion" card, each unit counted once), plus each section's technicians in the team card.
 - Refrigeration and AC are no longer mixed: in their tab, fault KPIs, faults by zone / type, recent faults and preventive maintenance are for that section only; their links open the fault list filtered by section (?category=).
 - Weekly achievement page: section filter (All · Electrical · Refrigeration · AC).
+- The AC section has no fault cards: faults are reported on refrigeration units only (AC units have periodic maintenance).
+- docs/ADMIN_GUIDE_AR.html: admin guide (setup order, equipment codes, QR plates, weekly achievement).
 - Migration 21: maint_dashboard(p_zone, p_category) + this week's completion. Read-only, safe to run again. Until it is applied, "All" keeps working; the section tabs for refrigeration / AC say the database needs the update. SQL file 99 (26 checks).
 
 ## 1.17.0 — 2026-12-12 (technician role title)
