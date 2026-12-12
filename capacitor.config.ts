@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 const config: CapacitorConfig = {
   appId: "com.talabatmart.firesafety",
-  appName: "Fire Safety Management",
+  appName: "Maintenance & Safety",
   webDir: "dist",
   android: { allowMixedContent: false },
   plugins: {

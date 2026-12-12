@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 1.15.0 — 2026-12-12 (one platform design for every technical area)
+- The app is no longer branded as fire-safety only: name "إدارة الصيانة والسلامة / Maintenance & Safety" (web title, PWA manifest, Android label; the Android app id is unchanged so installed apps update normally).
+- Login: new hero text and illustration (brand pin with a shield, plus fire / refrigeration / AC badges) and the three areas listed under the title.
+- One shared brand, a different accent per discipline: fire = ember, refrigeration = ice blue, AC = teal; admin and branch manager keep the brand colour. The accent colours gauges, bars, avatar, the active menu item, the phone's active bottom button and the hero glow; refrigeration and AC also get their own hero gradient. The user's area is shown under the logo (desktop) or under the page title (phone).
+- Admin menu grouped by area: General · Fire safety · Refrigeration & AC · Administration (same in the phone's "More" sheet). The phone's bottom bar now has Dashboard, Stores, Fire issues and Refrigeration faults.
+- Admin dashboard: each card shows a dot for the area it reports on, and the default layout alternates fire and refrigeration/AC cards. Saved layouts are not changed.
+- Migration 19: replaces the seeded default app name only if it is still the original fire-safety name; a name set in Settings is kept. SQL file 97 (6 checks).
+
 ## 1.14.0 — 2026-12-12 (role dashboards)
 - Branch manager home: KPIs for own-branch refrigeration faults (open, in progress, resolved in 30 days, repeated) and the latest open reports. Each opens the matching filtered list.
 - Refrigeration technician home: the same fault KPIs for own zones, plus overdue / due preventive maintenance. Tapping a due KPI narrows the branch list to those units (`?due=overdue|due`, kept on back); each unit opens its audit form.

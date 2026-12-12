@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useI18n, type TKey } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
@@ -8,25 +8,29 @@ import { Icon } from "./icons";
 import { Modal } from "./ui";
 import { PinDialog } from "./PinDialog";
 import type { Role } from "../lib/types";
+import { DISC_ICON, DISC_LABEL, roleDiscipline } from "../lib/discipline";
 
-type Item = { to: string; key: TKey; icon: string };
+type Item = { to: string; key: TKey; icon: string; sec?: TKey };
+/** admin navigation, grouped by area so no single discipline owns the menu */
 const ADMIN: Item[] = [
-  { to: "/admin", key: "dashboard", icon: "dashboard" },
-  { to: "/admin/stores", key: "stores", icon: "stores" },
-  { to: "/admin/issues", key: "issues", icon: "issues" },
-  { to: "/admin/inspections", key: "inspections", icon: "inspections" },
-  { to: "/admin/equipment", key: "equipment", icon: "equipment" },
-  { to: "/admin/assets", key: "maintEquipment", icon: "fridge" },
-  { to: "/faults", key: "fridgeFaults", icon: "wrench" },
-  { to: "/admin/labels", key: "labels", icon: "qr" },
-  { to: "/admin/weekly", key: "weeklyAchievement", icon: "check" },
-  { to: "/admin/reports", key: "reports", icon: "reports" },
-  { to: "/admin/zones", key: "zones", icon: "zones" },
-  { to: "/admin/staff", key: "staff", icon: "staff" },
-  { to: "/admin/settings", key: "settings", icon: "settings" },
-  { to: "/admin/notifications", key: "notifMonitor", icon: "bell" },
-  { to: "/admin/audit", key: "audit", icon: "audit" },
+  { to: "/admin", key: "dashboard", icon: "dashboard", sec: "sec_general" },
+  { to: "/admin/stores", key: "stores", icon: "stores", sec: "sec_general" },
+  { to: "/admin/zones", key: "zones", icon: "zones", sec: "sec_general" },
+  { to: "/admin/staff", key: "staff", icon: "staff", sec: "sec_general" },
+  { to: "/admin/weekly", key: "weeklyAchievement", icon: "check", sec: "sec_general" },
+  { to: "/admin/issues", key: "issues", icon: "issues", sec: "sec_fire" },
+  { to: "/admin/inspections", key: "inspections", icon: "inspections", sec: "sec_fire" },
+  { to: "/admin/equipment", key: "equipment", icon: "equipment", sec: "sec_fire" },
+  { to: "/admin/reports", key: "reports", icon: "reports", sec: "sec_fire" },
+  { to: "/admin/assets", key: "maintEquipment", icon: "fridge", sec: "sec_cold" },
+  { to: "/faults", key: "fridgeFaults", icon: "wrench", sec: "sec_cold" },
+  { to: "/admin/labels", key: "labels", icon: "qr", sec: "sec_cold" },
+  { to: "/admin/settings", key: "settings", icon: "settings", sec: "sec_admin" },
+  { to: "/admin/notifications", key: "notifMonitor", icon: "bell", sec: "sec_admin" },
+  { to: "/admin/audit", key: "audit", icon: "audit", sec: "sec_admin" },
 ];
+/** the four admin items on the phone's bottom bar; everything else is under "More" */
+const ADMIN_MOBILE = ["/admin", "/admin/stores", "/admin/issues", "/faults"];
 const TECH: Item[] = [
   { to: "/tech", key: "myStores", icon: "myStores" },
   { to: "/tech/history", key: "history", icon: "history" },
@@ -78,7 +82,19 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
   const nav = useNavigate();
   const [more, setMore] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
-  const mobileMain = isAdmin ? items.slice(0, 4) : items;
+  const mobileMain = isAdmin ? ADMIN_MOBILE.map((to) => items.find((i) => i.to === to)!).filter(Boolean) : items;
+  const moreItems = isAdmin ? items.filter((i) => !ADMIN_MOBILE.includes(i.to)) : [];
+  const disc = roleDiscipline(staff?.role);
+  useEffect(() => {
+    if (disc === "all") document.documentElement.removeAttribute("data-disc"); else document.documentElement.setAttribute("data-disc", disc);
+  }, [disc]);
+  /** render nav items with a section heading whenever the section changes */
+  const withSections = (list: Item[], render: (i: Item) => ReactNode) => list.map((i, n) => (
+    <Fragment key={i.to}>
+      {i.sec && i.sec !== list[n - 1]?.sec && <p className="nav-sec">{t(i.sec)}</p>}
+      {render(i)}
+    </Fragment>
+  ));
   const p = loc.pathname;
   // the most specific item that contains the current page is active
   const activeTo = items.map((i) => i.to)
@@ -97,10 +113,11 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
         <div className="brand">
           <img className="brand-logo" src="./brand/talabat-mart.png" alt="talabat mart" />
           <span>{t("app")}</span>
+          {staff && disc !== "all" && <span className="disc-chip" data-testid="disc-chip"><Icon name={DISC_ICON[disc]} size={14} />{t(DISC_LABEL[disc])}</span>}
         </div>
         <nav>
-          {items.map((i) => (
-            <NavLink key={i.to} to={i.to} end={i.to === "/admin" || i.to === "/tech" || i.to === "/m"} className={() => `navi ${isActive(i.to) ? "active" : ""}`}>
+          {withSections(items, (i) => (
+            <NavLink to={i.to} end={i.to === "/admin" || i.to === "/tech" || i.to === "/m"} className={() => `navi ${isActive(i.to) ? "active" : ""}`}>
               <Icon name={i.icon} /><span>{t(i.key)}</span>
               {i.key === "issues" && openIssues > 0 && <span className="cnt num">{openIssues}</span>}
               {i.key === "notifications" && unread > 0 && <span className="cnt num">{unread}</span>}
@@ -120,6 +137,7 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
       <main className="content">
         <div className="top">
           <h1>{title}</h1>
+          {staff && disc !== "all" && <span className="disc-chip bn-only" data-testid="disc-chip-m"><Icon name={DISC_ICON[disc]} size={14} />{t(DISC_LABEL[disc])}</span>}
           <div className="tools">
             {actions}
             {inboxOn && (
@@ -145,7 +163,7 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
           </button>
         ))}
         {isAdmin && (
-          <button className={items.slice(4).some((i) => isActive(i.to)) ? "active" : ""} onClick={() => setMore(true)} aria-label={t("more")} title={t("more")}>
+          <button className={moreItems.some((i) => isActive(i.to)) ? "active" : ""} onClick={() => setMore(true)} aria-label={t("more")} title={t("more")}>
             <div className="bub"><Icon name="more" /></div><span>{t("more")}</span>
           </button>
         )}
@@ -155,8 +173,8 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
       {more && (
         <Modal title={t("more")} onClose={() => setMore(false)}>
           <div style={{ display: "grid", gap: 4 }}>
-            {items.slice(4).map((i) => (
-              <button key={i.to} className={`navi ${isActive(i.to) ? "active" : ""}`} onClick={() => { setMore(false); nav(i.to); }}>
+            {withSections(moreItems, (i) => (
+              <button className={`navi ${isActive(i.to) ? "active" : ""}`} onClick={() => { setMore(false); nav(i.to); }}>
                 <Icon name={i.icon} /><span>{t(i.key)}</span>
               </button>
             ))}

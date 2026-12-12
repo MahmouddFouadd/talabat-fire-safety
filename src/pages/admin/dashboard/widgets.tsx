@@ -24,7 +24,9 @@ export interface Ctx {
   weekly: UseQueryResult<WeeklyAchievement>;
 }
 export type Group = "overview" | "fire" | "faults" | "maint" | "performance" | "notifications";
-export interface WidgetDef { title: TKey; group: Group; icon: string; size: Size; render: (c: Ctx) => ReactNode }
+/** which technical area a widget reports on ("all" = cross-discipline); shown as a coloured dot on the card */
+export type WidgetDisc = "all" | "fire" | "cold";
+export interface WidgetDef { title: TKey; group: Group; icon: string; size: Size; disc: WidgetDisc; render: (c: Ctx) => ReactNode }
 
 /** drill-down link that keeps the dashboard zone filter (each list takes the zone in its own form) */
 export function link(path: string, params: Record<string, string | number | null | undefined>, zone: Zone | null, zoneAs: "id" | "code" | null = "id") {
@@ -306,21 +308,21 @@ function NotifHealth({ c }: { c: Ctx }) {
 }
 
 export const WIDGETS: Record<string, WidgetDef> = {
-  fire_completion: { title: "completion", group: "overview", icon: "dashboard", size: "m", render: (c) => <FireCompletion c={c} /> },
-  fire_kpis: { title: "w_fireKpis", group: "overview", icon: "flame", size: "m", render: (c) => <FireKpis c={c} /> },
-  faults_kpis: { title: "w_faultKpis", group: "faults", icon: "wrench", size: "m", render: (c) => <FaultKpis c={c} /> },
-  maint_due: { title: "w_maintDue", group: "maint", icon: "timeline", size: "m", render: (c) => <MaintDue c={c} /> },
-  fire_by_zone: { title: "byZone", group: "fire", icon: "zones", size: "m", render: (c) => <FireByZone c={c} /> },
-  fire_trend: { title: "trend", group: "fire", icon: "reports", size: "m", render: (c) => <FireTrend c={c} /> },
-  fire_by_tech: { title: "byTech", group: "performance", icon: "staff", size: "m", render: (c) => <FireByTech c={c} /> },
-  fire_by_equipment: { title: "byEquipment", group: "fire", icon: "equipment", size: "m", render: (c) => <FireByEquipment c={c} /> },
-  faults_by_zone: { title: "w_faultsByZone", group: "faults", icon: "zones", size: "m", render: (c) => <FaultsByZone c={c} /> },
-  faults_by_type: { title: "w_faultsByType", group: "faults", icon: "fridge", size: "m", render: (c) => <FaultsByType c={c} /> },
-  recent_faults: { title: "w_recentFaults", group: "faults", icon: "issues", size: "m", render: (c) => <RecentFaults c={c} /> },
-  weekly_team: { title: "weeklyAchievement", group: "performance", icon: "check", size: "m", render: (c) => <WeeklyTeam c={c} /> },
-  notif_health: { title: "notifMonitor", group: "notifications", icon: "bell", size: "m", render: (c) => <NotifHealth c={c} /> },
-  store_map: { title: "storeMap", group: "overview", icon: "stores", size: "l", render: (c) => <StoreMap c={c} /> },
+  fire_completion: { title: "completion", group: "overview", icon: "dashboard", size: "m", disc: "fire", render: (c) => <FireCompletion c={c} /> },
+  fire_kpis: { title: "w_fireKpis", group: "overview", icon: "flame", size: "m", disc: "fire", render: (c) => <FireKpis c={c} /> },
+  faults_kpis: { title: "w_faultKpis", group: "faults", icon: "wrench", size: "m", disc: "cold", render: (c) => <FaultKpis c={c} /> },
+  maint_due: { title: "w_maintDue", group: "maint", icon: "timeline", size: "m", disc: "cold", render: (c) => <MaintDue c={c} /> },
+  fire_by_zone: { title: "byZone", group: "fire", icon: "zones", size: "m", disc: "fire", render: (c) => <FireByZone c={c} /> },
+  fire_trend: { title: "trend", group: "fire", icon: "reports", size: "m", disc: "fire", render: (c) => <FireTrend c={c} /> },
+  fire_by_tech: { title: "byTech", group: "performance", icon: "staff", size: "m", disc: "fire", render: (c) => <FireByTech c={c} /> },
+  fire_by_equipment: { title: "byEquipment", group: "fire", icon: "equipment", size: "m", disc: "fire", render: (c) => <FireByEquipment c={c} /> },
+  faults_by_zone: { title: "w_faultsByZone", group: "faults", icon: "zones", size: "m", disc: "cold", render: (c) => <FaultsByZone c={c} /> },
+  faults_by_type: { title: "w_faultsByType", group: "faults", icon: "fridge", size: "m", disc: "cold", render: (c) => <FaultsByType c={c} /> },
+  recent_faults: { title: "w_recentFaults", group: "faults", icon: "issues", size: "m", disc: "cold", render: (c) => <RecentFaults c={c} /> },
+  weekly_team: { title: "weeklyAchievement", group: "performance", icon: "check", size: "m", disc: "all", render: (c) => <WeeklyTeam c={c} /> },
+  notif_health: { title: "notifMonitor", group: "notifications", icon: "bell", size: "m", disc: "all", render: (c) => <NotifHealth c={c} /> },
+  store_map: { title: "storeMap", group: "overview", icon: "stores", size: "l", disc: "fire", render: (c) => <StoreMap c={c} /> },
 };
 export const GROUPS: Group[] = ["overview", "fire", "faults", "maint", "performance", "notifications"];
-export const DEFAULT_LAYOUT = ["fire_completion", "fire_kpis", "faults_kpis", "maint_due", "fire_by_zone", "fire_trend", "fire_by_tech",
-  "fire_by_equipment", "faults_by_zone", "recent_faults", "weekly_team", "notif_health", "store_map"].map((w) => ({ w, size: WIDGETS[w].size, hidden: false }));
+export const DEFAULT_LAYOUT = ["fire_completion", "faults_kpis", "fire_kpis", "maint_due", "fire_by_zone", "faults_by_zone", "recent_faults", "fire_trend",
+  "weekly_team", "fire_by_tech", "fire_by_equipment", "notif_health", "store_map"].map((w) => ({ w, size: WIDGETS[w].size, hidden: false }));

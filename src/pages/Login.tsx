@@ -6,7 +6,16 @@ import { Tools } from "../components/Shell";
 
 export const LOGO = "./brand/talabat-mart.png";
 
-/** Hero illustration: a glass orb with the brand's flame pin (in the spirit of the reference screens). */
+/** Hero illustration: a glass orb with the brand pin, and one badge per technical area around it —
+ *  fire safety, refrigeration and air conditioning share the same platform. */
+function Badge({ x, y, fill, children }: { x: number; y: number; fill: string; children: ReactNode }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <circle r="22" fill={fill} stroke="rgba(255,255,255,.55)" strokeWidth="1.5" />
+      <g fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{children}</g>
+    </g>
+  );
+}
 function Art() {
   return (
     <svg className="art" viewBox="0 0 360 260" width="100%" aria-hidden="true">
@@ -18,9 +27,16 @@ function Art() {
       <path d="M40 210 C 120 150, 230 230, 330 120" fill="none" stroke="rgba(255,255,255,.35)" strokeWidth="2" strokeDasharray="5 8" />
       <g transform="translate(150 40)">
         <path d="M40 0c26 0 46 20 46 46 0 34-46 86-46 86S-6 80-6 46C-6 20 14 0 40 0z" fill="url(#pin)" />
-        <path d="M40 22c4 13 18 20 18 36a18 18 0 0 1-36 0c0-7 4-13 7-16 0 7 4 11 7 11 0-11-4-18 4-31z" fill="#fff" />
+        {/* shield with a check: "under control", not tied to one discipline */}
+        <path d="M40 22l18 7v13c0 12-8 20-18 24-10-4-18-12-18-24V29z" fill="#fff" />
+        <path d="M32 44l6 6 11-12" fill="none" stroke="#F15A24" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
       </g>
-      <circle cx="78" cy="96" r="8" fill="#F15A24" /><circle cx="300" cy="200" r="5" fill="rgba(255,255,255,.6)" />
+      {/* fire safety */}
+      <Badge x={70} y={110} fill="#F15A24"><path d="M0-11c3 6 8 9 8 15a8 8 0 0 1-16 0c0-4 2-6 4-8 0 4 2 5 3 5 0-5-1-8 1-12z" fill="#fff" stroke="none" /></Badge>
+      {/* refrigeration */}
+      <Badge x={300} y={92} fill="#1C8DD6"><path d="M0-11v22M-9.5-5.5l19 11M-9.5 5.5l19-11M-3-8l3 3 3-3M-3 8l3-3 3 3" /></Badge>
+      {/* air conditioning */}
+      <Badge x={262} y={206} fill="#0E9F8E"><path d="M-10-4h13a4 4 0 1 0-4-4M-10 2h17a4 4 0 1 1-4 4M-10 8h8" /></Badge>
     </svg>
   );
 }
@@ -40,6 +56,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         <div>
           <p className="kick">{appName}</p>
           <h1>{t("loginHero")}</h1>
+          <p className="kick" style={{ opacity: .8, marginTop: 10 }}>{t("loginDisciplines")}</p>
         </div>
       </section>
       <div className="login-side">{children}</div>

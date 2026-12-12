@@ -548,7 +548,7 @@ test("dashboard layout: edit, save, and it follows the user to a new session", a
   rpcCalls.length = 0; writes.length = 0;
   await login(page, "admin");
   const before = await dashOrder(page);
-  expect(before.slice(0, 3)).toEqual(["w-fire_completion", "w-fire_kpis", "w-faults_kpis"]);
+  expect(before.slice(0, 4)).toEqual(["w-fire_completion", "w-faults_kpis", "w-fire_kpis", "w-maint_due"]);  // fire and refrigeration/AC interleaved
   await page.getByTestId("dash-edit").click();
   await page.getByTestId("remove-store_map").click();                                          // remove
   await page.getByRole("button", { name: /لتحت: مؤشرات أعطال التبريد/ }).click();             // reorder with the keyboard-accessible buttons
@@ -562,7 +562,7 @@ test("dashboard layout: edit, save, and it follows the user to a new session", a
   const after = await dashOrder(page);
   expect(after).not.toContain("w-store_map");
   expect(after).not.toContain("w-fire_trend");                                                 // hidden
-  expect(after.indexOf("w-faults_kpis")).toBe(after.indexOf("w-maint_due") + 1);
+  expect(after.indexOf("w-faults_kpis")).toBe(after.indexOf("w-fire_kpis") + 1);
   expect(after[after.length - 1]).toBe("w-faults_by_type");
   await expect(page.getByTestId("w-faults_kpis")).toHaveClass(/w-l/);
   // customization wrote nothing but the view
@@ -729,3 +729,35 @@ test("fire technician dashboard: status chips open the filtered store list and s
   await expect(page).toHaveURL(/f=todo/);
   await expect(page.locator(".storelist article")).toHaveCount(12);
 });
+
+test("one platform design: neutral login, admin menu grouped by area, accent follows the user's discipline", async ({ page }) => {
+  await mockSupabase(page, "admin");
+  await page.goto("./");
+  const hero = page.locator(".login-hero");
+  await expect(hero).toContainText("كل فرع وكل معدة");
+  await expect(hero).toContainText("السلامة من الحريق · التبريد · التكييف");
+  await expect(hero).not.toContainText("فحص أسبوعي");
+  await expect(page).toHaveTitle(/Maintenance/);
+
+  await login(page, "admin");
+  const rail = page.locator("aside.rail");
+  await expect(rail.locator(".nav-sec")).toHaveText(["عام", "السلامة من الحريق", "التبريد والتكييف", "الإدارة"]);
+  await expect(rail).toContainText("إدارة الصيانة والسلامة");
+  expect(await page.evaluate(() => document.documentElement.getAttribute("data-disc"))).toBeNull();
+  await expect(page.getByTestId("disc-chip")).toHaveCount(0);
+  // every dashboard card says which area it reports on
+  await expect(page.getByTestId("w-fire_completion").locator(".wdisc.fire")).toHaveCount(1);
+  await expect(page.getByTestId("w-faults_kpis").locator(".wdisc.cold")).toHaveCount(1);
+  await expect(page.getByTestId("w-weekly_team").locator(".wdisc")).toHaveCount(0);
+});
+
+for (const [who, disc, label] of [["tech", "fire", "السلامة من الحريق"], ["rf", "refrigeration", "التبريد"], ["ac", "ac", "التكييف"]] as const) {
+  test(`discipline accent for ${who}: ${disc}`, async ({ page }) => {
+    await login(page, who);
+    expect(await page.evaluate(() => document.documentElement.getAttribute("data-disc"))).toBe(disc);
+    await expect(page.getByTestId("disc-chip")).toHaveText(label);
+    await expect(page.locator('[data-testid^="disc-chip"]:visible')).toHaveCount(1);              // side menu on desktop, under the title on phones
+    const accent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim());
+    expect(accent).toBe(disc === "refrigeration" ? "#1C8DD6" : disc === "ac" ? "#0E9F8E" : "#F15A24");
+  });
+}

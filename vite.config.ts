@@ -10,7 +10,7 @@ export default defineConfig({
       registerType: "prompt",
       includeAssets: ["icons/*.png", "brand/*.png"],
       manifest: {
-        name: "Fire Safety Management", short_name: "Fire Safety", lang: "ar", dir: "rtl",
+        name: "Talabat Mart — Maintenance & Safety", short_name: "Maintenance", lang: "ar", dir: "rtl",
         start_url: "./", scope: "./", display: "standalone", orientation: "any",
         background_color: "#12302B", theme_color: "#12302B",
         icons: [

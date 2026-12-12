@@ -4,10 +4,10 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 export type Lang = "ar" | "en";
 
 const ar = {
-  app: "إدارة السلامة من الحريق", brand: "Talabat Mart",
+  app: "إدارة الصيانة والسلامة", brand: "Talabat Mart",
   // auth
   username: "اسم المستخدم", loginId: "رقم الموبايل أو اسم المستخدم", password: "كلمة المرور",
-  loginHero: "سلامة كل فرع\nفي فحص أسبوعي.", loginSub: "ادخل برقم موبايلك أو اسم المستخدم.", phoneLoginHint: "رقم الموبايل ده هيستخدمه الشخص في الدخول بدل اسم المستخدم.",
+  loginHero: "كل فرع وكل معدة\nتحت المتابعة.", loginSub: "ادخل برقم موبايلك أو اسم المستخدم.", phoneLoginHint: "رقم الموبايل ده هيستخدمه الشخص في الدخول بدل اسم المستخدم.",
   hello: "أهلاً", pendingShort: "لسه",
   delete: "حذف", deleted: "اتمسح", deleteConfirm: "متأكد إنك عايز تمسح", deleteForce: "عليه فحوصات وأعطال مسجّلة، وهيتمسحوا كلهم نهائياً. اكتب الكود للتأكيد:", typeToConfirm: "اكتب الكود للتأكيد",
   noZone: "بدون منطقة", storesInZone: "فروع المنطقة", addStores: "إضافة فروع للمنطقة", removeFromZone: "إزالة", fromOtherZones: "اختار من الفروع اللي في مناطق تانية أو من غير منطقة",
@@ -89,9 +89,9 @@ type Dict = typeof ar;
 export type TKey = keyof Dict;
 
 const en: Dict = {
-  app: "Fire Safety Management", brand: "Talabat Mart",
+  app: "Maintenance & Safety", brand: "Talabat Mart",
   username: "Username", loginId: "Mobile number or username", password: "Password",
-  loginHero: "Every store safe,\none weekly check.", loginSub: "Sign in with your mobile number or username.", phoneLoginHint: "This person can sign in with this mobile number instead of the username.",
+  loginHero: "Every store, every unit,\nunder control.", loginSub: "Sign in with your mobile number or username.", phoneLoginHint: "This person can sign in with this mobile number instead of the username.",
   hello: "Hello", pendingShort: "To do",
   delete: "Delete", deleted: "Deleted", deleteConfirm: "Are you sure you want to delete", deleteForce: "It has recorded inspections and issues; they will all be permanently deleted. Type the code to confirm:", typeToConfirm: "Type the code to confirm",
   noZone: "No zone", storesInZone: "Stores in this zone", addStores: "Add stores to zone", removeFromZone: "Remove", fromOtherZones: "Pick from stores in other zones or without a zone",

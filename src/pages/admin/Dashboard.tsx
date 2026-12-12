@@ -149,6 +149,7 @@ export default function Dashboard() {
               onDrop={(e) => { e.preventDefault(); if (dragFrom.current !== null) move(dragFrom.current, i); dragFrom.current = null; setOver(null); }}
               onDragEnd={() => { dragFrom.current = null; setOver(null); }}>
               <h3 className="ttl">{editing && <span className="grip" aria-hidden title={t("dragToMove")}>⠿</span>}<Icon name={def.icon} size={16} /> {t(def.title)}
+                {def.disc !== "all" && <i className={`wdisc ${def.disc}`} title={t(def.disc === "fire" ? "sec_fire" : "sec_cold")} aria-label={t(def.disc === "fire" ? "sec_fire" : "sec_cold")} role="img" />}
                 {s.hidden && <span className="pill p-none">{t("hiddenW")}</span>}</h3>
               {editing && (
                 <div className="wtools" role="toolbar" aria-label={`${t("customize")}: ${t(def.title)}`}>
