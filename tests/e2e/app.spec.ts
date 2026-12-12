@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { login, mockSupabase, rpcCalls } from "./mock";
+import { login, mockSupabase, rpcCalls, writes } from "./mock";
 
 async function noHorizontalOverflow(page: Page) {
   const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
@@ -133,3 +133,68 @@ test("admin dashboard shows the Saturday → Friday week", async ({ page }) => {
   await expect(page.getByTestId("week-range")).toContainText("من السبت");
   await expect(page.getByTestId("week-range")).toContainText("للجمعة");
 });
+
+test("admin registers refrigeration / AC units per branch (1–15 per type)", async ({ page }, info) => {
+  await login(page, "admin");
+  await page.goto("./#/admin/assets");
+  await expect(page.locator("main h1")).toContainText("معدات التبريد والتكييف");
+  await page.getByTestId("branch-list").getByRole("button", { name: /Lebanon Square/ }).click();
+  const re = page.getByTestId("reg-RE");
+  await expect(re.getByRole("button")).toHaveCount(15);                               // numbers 1 … 15, never 16
+  await expect(re.getByRole("button", { name: "RE-3 مسجّل" })).toHaveAttribute("aria-pressed", "true");
+  await expect(re.getByRole("button", { name: "RE-4 مش مسجّل" })).toHaveAttribute("aria-pressed", "false");
+  writes.length = 0;
+  await re.getByRole("button", { name: "RE-4 مش مسجّل" }).click();
+  await expect.poll(() => writes.find((w) => w.table === "assets")?.body).toEqual([{ store_code: "DS5", type_code: "RE", number: 4 }]);
+  await expect(page.getByTestId("reg-AC").getByRole("button", { name: "AC 2" })).toBeVisible();
+  writes.length = 0;
+  await page.getByTestId("reg-AC").getByRole("button", { name: /إضافة تكييف/ }).click();
+  await expect.poll(() => writes.find((w) => w.table === "assets")?.body).toEqual([{ store_code: "DS5", type_code: "AC", number: 3 }]);
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-admin-assets.png`, fullPage: true });
+});
+
+test("admin assigns up to two refrigeration technicians per zone", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("./#/admin/assets?tab=techs");
+  const z1 = page.getByTestId("zone-Zone 1");
+  await expect(z1.getByTestId("zt-refrigeration")).toContainText("Karim");
+  await expect(z1.getByTestId("zt-refrigeration")).toContainText("Mostafa");
+  await expect(z1.getByTestId("zt-refrigeration")).toContainText("أقصى عدد فنيين اتنين");
+  await expect(z1.getByTestId("zt-refrigeration").getByRole("combobox")).toHaveCount(0);
+  await expect(z1.getByTestId("zt-ac")).toContainText("Walid");
+  const z2 = page.getByTestId("zone-Zone 2").getByTestId("zt-refrigeration");
+  writes.length = 0;
+  await z2.getByRole("combobox").selectOption({ label: "Karim" });
+  await expect.poll(() => writes.find((w) => w.table === "zone_technicians")?.body)
+    .toEqual({ zone_id: "59bd0a55-1cfb-474e-beec-09c16192a227", staff_id: "c1000000-0000-4000-8000-000000000001", discipline: "refrigeration" });
+  await noHorizontalOverflow(page);
+});
+
+test("admin user form: branch manager needs a branch", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("./#/admin/staff");
+  await expect(page.getByText("مدير فرع").first()).toBeAttached();   // role column is hidden in the phone card layout
+  await page.getByRole("button", { name: /إضافة مستخدم|إضافة/ }).first().click();
+  const dlg = page.getByRole("dialog");
+  await dlg.getByRole("combobox").first().selectOption("branch_manager");
+  await expect(dlg.getByText("اختار الفرع لمدير الفرع")).toBeVisible();
+  await dlg.locator("input").first().fill("New manager");
+  await expect(dlg.getByRole("button", { name: "حفظ" })).toBeDisabled();
+});
+
+for (const [who, expected, hidden] of [["bm", "Lebanon Square", "Maadi"], ["rf", "Lebanon Square", "AC 1"], ["ac", "AC 1", "RE-1"]] as const) {
+  test(`${who}: lands on the maintenance home and sees only own scope`, async ({ page }, info) => {
+    await login(page, who);
+    await expect(page).toHaveURL(/#\/m$/);
+    await expect(page.getByTestId("maint-stores")).toContainText(expected);
+    await expect(page.getByTestId("maint-stores")).not.toContainText(hidden);
+    // fire-safety and admin pages are not reachable
+    await page.goto("./#/tech");
+    await expect(page).toHaveURL(/#\/m$/);
+    await page.goto("./#/admin/assets");
+    await expect(page).toHaveURL(/#\/m$/);
+    await noHorizontalOverflow(page);
+    await page.screenshot({ path: `test-results/shots/${info.project.name}-${who}-home.png` });
+  });
+}

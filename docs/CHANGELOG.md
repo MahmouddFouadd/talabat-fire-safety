@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 1.8.0 — 2026-12-12 (maintenance roles, zone assignments, equipment registry)
+- New roles: **Branch manager** (linked to one branch), **Refrigeration technician**, **AC technician**. The existing *technician* is the Fire Safety Technician and keeps exactly its old access; fire-safety store access (`can_access_store`) is now limited to admins and fire-safety technicians.
+- `zone_technicians`: many-to-many technician ↔ zone per discipline; 1–2 refrigeration technicians per zone (enforced, race-safe), any number of AC technicians; role must match the discipline. Admin page *Refrigeration & AC equipment → Zone technicians*.
+- `assets`: permanent identity per unit — RE / FR / WC / WF / Fresh numbered 1–15 per type per branch, AC 1, AC 2 … Admin registers units by tapping numbers per branch; can move a unit to another branch, switch it off, or delete it while it has no history.
+- One access rule `can_access_assets(store, category)` used by RLS: admin all, branch manager own branch, refrigeration/AC technician only stores in their assigned zones and only their discipline.
+- Each role lands on its own start page; maintenance users see their branches and equipment.
+- Stores with registered equipment cannot be deleted (`HAS_ASSETS`).
+- 42 new SQL checks (tests/sql/40_roles_zones_assets_tests.sql), 6 new e2e tests.
+
 ## 1.7.0 — 2026-12-12 (fire alarm audit + Saturday week)
 - Fire alarm: the overall system status is no longer chosen — it is calculated from the items (all healthy → "working normally", any faulty item → "fault exists"), in the app and on the server. A client sending a contradicting status is rejected (`AL_STATUS_MISMATCH`), and a table trigger blocks contradicting rows.
 - Every alarm item that is not healthy (battery, detectors, MCP, sounders) needs its own comment; the comment field appears for that item only and disappears when it is set back to healthy. Comments are stored per item (`al_*_rmk`) and shown in the inspection detail, equipment status and CSV.
