@@ -61,6 +61,7 @@ export const arExtra = {
   repeatFaults: "أعطال متكررة", repeatHint: "آخر 30 يوم، على معدة كان فيها عطل قبلها بأقل من 30 يوم", avgResolution: "متوسط وقت الحل",
   hoursShort: "ساعة", noResolved90: "مفيش أعطال اتحلت آخر 90 يوم", resolved90: "اتحلت آخر 90 يوم", last90: "آخر 90 يوم", type: "النوع",
   noOpenIssues: "مفيش أعطال مفتوحة", openList: "فتح القائمة", sent7d: "إشعارات آخر 7 أيام", inAppOnly: "جوه التطبيق بس", dueDate: "الميعاد",
+  resolved30: "اتحلت آخر 30 يوم", dueSoonHint: "خلال 3 أيام",
 };
 export const enExtra: typeof arExtra = {
   alOverallAuto: "Overall system status (calculated)", alOverallAutoHint: "All items healthy = working normally. Any faulty item = fault exists.",
@@ -114,4 +115,5 @@ export const enExtra: typeof arExtra = {
   repeatFaults: "Repeated faults", repeatHint: "Last 30 days, on a unit that had another fault less than 30 days before", avgResolution: "Average time to resolve",
   hoursShort: "h", noResolved90: "No faults resolved in the last 90 days", resolved90: "resolved in 90 days", last90: "last 90 days", type: "Type",
   noOpenIssues: "No open issues", openList: "Open the list", sent7d: "Notifications, last 7 days", inAppOnly: "In-app only", dueDate: "Due",
+  resolved30: "Resolved, last 30 days", dueSoonHint: "within 3 days",
 };

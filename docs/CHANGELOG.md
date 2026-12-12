@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 1.14.0 — 2026-12-12 (role dashboards)
+- Branch manager home: KPIs for own-branch refrigeration faults (open, in progress, resolved in 30 days, repeated) and the latest open reports. Each opens the matching filtered list.
+- Refrigeration technician home: the same fault KPIs for own zones, plus overdue / due preventive maintenance. Tapping a due KPI narrows the branch list to those units (`?due=overdue|due`, kept on back); each unit opens its audit form.
+- AC technician home: overdue / due AC units only (no refrigeration fault figures). With no preventive plan it says so instead of showing zeros.
+- Fire-safety technician home: the status chips in the summary open the filtered store list; the filter is kept in the URL.
+- All role figures are counted from what RLS returns to the user. New SQL file 95 pins that scope for every role (11 checks).
+- SQL test helper hardened: a check that evaluates to NULL now fails instead of passing silently (all 325 checks re-run and pass).
+
 ## 1.13.0 — 2026-12-12 (customizable, interactive admin dashboard)
 - The admin dashboard is built from widgets: fire-safety completion and KPIs, by zone, weekly trend, by technician, open issues by equipment, store map; refrigeration & AC fault KPIs (open, in progress, repeated within 30 days, average time to resolve), open faults by zone and by unit type, latest open faults; preventive maintenance due (refrigeration and AC, overdue units); weekly achievement of the team; notification health.
 - *Customize*: add from the widget library, remove, reorder (drag and drop, or the ↑ ↓ buttons from the keyboard), resize (S / M / L), hide / show, preview, save, cancel (asks before discarding), reset to the default. Named views: save as new, switch, rename, make default, delete.

@@ -668,3 +668,64 @@ test("repeated-faults KPI opens the repeated-faults list", async ({ page }) => {
   await expect(page.getByTestId("clear-repeat")).toBeVisible();
   await expect(page.getByText(/مفيش أعطال|No faults/).first()).toBeVisible();                   // the fixtures have no repeat → 0 on the KPI and an empty list, consistently
 });
+
+/* ── role dashboards ── */
+test("branch manager dashboard: own-branch KPIs open the matching lists", async ({ page }, info) => {
+  await login(page, "bm");
+  const k = page.getByTestId("role-kpis").locator(".kpi");
+  await expect(k.nth(0)).toContainText("1");                                                   // RE-2 open (DS1's fault is not in this branch)
+  await expect(k.nth(1)).toContainText("0");
+  await expect(k.nth(2)).toContainText("1");                                                   // FR-1 resolved this month
+  await expect(page.getByTestId("latest-reports")).toContainText("RE-2");
+  await expect(page.getByTestId("latest-reports")).not.toContainText("Maadi");
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-bm-dashboard.png`, fullPage: true });
+  await k.nth(0).click();
+  await expect(page).toHaveURL(/#\/faults\?status=open$/);
+  await expect(page.getByTestId("fault-list").locator(".rowitem")).toHaveCount(1);
+  await page.goBack();
+  await k.nth(2).click();
+  await expect(page).toHaveURL(/#\/faults\?status=resolved&from=\d{4}-\d{2}-\d{2}$/);
+  await expect(page.getByTestId("fault-list")).toContainText("FR-1");
+});
+
+test("refrigeration technician dashboard: zone faults and due units, each opens a filtered view", async ({ page }, info) => {
+  await login(page, "rf");
+  await expect(page.getByTestId("role-kpis").locator(".kpi").nth(0)).toContainText("1");
+  const due = page.getByTestId("due-summary").locator(".kpi");
+  await expect(due.nth(0)).toContainText("1");                                                 // RE-1 overdue
+  await expect(due.nth(1)).toContainText("1");                                                 // RE-2 due
+  await due.nth(0).click();
+  await expect(page).toHaveURL(/#\/m\?due=overdue$/);
+  const units = page.getByTestId("maint-stores").locator("a.chip");
+  await expect(units).toHaveCount(1);
+  await expect(units).toContainText("RE-1");
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-rf-dashboard.png`, fullPage: true });
+  await units.first().click();                                                                  // straight to the audit form of that unit
+  await expect(page).toHaveURL(/#\/service\/a0000001/);
+  await page.goBack();
+  await expect(units).toHaveCount(1);                                                          // filter kept
+  await page.getByTestId("clear-due").click();
+  await expect(page.getByTestId("maint-stores").locator("a.chip").first()).toBeVisible();
+  expect(await page.getByTestId("maint-stores").locator("a.chip").count()).toBeGreaterThan(1);
+});
+
+test("AC technician dashboard: AC due only, no refrigeration fault figures", async ({ page }) => {
+  await login(page, "ac");
+  await expect(page.getByTestId("role-kpis")).toHaveCount(0);
+  const due = page.getByTestId("due-summary").locator(".kpi");
+  await expect(due.nth(0)).toContainText("0");
+  await due.nth(0).click();
+  await expect(page.getByTestId("maint-stores").locator("a.chip")).toHaveCount(0);              // nothing overdue → empty, not invented
+});
+
+test("fire technician dashboard: status chips open the filtered store list and survive back", async ({ page }) => {
+  await login(page, "tech");
+  await page.getByTestId("chip-issues").click();
+  await expect(page).toHaveURL(/#\/tech\?f=issues$/);
+  await expect(page.locator(".storelist article")).toHaveCount(1);
+  await page.getByTestId("chip-overdue").click();
+  await expect(page).toHaveURL(/f=todo/);
+  await expect(page.locator(".storelist article")).toHaveCount(12);
+});

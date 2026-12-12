@@ -11,7 +11,7 @@ reset request.jwt.claim.role;
 create or replace function pg_temp.as_user(uid text) returns void language plpgsql as $$
 begin perform set_config('request.jwt.claim.sub', uid, false); perform set_config('request.jwt.claim.role','authenticated', false); end $$;
 create or replace function pg_temp.expect(ok boolean, msg text) returns void language plpgsql as $$
-begin if not ok then raise exception 'TEST FAILED: %', msg; end if; raise notice 'ok - %', msg; end $$;
+begin if ok is not true then raise exception 'TEST FAILED: %', msg; end if; raise notice 'ok - %', msg; end $$;
 
 -- anon sees nothing
 set role anon;
