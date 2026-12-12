@@ -49,7 +49,8 @@ function applyFilters(rows: Record<string, unknown>[], params: URLSearchParams, 
   }
   if (table === "notifications") {
     const me = (fx("staff") as Row[]).find((s) => s.auth_user_id === uid);
-    out = out.filter((r) => r.recipient_id === me?.id);
+    // RLS: own rows; the admin may read every row (notif_admin_read)
+    if (me?.role !== "admin") out = out.filter((r) => r.recipient_id === me?.id);
   }
   if (uid === USERS.tech) {
     const me = (fx("staff") as { id: string; auth_user_id: string }[]).find((s) => s.auth_user_id === uid)!.id;
@@ -129,6 +130,10 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
       if (fn === "submit_asset_audit") return json({ id: "a1000009-0000-4000-8000-000000000000", replayed: false, week_start: "2026-12-12" });
       if (fn === "add_periodic_maintenance") return json({ id: "m0000010-0000-4000-8000-000000000000", replayed: false });
       if (fn === "capture_weekly_snapshots") return json(0);
+      if (fn === "notification_overview") {
+        const me = (fx("staff") as Row[]).find((x) => x.auth_user_id === uid);
+        return me?.role === "admin" ? json(fx(fn)) : json({ code: "P0001", message: "NOT_AUTHORIZED" }, 400);
+      }
       if (fn === "weekly_achievement") {
         const w = fx(fn) as { rows: Row[] }; const me = (fx("staff") as Row[]).find((x) => x.auth_user_id === uid);
         return json(me?.role === "admin" ? w : { ...w, rows: w.rows.filter((r) => r.staff_id === me?.id) });

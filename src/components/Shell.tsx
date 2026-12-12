@@ -18,11 +18,13 @@ const ADMIN: Item[] = [
   { to: "/admin/equipment", key: "equipment", icon: "equipment" },
   { to: "/admin/assets", key: "maintEquipment", icon: "fridge" },
   { to: "/faults", key: "fridgeFaults", icon: "wrench" },
+  { to: "/admin/labels", key: "labels", icon: "qr" },
   { to: "/admin/weekly", key: "weeklyAchievement", icon: "check" },
   { to: "/admin/reports", key: "reports", icon: "reports" },
   { to: "/admin/zones", key: "zones", icon: "zones" },
   { to: "/admin/staff", key: "staff", icon: "staff" },
   { to: "/admin/settings", key: "settings", icon: "settings" },
+  { to: "/admin/notifications", key: "notifMonitor", icon: "bell" },
   { to: "/admin/audit", key: "audit", icon: "audit" },
 ];
 const TECH: Item[] = [
@@ -84,7 +86,7 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
     .sort((a, b) => b.length - a.length)[0];
   const isActive = (to: string) => to === activeTo;
   const inboxOn = !!staff && staff.role !== "technician";
-  const notes = useNotifications(inboxOn);
+  const notes = useNotifications(inboxOn ? staff?.id : null);
   const unread = (notes.data ?? []).filter((n) => !n.read_at).length;
 
   useEffect(() => { document.title = `${title} · ${t("app")}`; }, [title, t]);

@@ -4,12 +4,14 @@ import { Empty, ErrorBox, Loading } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { useMarkRead, useNotifications } from "../../lib/maint";
 import { useI18n } from "../../lib/i18n";
+import { useAuth } from "../../lib/auth";
 import { useWhen } from "./Faults";
 
 /** Persistent notification history (read ones stay). */
 export default function Inbox() {
   const { t } = useI18n();
-  const n = useNotifications();
+  const { staff } = useAuth();
+  const n = useNotifications(staff?.id);
   const mark = useMarkRead();
   const nav = useNavigate();
   const when = useWhen();

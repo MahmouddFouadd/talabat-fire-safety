@@ -63,11 +63,17 @@ export function useZoneTechMutations() {
 }
 
 /* ── refrigeration faults ── */
-export const useFaults = (status?: FaultStatus | "active" | null) => useQuery({
-  queryKey: ["faults", status ?? "*"],
+export interface FaultFilter { status?: FaultStatus | "active" | null; store?: string | null; zone?: string | null; asset?: string | null; from?: string | null; to?: string | null }
+export const useFaults = (f: FaultFilter = {}) => useQuery({
+  queryKey: ["faults", f],
   queryFn: async () => {
     let b = supabase.from("asset_faults").select("*").order("reported_at", { ascending: false }).limit(500);
-    if (status === "active") b = b.neq("status", "resolved"); else if (status) b = b.eq("status", status);
+    if (f.status === "active") b = b.neq("status", "resolved"); else if (f.status) b = b.eq("status", f.status);
+    if (f.store) b = b.eq("store_code", f.store);
+    if (f.zone) b = b.eq("zone_id", f.zone);
+    if (f.asset) b = b.eq("asset_id", f.asset);
+    if (f.from) b = b.gte("reported_at", `${f.from}T00:00:00+02:00`);
+    if (f.to) b = b.lte("reported_at", `${f.to}T23:59:59+02:00`);
     return q<AssetFault[]>(b);
   },
   refetchInterval: 60_000,
@@ -110,9 +116,22 @@ export function useFaultMutations() {
 }
 
 /* ── in-app notifications (persistent inbox) ── */
-export const useNotifications = (enabled = true) => useQuery({
-  enabled, queryKey: ["notifications"], refetchInterval: 60_000, refetchOnWindowFocus: true,
-  queryFn: () => q<AppNotification[]>(supabase.from("notifications").select("*").order("created_at", { ascending: false }).limit(200)),
+/** The caller's own inbox. Filtered by recipient explicitly: an admin may read everyone's (delivery monitor). */
+export const useNotifications = (staffId: string | null | undefined) => useQuery({
+  enabled: !!staffId, queryKey: ["notifications", staffId], refetchInterval: 60_000, refetchOnWindowFocus: true,
+  queryFn: () => q<AppNotification[]>(supabase.from("notifications").select("*").eq("recipient_id", staffId!).order("created_at", { ascending: false }).limit(200)),
+});
+export interface NotificationOverview { recipient_id: string; recipient_name: string; recipient_role: string; recipient_active: boolean; total: number; unread: number; unread_over_24h: number; last_at: string | null; last_read_at: string | null; }
+export const useNotificationOverview = (days: number) => useQuery({
+  queryKey: ["notif-overview", days], queryFn: () => q<NotificationOverview[]>(supabase.rpc("notification_overview", { p_days: days })),
+});
+export const useAllNotifications = (recipient: string | null) => useQuery({
+  queryKey: ["notif-all", recipient ?? "*"],
+  queryFn: () => {
+    let b = supabase.from("notifications").select("*").order("created_at", { ascending: false }).limit(300);
+    if (recipient) b = b.eq("recipient_id", recipient);
+    return q<(AppNotification & { recipient_id: string })[]>(b);
+  },
 });
 export function useMarkRead() {
   const inv = useInvalidate();

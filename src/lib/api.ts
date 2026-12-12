@@ -99,11 +99,12 @@ export const useIssueEvents = (id: string | null) => useQuery({
     supabase.from("issue_events").select("*").eq("issue_id", id!).order("at")),
 });
 
-export const useAudit = (page: number, entity: string) => useQuery({
-  queryKey: ["audit", page, entity], placeholderData: keepPreviousData,
+export const useAudit = (page: number, entity: string, actor = "") => useQuery({
+  queryKey: ["audit", page, entity, actor], placeholderData: keepPreviousData,
   queryFn: async () => {
     let b = supabase.from("audit_logs").select("*", { count: "exact" }).order("at", { ascending: false }).range(page * 50, page * 50 + 49);
     if (entity) b = b.eq("entity", entity);
+    if (actor) b = b.eq("actor_staff", actor);
     const { data, error, count } = await b;
     if (error) throw error;
     return { rows: data as AuditRow[], count: count ?? 0 };

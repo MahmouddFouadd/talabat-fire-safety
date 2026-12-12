@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Field, Kpi, Loading, Modal, Pager, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { InspectionDetail } from "../../components/InspectionDetail";
@@ -12,7 +13,11 @@ type Act = { issue: Issue; to: IssueStatus };
 
 export default function Issues() {
   const { t, nf, df, lang } = useI18n();
-  const [f, setF] = useState({ status: "active", priority: "", zone: "", page: 0 });
+  // filters in the URL so dashboard / branch links open a filtered list and "back" keeps it
+  const [sp, setSp] = useSearchParams();
+  const f = { status: sp.get("status") ?? "active", priority: sp.get("priority") ?? "", zone: sp.get("zone") ?? "", store: sp.get("store") ?? "", page: Number(sp.get("page") ?? 0) || 0 };
+  const setF = (n: typeof f) => setSp(Object.fromEntries(Object.entries(n).filter(([k, v]) => v !== "" && !(k === "page" && !v) && !(k === "status" && v === "active"))
+    .map(([k, v]) => [k, String(v)])), { replace: true });
   const list = useIssues(f); const staff = useStaff(); const zones = useZones(); const dash = useDashboard(null);
   const eqm = useEq(); const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast(); const { ask, node } = useConfirm();
   async function removeIssue(i: Issue) {
@@ -32,6 +37,7 @@ export default function Issues() {
         <Kpi dot="info" label={t("is_in_progress")} value={bs.in_progress ?? 0} onClick={() => set("status", "in_progress")} />
         <Kpi dot="ok" label={t("is_resolved")} value={(bs.resolved ?? 0) + (bs.closed ?? 0)} onClick={() => set("status", "resolved")} />
       </div>
+      {f.store && <div className="chips" style={{ marginBottom: 8 }}><button className="pill p-info" onClick={() => set("store", "")} data-testid="clear-store">{t("store")}: {f.store} ×</button></div>}
       <div className="filters">
         <select className="input" value={f.status} onChange={(e) => set("status", e.target.value)} aria-label={t("status")}>
           <option value="active">{t("openIssues")}</option><option value="">{t("all")}</option>

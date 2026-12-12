@@ -18,6 +18,10 @@ const Settings = lazy(() => import("./pages/admin/Settings"));
 const Audit = lazy(() => import("./pages/admin/Audit"));
 const Assets = lazy(() => import("./pages/admin/Assets"));
 const Weekly = lazy(() => import("./pages/admin/Weekly"));
+const Labels = lazy(() => import("./pages/admin/Labels"));
+const NotificationMonitor = lazy(() => import("./pages/admin/Notifications"));
+const BranchPage = lazy(() => import("./pages/admin/Places").then((m) => ({ default: m.BranchPage })));
+const ZonePage = lazy(() => import("./pages/admin/Places").then((m) => ({ default: m.ZonePage })));
 const MaintHome = lazy(() => import("./pages/maint/Home"));
 const ReportFault = lazy(() => import("./pages/maint/ReportFault"));
 const Faults = lazy(() => import("./pages/maint/Faults"));
@@ -66,6 +70,10 @@ export default function App() {
           <Route path="/admin/audit" element={<AdminOnly><Audit /></AdminOnly>} />
           <Route path="/admin/assets" element={<AdminOnly><Assets /></AdminOnly>} />
           <Route path="/admin/weekly" element={<AdminOnly><Weekly /></AdminOnly>} />
+          <Route path="/admin/labels" element={<AdminOnly><Labels /></AdminOnly>} />
+          <Route path="/admin/notifications" element={<AdminOnly><NotificationMonitor /></AdminOnly>} />
+          <Route path="/admin/branch/:code" element={<AdminOnly><BranchPage /></AdminOnly>} />
+          <Route path="/admin/zone/:id" element={<AdminOnly><ZonePage /></AdminOnly>} />
           <Route path="/tech" element={<FireOnly><MyStores /></FireOnly>} />
           <Route path="/tech/history" element={<FireOnly><Inspections techMode /></FireOnly>} />
           <Route path="/tech/inspect/:code" element={<FireOnly><Inspect /></FireOnly>} />

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { z } from "zod";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Field, Loading, Modal, StatusPill, useConfirm, useErrorToast, useToast } from "../../components/ui";
@@ -72,7 +72,8 @@ export default function Stores() {
                   return (
                     <tr key={s.store_code} className="click" onClick={() => full && setEdit(full)}>
                       <td><b>{s.name}</b> {s.flagged && <span className="pill p-warn">{t("flagged")}</span>} {!s.active && <span className="pill p-none">{t("inactive")}</span>}
-                        <div className="code num">{s.store_code}{!s.has_base && <span style={{ color: "var(--alarm)" }}> · {t("noBase")}</span>}</div></td>
+                        <div className="code num">{s.store_code}{!s.has_base && <span style={{ color: "var(--alarm)" }}> · {t("noBase")}</span>}
+                          {" · "}<Link to={`/admin/branch/${s.store_code}`} onClick={(e) => e.stopPropagation()} data-testid={`branch-link-${s.store_code}`}>{t("details")}</Link></div></td>
                       <td className="mh">{zoneName(s.zone_id)}</td>
                       <td className="mh">{techName(s.assigned_tech_id)}</td>
                       <td className="mh num">{df(s.last_date)}</td>

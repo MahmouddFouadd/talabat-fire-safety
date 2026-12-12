@@ -387,3 +387,28 @@ table.t tr.click{cursor:pointer} table.t tr.click:hover td{background:var(--surf
 .bar{height:10px;border-radius:99px;background:var(--surface);overflow:hidden}
 .bar>i{display:block;height:100%;border-radius:99px;background:var(--ink-3);transition:width .3s}
 .bar>i.b-ok{background:var(--safe)} .bar>i.b-warn{background:var(--caution)} .bar>i.b-bad{background:var(--alarm)}
+
+/* equipment plates (brushed steel, as on the branch plates) */
+.plates{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.plate{aspect-ratio:4/3;border-radius:22px;padding:7px;background:#4a4a4a;border:3px double #1b1b1b;break-inside:avoid;page-break-inside:avoid}
+.plate-in{height:100%;border-radius:16px;padding:6% 7% 5%;display:flex;flex-direction:column;justify-content:space-between;color:#111;
+  background:repeating-linear-gradient(90deg,rgba(255,255,255,.18) 0 1px,rgba(0,0,0,.03) 1px 3px),linear-gradient(135deg,#cfd1d3,#f1f2f3 45%,#c3c5c7);
+  box-shadow:inset 0 0 0 2px #2a2a2a;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.plate-title{font-family:Arial,Helvetica,sans-serif;font-weight:800;display:flex;align-items:baseline;flex-wrap:wrap;gap:0 4px;line-height:1.05}
+.plate-title b{font-size:clamp(28px,9vw,46px);letter-spacing:-1px}
+.plate-title span{font-size:clamp(16px,4.6vw,24px);font-weight:700}
+.plate-title span.big{font-size:clamp(28px,9vw,46px);font-weight:800}
+.plate-foot{display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+.plate-foot img{height:clamp(34px,10vw,52px);width:auto;filter:grayscale(1) contrast(1.2)}
+.plate-foot svg{border:3px solid #fff;border-radius:6px}
+@media print{
+  @page{size:A4;margin:10mm}
+  body{background:#fff!important}
+  .rail,.bnav,.top,.no-print,.toasts{display:none!important}
+  .content{padding:0!important;margin:0!important}
+  .plates{grid-template-columns:1fr 1fr;gap:6mm}
+  .plate-title b,.plate-title span.big{font-size:30pt} .plate-title span{font-size:15pt}
+}
+.crumbs{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--ink-3);margin:-4px 0 12px}
+.crumbs a{color:var(--ink-2);text-decoration:underline;text-underline-offset:3px}
+[dir="rtl"] .crumbs>span[aria-hidden]{transform:scaleX(-1);display:inline-block}
