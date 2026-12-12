@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 1.16.0 — 2026-12-12 (refrigeration technicians per zone: no fixed limit)
+- No fixed number of refrigeration technicians in the code. Each zone has an optional maximum set by the admin in the zone settings (Zones → Edit → "Max refrigeration technicians"); empty = no limit.
+- Zones that exist when migration 20 is applied keep today's limit of 2 until the admin changes it. Zones created later have no limit.
+- The maximum cannot be set below the technicians already assigned to the zone (remove one first). Allowed range 1–50.
+- Zone technicians screen shows each zone's limit ("max N" / "no limit"); when a zone is full it says so and points to the zone settings.
+- Backward compatible: until migration 20 is applied, the app keeps the limit of 2 and never sends the new field.
+- Migration 20 (additive, safe to run again: a limit the admin set is never reset). SQL file 98 (15 checks); SQL file 40 now sets its zone's limit to 2 explicitly. E2E: zone limit display, edit/clear, and the pre-migration fallback.
+
 ## 1.15.0 — 2026-12-12 (one platform design for every technical area)
 - The app is no longer branded as fire-safety only: name "إدارة الصيانة والسلامة / Maintenance & Safety" (web title, PWA manifest, Android label; the Android app id is unchanged so installed apps update normally).
 - Login: new hero text and illustration (brand pin with a shield, plus fire / refrigeration / AC badges) and the three areas listed under the title.

@@ -6,7 +6,7 @@ import { Icon } from "../../components/icons";
 import { useStaff, useStores, useZones } from "../../lib/api";
 import { useAssetMutations, useAssets, usePlanMutations, usePlans, useZoneTechMutations, useZoneTechs } from "../../lib/maint";
 import { useI18n, type TKey } from "../../lib/i18n";
-import { FRIDGE_MAX, FRIDGE_TYPES, type Asset, type AssetCategory, type AssetType } from "../../lib/types";
+import { FRIDGE_MAX, FRIDGE_TYPES, zoneRfLimit, type Asset, type AssetCategory, type AssetType } from "../../lib/types";
 
 /** Admin: register refrigeration / AC units per branch, and assign technicians to zones. */
 export default function Assets() {
@@ -136,7 +136,7 @@ function AssetForm({ a, onClose }: { a: Asset; onClose: () => void }) {
 }
 
 function ZoneTechs() {
-  const { t, lang } = useI18n();
+  const { t, lang, nf } = useI18n();
   const zones = useZones(); const staff = useStaff(); const zt = useZoneTechs(); const m = useZoneTechMutations();
   const toastErr = useErrorToast(); const toast = useToast();
   if (zones.isLoading || staff.isLoading || zt.isLoading) return <Loading />;
@@ -145,13 +145,14 @@ function ZoneTechs() {
   const name = (id: string) => staff.data?.find((s) => s.id === id)?.full_name ?? "—";
   async function run(p: Promise<unknown>) { try { await p; toast(t("saved"), "ok"); } catch (e) { toastErr(e); } }
   const Group = ({ zoneId, d }: { zoneId: string; d: AssetCategory }) => {
+    const lim = d === "refrigeration" ? zoneRfLimit(zones.data?.find((z) => z.id === zoneId)) : null;
     const cur = (zt.data ?? []).filter((x) => x.zone_id === zoneId && x.discipline === d);
     const role = d === "refrigeration" ? "refrigeration_tech" : "ac_tech";
     const options = (staff.data ?? []).filter((s) => s.active && s.role === role && !cur.some((c) => c.staff_id === s.id));
-    const full = d === "refrigeration" && cur.length >= 2;
+    const full = lim !== null && cur.length >= lim;
     return (
       <div style={{ marginTop: 8 }} data-testid={`zt-${d}`}>
-        <div className="q" style={{ margin: "4px 0" }}>{t(d === "refrigeration" ? "refrigerationTechs" : "acTechs")}{d === "refrigeration" ? " (1–2)" : ""}</div>
+        <div className="q" style={{ margin: "4px 0" }}>{t(d === "refrigeration" ? "refrigerationTechs" : "acTechs")}{d === "refrigeration" ? <span className="code num" data-testid="zt-limit"> ({lim === null ? t("noLimit") : `${t("maxShort")} ${nf(lim)}`})</span> : null}</div>
         <div className="chips">
           {cur.length === 0 && <span className="pill p-warn">{t("noTechs")}</span>}
           {cur.map((c) => (
@@ -161,7 +162,7 @@ function ZoneTechs() {
             </span>
           ))}
         </div>
-        {full ? <p className="code" style={{ margin: "6px 0 0" }}>{t("maxTwo")}</p> : (
+        {full ? <p className="code" style={{ margin: "6px 0 0" }}>{t("zoneLimitReached")}</p> : (
           <select className="input" style={{ marginTop: 6 }} value="" aria-label={`${t("addTech")} — ${t(d === "refrigeration" ? "refrigerationTechs" : "acTechs")}`}
             onChange={(e) => e.target.value && run(m.add.mutateAsync({ zone_id: zoneId, staff_id: e.target.value, discipline: d }))}>
             <option value="">{t("addTech")}…</option>

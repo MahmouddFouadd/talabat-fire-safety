@@ -17,7 +17,14 @@ export type EqCode = BuiltinEq;
 export const BUILTIN: BuiltinEq[] = ["p6", "co2", "fs", "hc", "al", "fp"];
 
 export interface Staff { id: string; legacy_code: string | null; full_name: string; username: string | null; role: Role; zone_id: string | null; phone: string | null; auth_user_id: string | null; active: boolean; branch_code?: string | null; }
-export interface Zone { id: string; code: string; name_ar: string; name_en: string; sort: number; active: boolean; }
+export interface Zone {
+  id: string; code: string; name_ar: string; name_en: string; sort: number; active: boolean;
+  /** optional maximum of refrigeration technicians (null = no limit). Absent until migration 20 is applied. */
+  max_refrigeration_techs?: number | null;
+}
+/** The zone's refrigeration technician limit: null = no limit. Before migration 20 the database enforces 2. */
+export const zoneRfLimit = (z: Zone | undefined): number | null =>
+  z && "max_refrigeration_techs" in z ? (z.max_refrigeration_techs ?? null) : 2;
 export interface Store { store_code: string; name: string; zone_id: string | null; assigned_tech_id: string | null; active: boolean; flagged: boolean; notes: string | null; }
 export interface StoreEquipment { store_code: string; p6_qty: number; co2_qty: number; fs_qty: number; hc_total: number; updated_at: string; }
 export interface EquipmentType { code: string; name_ar: string; name_en: string; has_quantity: boolean; active: boolean; sort: number; kind: "builtin" | "count" | "check"; icon: string | null; issue_priority: Priority; }

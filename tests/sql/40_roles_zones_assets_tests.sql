@@ -54,7 +54,8 @@ select pg_temp.expect((select string_agg(label, ',' order by type_code, number) 
 select pg_temp.expect((select category from public.assets where store_code = 'RA1' and type_code = 'AC' and number = 1) = 'ac', 'AC units are category ac');
 select pg_temp.must_fail($$insert into public.assets(store_code, type_code, number) values ('RA1', 'XX', 1)$$, '23514', 'unknown equipment type is rejected');
 
--- ── admin: zone assignments (1 or 2 refrigeration technicians per zone) ──
+-- ── admin: zone assignments (the admin set a maximum of 2 refrigeration technicians for zone A) ──
+update public.zones set max_refrigeration_techs = 2 where code = 'ZR-A';
 insert into public.zone_technicians(zone_id, staff_id, discipline) select z.id, s.id, 'refrigeration'
   from public.zones z, public.staff s where z.code = 'ZR-A' and s.legacy_code in ('RF1', 'RF2');
 select pg_temp.expect((select count(*) = 2 from public.zone_technicians zt join public.zones z on z.id = zt.zone_id where z.code = 'ZR-A' and discipline = 'refrigeration'),

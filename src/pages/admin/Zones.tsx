@@ -43,8 +43,13 @@ function ZoneForm({ zone, onClose }: { zone: Zone | null; onClose: () => void })
   const { t, nf, lang } = useI18n(); const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast(); const { ask, node } = useConfirm();
   const zones = useZones(); const stores = useStoreStatus(); const staff = useStaff();
   const [f, setF] = useState({ code: zone?.code ?? "", name_ar: zone?.name_ar ?? "", name_en: zone?.name_en ?? "", sort: zone?.sort ?? 0, active: zone?.active ?? true });
+  // the per-zone refrigeration limit exists only once migration 20 is applied; until then the field is hidden and never sent
+  const hasLimit = !!zones.data?.some((z) => "max_refrigeration_techs" in z);
+  const [maxRf, setMaxRf] = useState(zone?.max_refrigeration_techs != null ? String(zone.max_refrigeration_techs) : "");
+  const maxRfN = maxRf.trim() === "" ? null : Number(maxRf);
+  const maxRfOk = maxRfN === null || (Number.isInteger(maxRfN) && maxRfN >= 1 && maxRfN <= 50);
   const [busy, setBusy] = useState(false); const [picking, setPicking] = useState(false); const [q, setQ] = useState(""); const [sel, setSel] = useState<Set<string>>(new Set());
-  const valid = f.code.trim() && f.name_ar.trim() && f.name_en.trim();
+  const valid = f.code.trim() && f.name_ar.trim() && f.name_en.trim() && (!hasLimit || maxRfOk);
   const inZone = useMemo(() => (stores.data ?? []).filter((s) => zone && s.zone_id === zone.id), [stores.data, zone]);
   const candidates = useMemo(() => (stores.data ?? []).filter((s) => !zone || s.zone_id !== zone.id)
     .filter((s) => !q || `${s.name} ${s.store_code}`.toLowerCase().includes(q.toLowerCase()))
@@ -55,7 +60,8 @@ function ZoneForm({ zone, onClose }: { zone: Zone | null; onClose: () => void })
 
   async function save() {
     setBusy(true);
-    const r = zone ? await supabase.from("zones").update(f).eq("id", zone.id) : await supabase.from("zones").insert(f);
+    const body = hasLimit ? { ...f, max_refrigeration_techs: maxRfN } : f;
+    const r = zone ? await supabase.from("zones").update(body).eq("id", zone.id) : await supabase.from("zones").insert(body);
     setBusy(false);
     if (r.error) return toastErr(r.error);
     await refresh(); toast(t("saved"), "ok"); onClose();
@@ -83,6 +89,12 @@ function ZoneForm({ zone, onClose }: { zone: Zone | null; onClose: () => void })
         <Field label={t("nameEn")}><input className="input" dir="ltr" maxLength={80} value={f.name_en} onChange={(e) => setF({ ...f, name_en: e.target.value })} /></Field>
         <Field label={t("code")}><input className="input" dir="ltr" maxLength={40} value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} /></Field>
         <Field label={t("sort")}><input className="input num" type="number" value={f.sort} onChange={(e) => setF({ ...f, sort: Math.trunc(Number(e.target.value)) })} /></Field>
+        {hasLimit && (
+          <Field label={t("maxRfTechs")} hint={t("emptyNoLimit")}>
+            <input className="input num" type="number" min={1} max={50} inputMode="numeric" placeholder={t("noLimit")} data-testid="zone-max-rf"
+              aria-invalid={!maxRfOk} value={maxRf} onChange={(e) => setMaxRf(e.target.value)} />
+          </Field>
+        )}
       </div>
       <label className="check"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} />{t("active")}</label>
 
