@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Loading, OverallPill, Pager, useErrorToast } from "../../components/ui";
 import { InspectionDetail } from "../../components/InspectionDetail";
@@ -17,7 +18,12 @@ export const INS_COLUMNS: (keyof Inspection)[] = ["inspection_code", "store_code
 
 export default function Inspections({ techMode = false }: { techMode?: boolean }) {
   const { t, nf, df } = useI18n();
-  const [f, setF] = useState<InspectionFilter>({ page: 0 });
+  // filters live in the URL, so links from the dashboard / weekly page open a filtered list and "back" keeps them
+  const [sp, setSp] = useSearchParams();
+  const f: InspectionFilter = { page: Number(sp.get("page") ?? 0) || 0 };
+  for (const k of ["store", "tech", "zone", "status", "from", "to"] as const) { const v = sp.get(k); if (v) f[k] = v; }
+  const setF = (n: InspectionFilter) => setSp(Object.fromEntries(Object.entries(n)
+    .filter(([k, v]) => v !== undefined && v !== "" && !(k === "page" && !v)).map(([k, v]) => [k, String(v)])), { replace: true });
   const list = useInspections(f); const staff = useStaff(!techMode); const zones = useZones();
   const [open, setOpen] = useState<string | null>(null); const [busy, setBusy] = useState(false); const toastErr = useErrorToast();
   const set = (k: keyof InspectionFilter, v: string) => setF({ ...f, [k]: v || undefined, page: 0 });

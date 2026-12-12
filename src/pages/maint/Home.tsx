@@ -5,7 +5,8 @@ import { Empty, ErrorBox, Loading } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { useStores, useZones } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
-import { useAssets, useDue, useZoneTechs } from "../../lib/maint";
+import { useAssets, useDue, useWeekly, useZoneTechs } from "../../lib/maint";
+import { Progress } from "../admin/Weekly";
 import { useI18n, type TKey } from "../../lib/i18n";
 import type { Asset } from "../../lib/types";
 
@@ -26,6 +27,7 @@ export default function MaintHome() {
   const title = role === "branch_manager" ? t("myBranch") : t("myZone");
   const tech = role === "refrigeration_tech" || role === "ac_tech";
   const due = useDue(tech ? category : null);
+  const weekly = useWeekly(null);
   const dueOf = useMemo(() => new Map((due.data ?? []).map((d) => [d.asset_id, d])), [due.data]);
   const counts = useMemo(() => {
     const c = { overdue: 0, due: 0 };
@@ -41,6 +43,12 @@ export default function MaintHome() {
 
   return (
     <Shell title={title} actions={role === "branch_manager" ? <Link className="btn pri" to="/faults/new" data-testid="home-report"><Icon name="bell" size={16} />{t("reportFault")}</Link> : undefined}>
+      {tech && weekly.data?.rows.map((r) => (
+        <section key={r.discipline} className="card glass" style={{ padding: 14, marginBottom: 12 }} data-testid="my-week">
+          <div className="q" style={{ margin: "0 0 6px" }}>{t("myWeek")} <span className="code num">({weekly.data!.week_start} → {weekly.data!.week_end})</span></div>
+          <Progress r={r} mine />
+        </section>
+      ))}
       {tech && (counts.overdue > 0 || counts.due > 0) && (
         <div className={`banner ${counts.overdue ? "bad" : "warn"}`} data-testid="due-summary">
           {counts.overdue > 0 && <span>{t("due_overdue")}: <b className="num">{nf(counts.overdue)}</b></span>}

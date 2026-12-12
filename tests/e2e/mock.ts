@@ -128,6 +128,11 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
       if (fn === "mark_notifications_read") return json(1);
       if (fn === "submit_asset_audit") return json({ id: "a1000009-0000-4000-8000-000000000000", replayed: false, week_start: "2026-12-12" });
       if (fn === "add_periodic_maintenance") return json({ id: "m0000010-0000-4000-8000-000000000000", replayed: false });
+      if (fn === "capture_weekly_snapshots") return json(0);
+      if (fn === "weekly_achievement") {
+        const w = fx(fn) as { rows: Row[] }; const me = (fx("staff") as Row[]).find((x) => x.auth_user_id === uid);
+        return json(me?.role === "admin" ? w : { ...w, rows: w.rows.filter((r) => r.staff_id === me?.id) });
+      }
       if (fn === "maintenance_due") {
         // same scope rule as the server: stores the user may see, and the user's discipline
         const scope = maintScope(uid); const cat = (rpcCalls[rpcCalls.length - 1].body.p_category as string | null) ?? null;

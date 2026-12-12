@@ -18,6 +18,7 @@ const ADMIN: Item[] = [
   { to: "/admin/equipment", key: "equipment", icon: "equipment" },
   { to: "/admin/assets", key: "maintEquipment", icon: "fridge" },
   { to: "/faults", key: "fridgeFaults", icon: "wrench" },
+  { to: "/admin/weekly", key: "weeklyAchievement", icon: "check" },
   { to: "/admin/reports", key: "reports", icon: "reports" },
   { to: "/admin/zones", key: "zones", icon: "zones" },
   { to: "/admin/staff", key: "staff", icon: "staff" },

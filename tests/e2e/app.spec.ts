@@ -366,3 +366,28 @@ test("admin sets preventive maintenance intervals; unit history shows audits and
   await expect(page.getByTestId("history-audits")).toContainText("4°C");
   await expect(page.getByTestId("history-audits").locator("img")).toHaveCount(4);
 });
+
+test("admin weekly achievement: Saturday → Friday, all disciplines, drill-down keeps filters", async ({ page }, info) => {
+  await login(page, "admin");
+  await page.goto("./#/admin/weekly");
+  await expect(page.getByTestId("weekly-range")).toContainText("2026-12-12");
+  await expect(page.getByTestId("weekly-range")).toContainText("2026-12-18");
+  await expect(page.getByTestId("weekly-refrigeration")).toContainText("Karim");
+  await expect(page.getByTestId("weekly-refrigeration")).toContainText("Mostafa");          // two technicians in one zone
+  await expect(page.getByTestId("weekly-ac").getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
+  await expect(page.getByTestId("weekly-fire").getByRole("progressbar")).toHaveAttribute("aria-valuenow", "38");
+  await expect.poll(() => rpcCalls.some((c) => c.fn === "capture_weekly_snapshots")).toBe(true);   // finished weeks archived on visit
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-admin-weekly.png`, fullPage: true });
+  await page.getByTestId("weekly-fire").getByRole("link", { name: /Ayman/ }).click();
+  await expect(page).toHaveURL(/#\/admin\/inspections\?tech=131d2d1e-4afc-48f8-8142-fc8394bf8f0e&from=2026-12-12&to=2026-12-18/);
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/admin\/weekly/);
+});
+
+test("refrigeration technician sees only own weekly progress", async ({ page }) => {
+  await login(page, "rf");
+  await expect(page.getByTestId("my-week")).toHaveCount(1);
+  await expect(page.getByTestId("my-week")).toContainText("4");
+  await expect(page.getByTestId("my-week")).toContainText("بإيدي: 3");
+});

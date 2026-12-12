@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 1.11.0 — 2026-12-12 (weekly achievement + permanent weekly archive)
+- Weekly achievement per technician, Saturday 00:00 → Friday 23:59 Cairo: fire safety (stores inspected / assigned), refrigeration (units audited / units in the technician's zones), AC (units with periodic maintenance / AC units in the zones). Technicians sharing a zone share the zone's progress; "by me" shows each one's own work. Counters start again every Saturday because they are computed per week; no record is reset or deleted.
+- `weekly_snapshots`: finished weeks are archived as they were (targets change later when assignments change). Captured by pg_cron (Friday 22:05 UTC, when installed) and by the admin weekly page (catches up the last 4 finished weeks; late captures are marked). Rows cannot be written by the app.
+- Admin *Weekly achievement* page with week navigation and archive; technicians see their own progress on their home page.
+- Inspections list filters are now kept in the URL (drill-down links and "back" keep them).
+- 23 new SQL checks (tests/sql/70_weekly_achievement_tests.sql), 2 new e2e tests.
+
 ## 1.10.0 — 2026-12-12 (refrigeration audit, AC periodic maintenance, preventive plans)
 - Refrigeration technician audits a unit following the handwritten sheet: condition (OK / has a problem), refrigerator temperature (text + 1 photo), digital reading (text + 1 photo), periodic maintenance & cleaning (text + 2 photos). Enforced in `submit_asset_audit()`; idempotent; stored per Saturday week. No temperature limits are applied (the sheet defines none). Assumption: "has a problem" needs a description.
 - AC technician records periodic maintenance with a photo only (1–4 photos, optional note) — `add_periodic_maintenance()`.

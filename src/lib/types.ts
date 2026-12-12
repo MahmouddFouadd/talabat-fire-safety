@@ -74,3 +74,7 @@ export interface MaintenancePlan { type_code: AssetType; interval_days: number; 
 export interface AuditEntry { id: string; week_start: string; condition: "ok" | "problem"; temp: string; digital: string; cleaning: string; notes: string | null; by: string; at: string;
   photos: { temp?: string[]; digital?: string[]; cleaning?: string[] }; }
 export interface AssetHistoryFull extends AssetHistory { audits: AuditEntry[]; due: DueRow | null; }
+
+/* ── weekly achievement ── */
+export interface WeekRow { staff_id: string; staff_name: string; discipline: "fire" | "refrigeration" | "ac"; done: number; by_me: number; total: number; zones: string[]; late?: boolean; }
+export interface WeeklyAchievement { week_start: string; week_end: string; current: boolean; archived: boolean; rows: WeekRow[]; weeks: string[]; }

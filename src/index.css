@@ -384,3 +384,6 @@ table.t tr.click{cursor:pointer} table.t tr.click:hover td{background:var(--surf
 .rowitem:hover{border-color:var(--ember)}
 .thumb img{font-size:10px}
 .chip.due-warn{border-color:var(--caution)} .chip.due-bad{border-color:var(--alarm);color:var(--alarm)}
+.bar{height:10px;border-radius:99px;background:var(--surface);overflow:hidden}
+.bar>i{display:block;height:100%;border-radius:99px;background:var(--ink-3);transition:width .3s}
+.bar>i.b-ok{background:var(--safe)} .bar>i.b-warn{background:var(--caution)} .bar>i.b-bad{background:var(--alarm)}
