@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 1.12.0 — 2026-12-12 (admin control center: QR plates, drill-down, notification monitor)
+- Printable equipment plates per branch (*Equipment plates (QR)*), in the style of the branch metal plates: "DS45 - FR1", "DS45 - Walk in Chiller", "DS45 - Fresh Room", "DS45 - AC 1", with the talabat mart logo and a QR code that opens the unit's history. Scanning needs a signed-in user with access to that unit (RLS still applies). Units can be left out before printing.
+- Drill-down: Zones → zone page (technicians of every discipline, branches with open faults) → branch page (fire-safety status, refrigeration/AC units with due status and open faults, people) → unit history. Breadcrumbs on the new pages.
+- Admin refrigeration-fault list: zone / branch / status filters kept in the URL, CSV export of the filtered rows.
+- Issues and audit-log filters kept in the URL; audit log can be filtered by person (link "Activity" on the staff page).
+- Notification monitor (admin): per recipient total / unread / not opened for 24 h / last read, and every notification with its read state. Notifications are in-app only; there is no SMS / push / e-mail channel yet, so there are no "failed deliveries" to show.
+- Migration 17: the admin can read every notification (`notif_admin_read`); `notification_overview()` is admin-only. Personal inboxes now filter by recipient. Notifications stay read-only to the app.
+- 10 new SQL checks (tests/sql/80_admin_control_tests.sql), 6 new e2e tests (the QR is decoded in the test and must point at the unit).
+
 ## 1.11.0 — 2026-12-12 (weekly achievement + permanent weekly archive)
 - Weekly achievement per technician, Saturday 00:00 → Friday 23:59 Cairo: fire safety (stores inspected / assigned), refrigeration (units audited / units in the technician's zones), AC (units with periodic maintenance / AC units in the zones). Technicians sharing a zone share the zone's progress; "by me" shows each one's own work. Counters start again every Saturday because they are computed per week; no record is reset or deleted.
 - `weekly_snapshots`: finished weeks are archived as they were (targets change later when assignments change). Captured by pg_cron (Friday 22:05 UTC, when installed) and by the admin weekly page (catches up the last 4 finished weeks; late captures are marked). Rows cannot be written by the app.

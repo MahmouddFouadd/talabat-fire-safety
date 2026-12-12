@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useState } from "react";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Field, Loading, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
@@ -53,6 +54,7 @@ export default function Staff() {
                 <td><span className={`pill ${s.active ? "p-ok" : "p-none"}`}>{t(s.active ? "active" : "inactive")}</span></td>
                 <td><div className="flow">
                   <button className="btn" onClick={() => setEdit(s)}>{t("edit")}</button>
+                  <Link className="btn" to={`/admin/audit?actor=${s.id}`} aria-label={`${t("activity")} — ${s.full_name}`}>{t("activity")}</Link>
                   <button className="btn" onClick={() => setLogin({ s, mode: s.auth_user_id ? "reset" : "create" })}>{t(s.auth_user_id ? "resetPassword" : "createLogin")}</button>
                   {s.auth_user_id && <button className="btn" onClick={() => setPinFor(s)}>{t("pin")}</button>}
                   {s.auth_user_id && <button className="btn" onClick={() => signOutEverywhere(s)}>{t("signOutAll")}</button>}

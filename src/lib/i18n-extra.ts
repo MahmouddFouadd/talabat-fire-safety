@@ -44,6 +44,11 @@ export const arExtra = {
   weeklyAchievement: "إنجاز الأسبوع", storesWord: "فرع", byMe: "بإيدي", prevWeek: "الأسبوع اللي فات", nextWeek: "الأسبوع الجاي", currentWeek: "الأسبوع الحالي",
   archivedWeek: "محفوظ في الأرشيف", liveNotArchived: "لسه متحفظش", archive: "الأرشيف", lateCapture: "الأسبوع ده اتحفظ متأخر: الأهداف محسوبة على التعيينات يوم الحفظ.",
   disc_fire: "السلامة من الحريق", disc_refrigeration: "التبريد", disc_ac: "التكييف", myWeek: "إنجازي الأسبوع ده",
+  // admin control center
+  labels: "لوحات المعدات (QR)", print: "طباعة", labelsHint: "كل لوحة عليها اسم المعدة بنفس شكل اللوحة المعدن وكود QR بيفتح تاريخ المعدة. اللي يمسح الكود لازم يكون عامل دخول وعنده صلاحية على المعدة.",
+  labelsPick: "دوس على المعدة عشان تشيلها أو ترجعها للطباعة", oneUnit: "معدة واحدة", activity: "النشاط",
+  notifMonitor: "متابعة الإشعارات", notifMonitorHint: "الإشعارات جوه التطبيق بس (مفيش SMS أو Push أو إيميل لسه). «متشافش من 24 ساعة» يعني الإشعار وصل لصندوق المستلم ومحدش فتحه.",
+  period: "الفترة", recipient: "المستلم", total: "الإجمالي", notSeen24h: "متشافش من 24 ساعة", lastRead: "آخر قراءة", read: "مقروء",
 };
 export const enExtra: typeof arExtra = {
   alOverallAuto: "Overall system status (calculated)", alOverallAutoHint: "All items healthy = working normally. Any faulty item = fault exists.",
@@ -82,4 +87,8 @@ export const enExtra: typeof arExtra = {
   weeklyAchievement: "Weekly achievement", storesWord: "stores", byMe: "by me", prevWeek: "Previous week", nextWeek: "Next week", currentWeek: "Current week",
   archivedWeek: "Archived", liveNotArchived: "Not archived yet", archive: "Archive", lateCapture: "This week was archived late: targets use the assignments of the archive day.",
   disc_fire: "Fire safety", disc_refrigeration: "Refrigeration", disc_ac: "Air conditioning", myWeek: "My progress this week",
+  labels: "Equipment plates (QR)", print: "Print", labelsHint: "Each plate shows the unit name in the same style as the metal plate, plus a QR code that opens the unit history. Whoever scans it must be signed in and allowed to see the unit.",
+  labelsPick: "Tap a unit to leave it out of, or add it back to, the print", oneUnit: "One unit", activity: "Activity",
+  notifMonitor: "Notification monitor", notifMonitorHint: "Notifications are in-app only (no SMS, push or e-mail yet). \"Not seen for 24 h\" means it reached the recipient's inbox and was not opened.",
+  period: "Period", recipient: "Recipient", total: "Total", notSeen24h: "Not seen for 24 h", lastRead: "Last read", read: "Read",
 };

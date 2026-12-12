@@ -1,10 +1,12 @@
 import { useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Field, Loading, Modal, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { PhotoPicker, PhotoStrip } from "../../components/Photos";
-import { useStores } from "../../lib/api";
+import { useStores, useZones } from "../../lib/api";
+import { download, toCsv } from "../../lib/csv";
+import { Crumbs } from "../../components/Crumbs";
 import { useAuth } from "../../lib/auth";
 import { useFault, useFaultMutations, useFaults } from "../../lib/maint";
 import { discardPhotos, newId, uploadPhotos } from "../../lib/photos";
@@ -21,36 +23,64 @@ export function useWhen() {
   return (iso: string | null | undefined) => iso ? new Intl.DateTimeFormat(lang === "ar" ? "ar-EG" : "en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo" }).format(new Date(iso)) : "—";
 }
 
-/** Faults list: branch manager → own branch; refrigeration technician → own zones; admin → all (RLS decides). */
+/** Faults list: branch manager → own branch; refrigeration technician → own zones; admin → all (RLS decides).
+    Filters live in the URL (?status=&store=&zone=&asset=&from=&to=) so dashboard links open a filtered list. */
 export default function Faults() {
   const { t, nf } = useI18n();
   const { staff } = useAuth();
   const nav = useNavigate();
-  const [filter, setFilter] = useState<"active" | FaultStatus | null>("active");
-  const list = useFaults(filter);
-  const stores = useStores();
+  const [sp, setSp] = useSearchParams();
+  const status = (sp.get("status") ?? "active") as "all" | "active" | FaultStatus;
+  const f = { status: status === "all" ? null : status, store: sp.get("store"), zone: sp.get("zone"), asset: sp.get("asset"), from: sp.get("from"), to: sp.get("to") };
+  const set = (k: string, v: string | null) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n, { replace: true }); };
+  const list = useFaults(f);
+  const stores = useStores(); const zones = useZones();
   const name = useMemo(() => new Map((stores.data ?? []).map((s) => [s.store_code, s.name])), [stores.data]);
   const when = useWhen();
+  const isAdmin = staff?.role === "admin";
   const canReport = staff?.role === "branch_manager";
   const title = staff?.role === "branch_manager" ? t("myReports") : t("fridgeFaults");
+  const exportCsv = () => {
+    const head = ["code", "status", "store_code", "store", "unit", "description", "reporter", "reported_at", "resolved_at", "resolution"];
+    const rows = (list.data ?? []).map((x) => [x.fault_code, x.status, x.store_code, name.get(x.store_code) ?? "", x.asset_label, x.description, x.reporter_name,
+      x.reported_at, x.resolved_at, x.resolution_notes]);
+    download(`refrigeration-faults-${new Date().toISOString().slice(0, 10)}.csv`, toCsv([head, ...rows]));
+  };
 
   return (
-    <Shell title={title} actions={canReport ? <button className="btn pri" onClick={() => nav("/faults/new")} data-testid="new-fault"><Icon name="bell" size={16} />{t("reportFault")}</button> : undefined}>
-      <div className="segpills" role="group" aria-label={t("status")} style={{ marginBottom: 12 }}>
-        {([["active", "activeFaults"], ["open", "is_open"], ["in_progress", "is_in_progress"], ["resolved", "is_resolved"], [null, "all"]] as const).map(([k, l]) => (
-          <button key={l} aria-pressed={filter === k} onClick={() => setFilter(k)}>{t(l as TKey)}</button>
+    <Shell title={title} actions={<>
+      {canReport && <button className="btn pri" onClick={() => nav("/faults/new")} data-testid="new-fault"><Icon name="bell" size={16} />{t("reportFault")}</button>}
+      {isAdmin && !!list.data?.length && <button className="btn" onClick={exportCsv} data-testid="faults-export"><Icon name="download" size={16} />{t("export")}</button>}
+    </>}>
+      {isAdmin && <Crumbs items={[{ to: "/admin", label: t("dashboard") }, { label: t("fridgeFaults") }]} />}
+      <div className="segpills" role="group" aria-label={t("status")} style={{ marginBottom: 10 }}>
+        {([["active", "activeFaults"], ["open", "is_open"], ["in_progress", "is_in_progress"], ["resolved", "is_resolved"], ["all", "all"]] as const).map(([k, l]) => (
+          <button key={k} aria-pressed={status === k} onClick={() => set("status", k === "active" ? null : k)}>{t(l as TKey)}</button>
         ))}
       </div>
+      {isAdmin && (
+        <div className="filters" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+          <select className="input" style={{ width: "auto" }} aria-label={t("zone")} value={f.zone ?? ""} onChange={(e) => set("zone", e.target.value || null)} data-testid="faults-zone">
+            <option value="">{t("zone")}: {t("all")}</option>
+            {zones.data?.map((z) => <option key={z.id} value={z.id}>{z.code}</option>)}
+          </select>
+          <select className="input" style={{ width: "auto" }} aria-label={t("branch")} value={f.store ?? ""} onChange={(e) => set("store", e.target.value || null)} data-testid="faults-store">
+            <option value="">{t("branch")}: {t("all")}</option>
+            {stores.data?.map((s) => <option key={s.store_code} value={s.store_code}>{s.name} · {s.store_code}</option>)}
+          </select>
+          {f.asset && <button className="pill p-info" onClick={() => set("asset", null)}>{t("oneUnit")} ×</button>}
+        </div>
+      )}
       {list.isLoading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={() => list.refetch()} /> : !list.data?.length ? <Empty text={t("noFaults")} /> : (
         <div className="rowlist" data-testid="fault-list">
-          {list.data.map((f) => (
-            <Link key={f.id} to={`/faults/${f.id}`} className="rowitem">
+          {list.data.map((x) => (
+            <Link key={x.id} to={`/faults/${x.id}`} className="rowitem">
               <span style={{ minWidth: 0, display: "grid", gap: 2 }}>
-                <b><span className="num">{f.asset_label}</span> · {name.get(f.store_code) ?? f.store_code} <span className="code num">{f.store_code}</span></b>
-                <span className="muted" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.description}</span>
-                <span className="code">{f.fault_code} · {when(f.reported_at)} · {f.reporter_name}</span>
+                <b><span className="num">{x.asset_label}</span> · {name.get(x.store_code) ?? x.store_code} <span className="code num">{x.store_code}</span></b>
+                <span className="muted" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.description}</span>
+                <span className="code">{x.fault_code} · {when(x.reported_at)} · {x.reporter_name}</span>
               </span>
-              <FaultStatusPill s={f.status} />
+              <FaultStatusPill s={x.status} />
             </Link>
           ))}
         </div>

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Field, Loading, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
@@ -27,7 +28,7 @@ export default function Zones() {
                   {!z.active && <span className="pill p-none">{t("inactive")}</span>}
                 </div>
                 <div className="code num">{t("stores")}: {nf(n)}{s ? ` · ${t("doneThisWeek")}: ${nf(s.done)} · ${t("st_overdue")}: ${nf(s.overdue)}` : ""}</div>
-                <button className="btn" onClick={() => setEdit(z)}>{t("edit")}</button>
+                <div style={{ display: "flex", gap: 8 }}><Link className="btn" to={`/admin/zone/${z.id}`} data-testid={`zone-link-${z.code}`}>{t("details")}</Link><button className="btn" onClick={() => setEdit(z)}>{t("edit")}</button></div>
               </article>
             );
           })}

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import jsQR from "jsqr";
 import { login, mockSupabase, removed, rpcCalls, uploads, writes } from "./mock";
 
 async function noHorizontalOverflow(page: Page) {
@@ -390,4 +391,112 @@ test("refrigeration technician sees only own weekly progress", async ({ page }) 
   await expect(page.getByTestId("my-week")).toHaveCount(1);
   await expect(page.getByTestId("my-week")).toContainText("4");
   await expect(page.getByTestId("my-week")).toContainText("بإيدي: 3");
+});
+
+/* ── admin control center ── */
+test("admin prints equipment plates with a QR that opens the unit history", async ({ page }, info) => {
+  await login(page, "admin");
+  await page.goto("./#/admin/labels");
+  await page.getByTestId("label-branch").selectOption("DS5");
+  await expect(page).toHaveURL(/#\/admin\/labels\?store=DS5/);
+  await expect(page.getByTestId("plate-RE-1")).toContainText("DS5 - RE1");
+  await expect(page.getByTestId("plate-WC-1")).toContainText("DS5 - Walk in Chiller");     // single room: no number, as on the metal plate
+  await expect(page.getByTestId("plate-Fresh-1")).toContainText("DS5 - Fresh Room");
+  await expect(page.getByTestId("plate-AC 1")).toContainText("DS5 - AC 1");
+  const qr = page.getByTestId("plate-RE-1").getByRole("img", { name: /QR DS5 - RE1/ });
+  await expect(qr).toBeVisible();
+  // rasterise the SVG in the browser and decode it: the QR must open this unit's history page
+  const px = await qr.evaluate(async (svg) => {
+    const img = new Image(); const n = 300;
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+    await img.decode();
+    const c = document.createElement("canvas"); c.width = n; c.height = n;
+    const g = c.getContext("2d")!; g.fillStyle = "#fff"; g.fillRect(0, 0, n, n); g.drawImage(img, 0, 0, n, n);
+    return Array.from(g.getImageData(0, 0, n, n).data);
+  });
+  const decoded = jsQR(Uint8ClampedArray.from(px), 300, 300);
+  expect(decoded?.data).toMatch(/#\/asset\/a0000001-0000-4000-8000-000000000000$/);
+  await expect(page.getByTestId("print")).toContainText("9");
+  await page.getByRole("button", { name: "RE-3" }).click();                                    // leave one unit out of the print
+  await expect(page.getByTestId("plate-RE-3")).toHaveCount(0);
+  await expect(page.getByTestId("print")).toContainText("8");
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-admin-labels.png`, fullPage: true });
+});
+
+test("admin drill-down: zones → zone → branch → unit history, with filtered lists", async ({ page }, info) => {
+  await login(page, "admin");
+  await page.goto("./#/admin/zones");
+  await page.getByTestId("zone-link-Zone 1").click();
+  await expect(page).toHaveURL(/#\/admin\/zone\/716574a7/);
+  await expect(page.getByTestId("zone-people")).toContainText("Karim");
+  await expect(page.getByTestId("zone-people")).toContainText("Mostafa");
+  await page.getByTestId("zone-branches").getByRole("link", { name: /Lebanon Square/ }).click();
+  await expect(page).toHaveURL(/#\/admin\/branch\/DS5$/);
+  await expect(page.locator(".crumbs")).toContainText("Zone 1");
+  await expect(page.getByTestId("branch-units")).toContainText("RE-2");
+  await expect(page.getByTestId("branch-units")).toContainText("Hany");
+  await expect(page.getByTestId("branch-faults")).toContainText("التلاجة مش بتبرد");
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-admin-branch.png`, fullPage: true });
+  await page.getByTestId("branch-fire").getByRole("link", { name: /inspections|الفحوصات/i }).click();
+  await expect(page).toHaveURL(/#\/admin\/inspections\?store=DS5/);
+  await page.goBack();
+  await page.getByTestId("branch-units").getByRole("link", { name: /RE-2/ }).click();
+  await expect(page).toHaveURL(/#\/asset\/a0000002/);
+});
+
+test("admin faults list: filters live in the URL and export only the filtered rows", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("./#/faults?status=all&store=DS5");
+  await expect(page.getByTestId("faults-store")).toHaveValue("DS5");
+  await expect(page.getByTestId("fault-list")).toContainText("RE-2");
+  await expect(page.getByTestId("fault-list")).toContainText("FR-1");                         // resolved one shown with status=all
+  await page.getByTestId("fault-list").getByRole("link").first().click();                    // open a fault, then come back
+  await expect(page).toHaveURL(/#\/faults\/f000000/);
+  await page.goBack();
+  await expect(page.getByTestId("faults-store")).toHaveValue("DS5");                          // filters are kept in the URL
+  const dl = page.waitForEvent("download");
+  await page.getByTestId("faults-export").click();
+  const file = await dl;
+  const csv = await (await import("node:fs/promises")).readFile((await file.path())!, "utf8");
+  expect(csv).toContain("RF-261212-00001");
+  expect(csv.split("\n").filter((l) => l.includes("DS5")).length).toBeGreaterThanOrEqual(2);
+  await page.goto("./#/faults");                                                               // default: active only
+  await expect(page.getByTestId("fault-list")).not.toContainText("FR-1");
+});
+
+test("admin audit log: filter by person from the staff page", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("./#/admin/audit?actor=b0363663-9676-4595-a92e-4696139c524a");
+  await expect(page.getByTestId("audit-actor")).toHaveValue("b0363663-9676-4595-a92e-4696139c524a");
+  await expect(page.locator("main")).toContainText("DS2");
+  await page.getByTestId("audit-actor").selectOption("131d2d1e-4afc-48f8-8142-fc8394bf8f0e");
+  await expect(page).toHaveURL(/actor=131d2d1e/);
+  await expect(page.locator("main")).not.toContainText("Dokki (renamed)");
+});
+
+test("admin notification monitor: who has unread notifications; the admin inbox stays personal", async ({ page }, info) => {
+  await login(page, "admin");
+  await page.goto("./#/admin/notifications");
+  const ov = page.getByTestId("notif-overview");
+  await expect(ov).toContainText("Karim");
+  await expect(ov.getByRole("row", { name: /Karim/ })).toContainText("1");
+  await expect(page.getByTestId("notif-all").locator(".rowitem")).toHaveCount(3);              // the admin can review all of them
+  await ov.getByRole("row", { name: /Hany/ }).click();
+  await expect(page).toHaveURL(/recipient=b1000000/);
+  await expect(page.getByTestId("notif-all").locator(".rowitem")).toHaveCount(1);
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-admin-notifications.png`, fullPage: true });
+  await page.goto("./#/inbox");
+  await expect(page.getByTestId("inbox").locator("button.notif")).toHaveCount(1);              // only notification #2 is addressed to the admin
+  await expect(page.getByTestId("inbox")).not.toContainText("تحديث عطل FR-1");                // Hany's notification is not in the admin's own inbox
+});
+
+test("non-admin cannot open the control-center pages", async ({ page }) => {
+  await login(page, "rf");
+  for (const p of ["admin/labels", "admin/notifications", "admin/branch/DS5", "admin/zone/716574a7-a41d-48c0-8de4-a7515c5f4ccc"]) {
+    await page.goto(`./#/${p}`);
+    await expect(page).not.toHaveURL(new RegExp(p.replace(/\//g, "\\/")));
+  }
 });
