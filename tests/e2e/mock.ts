@@ -21,6 +21,8 @@ type Row = Record<string, unknown>;
     so a view saved in one session is there in the next (reset with resetDashViews()). */
 export const dashViews: Row[] = [];
 export function resetDashViews() { dashViews.length = 0; }
+/** emulate a database where a migration is not applied yet: drop these columns from the rows of these tables */
+export const missingColumns: Record<string, string[]> = {};
 const me_ = (uid: string) => (fx("staff") as Row[]).find((x) => x.auth_user_id === uid);
 
 /** maint_dashboard computed from the fault / due fixtures with the server's rules (zone filter included) */
@@ -226,6 +228,7 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
       let rows: Record<string, unknown>[] = [];
       if (table === "dashboard_layouts") rows = dashViews.filter((v) => v.staff_id === me_(uid)?.id).map((v) => ({ ...v }));   // RLS: own views
       else try { rows = fx(table); } catch { rows = []; }
+      for (const c of missingColumns[table] ?? []) rows = rows.map(({ [c]: _drop, ...r }) => r);
       rows = applyFilters(rows, url.searchParams, uid, table);
       const total = rows.length;
       const offset = Number(url.searchParams.get("offset") ?? 0); const limit = Number(url.searchParams.get("limit") ?? 100000);

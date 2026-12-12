@@ -1,7 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import jsQR from "jsqr";
-import { readFileSync } from "node:fs";
-import { dashViews, login, mockSupabase, removed, resetDashViews, rpcCalls, uploads, writes } from "./mock";
+import { dashViews, login, missingColumns, mockSupabase, removed, resetDashViews, rpcCalls, uploads, writes } from "./mock";
 
 async function noHorizontalOverflow(page: Page) {
   const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
@@ -793,23 +792,18 @@ test("admin sets or clears a zone's refrigeration technician limit", async ({ pa
 });
 
 test("before the zone-limit migration is applied, the app keeps the limit of 2 and never sends the new field", async ({ page }) => {
-  await login(page, "admin");
   // a database without migration 20: zones have no max_refrigeration_techs column
-  await page.route(/supabase\.co\/rest\/v1\/zones/, async (route) => {
-    if (route.request().method() !== "GET") return route.fallback();
-    const rows = JSON.parse(readFileSync(new URL("./fixtures/zones.json", import.meta.url), "utf8")) as Record<string, unknown>[];
-    rows.forEach((r) => delete r.max_refrigeration_techs);
-    return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(rows) });
-  });
-  await page.goto("./#/admin/assets?tab=techs");
-  await page.reload(); // drop the zones already cached from the dashboard
-  const z3 = page.getByTestId("zone-Zone 3");
-  await expect(z3.getByTestId("zt-limit")).toHaveText("(الحد 2)");
-  await page.goto("./#/admin/zones");
-  await page.locator("article.sc").filter({ hasText: "Zone 1 · Zone 1" }).getByRole("button", { name: "تعديل" }).click();
-  await expect(page.getByTestId("zone-max-rf")).toHaveCount(0);
-  writes.length = 0;
-  await page.getByRole("button", { name: "حفظ", exact: true }).click();
-  await expect.poll(() => writes.find((w) => w.table === "zones" && w.method === "PATCH")?.body).toBeTruthy();
-  expect(writes.find((w) => w.table === "zones")!.body).not.toHaveProperty("max_refrigeration_techs");
+  missingColumns.zones = ["max_refrigeration_techs"];
+  try {
+    await login(page, "admin");
+    await page.goto("./#/admin/assets?tab=techs");
+    await expect(page.getByTestId("zone-Zone 3").getByTestId("zt-limit")).toHaveText("(الحد 2)");
+    await page.goto("./#/admin/zones");
+    await page.locator("article.sc").filter({ hasText: "Zone 1 · Zone 1" }).getByRole("button", { name: "تعديل" }).click();
+    await expect(page.getByTestId("zone-max-rf")).toHaveCount(0);
+    writes.length = 0;
+    await page.getByRole("button", { name: "حفظ", exact: true }).click();
+    await expect.poll(() => writes.find((w) => w.table === "zones" && w.method === "PATCH")?.body).toBeTruthy();
+    expect(writes.find((w) => w.table === "zones")!.body).not.toHaveProperty("max_refrigeration_techs");
+  } finally { delete missingColumns.zones; }
 });
