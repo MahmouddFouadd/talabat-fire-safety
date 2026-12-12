@@ -68,7 +68,7 @@ export const arExtra = {
   pf_week: "الأسبوع ده", pf_4w: "آخر ٤ أسابيع", pf_30: "آخر ٣٠ يوم", pf_90: "آخر ٩٠ يوم", pf_custom: "فترة مخصصة",
   pfResolved: "أعطال اتحلت", pfAvg: "متوسط وقت الحل", pfStarted: "بدأ فيها", pfRepairs: "إصلاحات", pfService: "مراجعات وصيانة دورية",
   pfOpen: "مفتوحة دلوقتي في مناطقه", pfOldest: "أقدم عطل مفتوح", pf8w: "آخر ٨ أسابيع (أعطال اتحلت)", pfNoActivity: "مفيش نشاط في الفترة دي",
-  pfOpenFaults: "أعطاله", inactiveTech: "موقوف", resolvedBy: "اتحل بواسطة",
+  pfOpenFaults: "أعطاله", inactiveTech: "موقوف", resolvedBy: "اتحل بواسطة", techZones: "المناطق", techZonesHint: "اختار منطقة أو أكتر. الفني بيشوف فروعها ومعداتها وأعطال قسمه فيها، وبيظهر في «فنيين المناطق».",
 };
 export const enExtra: typeof arExtra = {
   alOverallAuto: "Overall system status (calculated)", alOverallAutoHint: "All items healthy = working normally. Any faulty item = fault exists.",
@@ -128,5 +128,5 @@ export const enExtra: typeof arExtra = {
   pf_week: "This week", pf_4w: "Last 4 weeks", pf_30: "Last 30 days", pf_90: "Last 90 days", pf_custom: "Custom period",
   pfResolved: "Faults resolved", pfAvg: "Avg. resolution time", pfStarted: "Started", pfRepairs: "Repairs", pfService: "Audits & periodic service",
   pfOpen: "Open now in their zones", pfOldest: "Oldest open fault", pf8w: "Last 8 weeks (faults resolved)", pfNoActivity: "No activity in this period",
-  pfOpenFaults: "Their faults", inactiveTech: "Inactive", resolvedBy: "Resolved by",
+  pfOpenFaults: "Their faults", inactiveTech: "Inactive", resolvedBy: "Resolved by", techZones: "Zones", techZonesHint: "Pick one or more zones. The technician sees their branches, units and faults of their section, and appears under Zone technicians.",
 };

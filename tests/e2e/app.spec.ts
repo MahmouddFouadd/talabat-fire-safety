@@ -192,6 +192,38 @@ test("admin user form: branch manager needs a branch", async ({ page }) => {
   await expect(dlg.getByRole("button", { name: "حفظ" })).toBeDisabled();
 });
 
+test("admin user form: refrigeration / AC technicians get one or more zones, shown under Zone technicians", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("./#/admin/staff");
+  const karimRow = page.locator("tr").filter({ hasText: "Karim" });
+  await expect(karimRow.getByTestId("staff-zones")).toHaveText(/Zone 1|المنطقة 1/);                // from the zone assignments
+  await karimRow.getByRole("button", { name: "تعديل" }).click();
+  const dlg = page.getByRole("dialog");
+  const chips = dlg.getByTestId("staff-zone-chips");
+  await expect(chips.getByRole("button", { pressed: true })).toHaveCount(1);                      // Zone 1, his current assignment
+  await chips.getByRole("button").nth(1).click();                                                 // + Zone 2
+  await chips.getByRole("button").nth(3).click();                                                 // + Zone 4
+  writes.length = 0;
+  await dlg.getByRole("button", { name: "حفظ", exact: true }).click();
+  await expect.poll(() => writes.filter((w) => w.table === "zone_technicians" && w.method === "POST").length).toBe(2);
+  const added = writes.filter((w) => w.table === "zone_technicians" && w.method === "POST").map((w) => w.body as { zone_id: string; staff_id: string; discipline: string });
+  expect(added.map((x) => x.zone_id).sort()).toEqual(["59bd0a55-1cfb-474e-beec-09c16192a227", "f5b13008-68a2-4ef5-a2dc-c0557bec20a4"].sort());
+  expect(added.every((x) => x.staff_id === "c1000000-0000-4000-8000-000000000001" && x.discipline === "refrigeration")).toBe(true);
+  expect(writes.some((w) => w.table === "zone_technicians" && w.method === "DELETE")).toBe(false);   // Zone 1 kept
+
+  // a new AC technician with Zone 2: the assignment is written for the new person, in the AC section
+  await page.getByRole("button", { name: /إضافة مستخدم|إضافة/ }).first().click();
+  const d2 = page.getByRole("dialog");
+  await d2.locator("input").first().fill("New AC tech");
+  await d2.getByRole("combobox").first().selectOption("ac_tech");
+  await d2.getByTestId("staff-zone-chips").getByRole("button").nth(1).click();
+  writes.length = 0;
+  await d2.getByRole("button", { name: "حفظ", exact: true }).click();
+  await expect.poll(() => writes.find((w) => w.table === "zone_technicians")?.body).toBeTruthy();
+  expect(writes.find((w) => w.table === "staff")!.body).toMatchObject({ role: "ac_tech", zone_id: "59bd0a55-1cfb-474e-beec-09c16192a227" });
+  expect(writes.find((w) => w.table === "zone_technicians")!.body).toEqual({ zone_id: "59bd0a55-1cfb-474e-beec-09c16192a227", staff_id: "e2e00000-0000-4000-8000-000000000001", discipline: "ac" });
+});
+
 for (const [who, expected, hidden] of [["bm", "Lebanon Square", "Maadi"], ["rf", "Lebanon Square", "AC 1"], ["ac", "AC 1", "RE-1"]] as const) {
   test(`${who}: lands on the maintenance home and sees only own scope`, async ({ page }, info) => {
     await login(page, who);

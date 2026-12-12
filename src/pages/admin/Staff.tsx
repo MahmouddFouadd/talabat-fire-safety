@@ -11,10 +11,14 @@ import { strong } from "../ChangePassword";
 import { PinDialog } from "../../components/PinDialog";
 import { useQuery } from "@tanstack/react-query";
 import { ROLES, type Role, type Staff as StaffT } from "../../lib/types";
+import { useZoneTechs } from "../../lib/maint";
+
+/** refrigeration / AC technicians work in zones through zone_technicians (one or more zones) */
+const coldDisc = (r: Role) => (r === "refrigeration_tech" ? "refrigeration" : r === "ac_tech" ? "ac" : null);
 
 export default function Staff() {
   const { t, nf, lang } = useI18n();
-  const staff = useStaff(); const zones = useZones(); const stores = useStoreStatus(); const { staff: me } = useAuth();
+  const staff = useStaff(); const zones = useZones(); const stores = useStoreStatus(); const zt = useZoneTechs(); const { staff: me } = useAuth();
   const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast(); const { ask, node } = useConfirm();
   const [edit, setEdit] = useState<StaffT | "new" | null>(null);
   const [login, setLogin] = useState<{ s: StaffT; mode: "create" | "reset" } | null>(null);
@@ -48,7 +52,9 @@ export default function Staff() {
               <tr key={s.id}>
                 <td><b>{s.full_name}</b><div className="code num" dir="ltr" style={{ textAlign: "start" }}>{s.username ?? "—"}{s.legacy_code ? ` · ${s.legacy_code}` : ""}</div></td>
                 <td className="mh">{t(`role_${s.role}` as TKey)}{s.role === "branch_manager" && s.branch_code ? <div className="code num">{s.branch_code}</div> : null}</td>
-                <td className="mh">{zoneName(s.zone_id)}</td>
+                <td className="mh" data-testid="staff-zones">{coldDisc(s.role)
+                  ? (zt.data ?? []).filter((x) => x.staff_id === s.id && x.discipline === coldDisc(s.role)).map((x) => zoneName(x.zone_id)).join("، ") || "—"
+                  : zoneName(s.zone_id)}</td>
                 <td className="mh num">{s.role === "technician" || s.role === "admin" ? nf(stores.data?.filter((x) => x.assigned_tech_id === s.id).length ?? 0) : "—"}</td>
                 <td className="mh">{s.auth_user_id ? <span className="pill p-ok">✓</span> : <span className="pill p-none">{t("noLogin")}</span>} {pins.data?.has(s.id) && <span className="pill p-info">PIN</span>}</td>
                 <td><span className={`pill ${s.active ? "p-ok" : "p-none"}`}>{t(s.active ? "active" : "inactive")}</span></td>
@@ -74,19 +80,42 @@ export default function Staff() {
 }
 
 function StaffForm({ s, onClose }: { s: StaffT | null; onClose: () => void }) {
-    const { t, lang } = useI18n(); const zones = useZones(); const branches = useStores(); const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast();
+    const { t, lang } = useI18n(); const zones = useZones(); const branches = useStores(); const zt = useZoneTechs(); const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast();
     const zoneName = (id: string | null) => { const z = zones.data?.find((x) => x.id === id); return z ? (lang === "ar" ? z.name_ar : z.name_en) : "—"; };
     const [f, setF] = useState({ full_name: s?.full_name ?? "", role: (s?.role ?? "technician") as Role, zone_id: s?.zone_id ?? "", phone: s?.phone ?? "", branch_code: s?.branch_code ?? "" });
     const needsBranch = f.role === "branch_manager";
+    const disc = coldDisc(f.role);
+    const current = (zt.data ?? []).filter((x) => s && x.staff_id === s.id);
+    // the zones picked for a refrigeration / AC technician (start: their current assignments, else the staff zone)
+    const [picked, setPicked] = useState<string[] | null>(null);
+    const zonesSel = picked ?? (current.filter((x) => x.discipline === disc).map((x) => x.zone_id).length
+      ? current.filter((x) => x.discipline === disc).map((x) => x.zone_id) : s?.zone_id && disc ? [s.zone_id] : []);
     const [busy, setBusy] = useState(false);
     async function save() {
       setBusy(true);
-      // a branch is kept only for branch managers (the database refuses it on other roles)
-      const row = { full_name: f.full_name.trim(), role: f.role, zone_id: f.zone_id || null, phone: f.phone.trim() || null, branch_code: needsBranch ? f.branch_code || null : null };
-      const r = s ? await supabase.from("staff").update(row).eq("id", s.id) : await supabase.from("staff").insert(row);
-      setBusy(false);
-      if (r.error) return toastErr(r.error);
-      await inv("staff", "dashboard"); toast(t("saved"), "ok"); onClose();
+      try {
+        // a branch is kept only for branch managers (the database refuses it on other roles)
+        const row = { full_name: f.full_name.trim(), role: f.role, zone_id: (disc ? zonesSel[0] : f.zone_id) || null, phone: f.phone.trim() || null,
+          branch_code: needsBranch ? f.branch_code || null : null };
+        const r = s ? await supabase.from("staff").update(row).eq("id", s.id).select("id").single() : await supabase.from("staff").insert(row).select("id").single();
+        if (r.error) throw r.error;
+        const id = (r.data as { id: string }).id;
+        // zone assignments: exactly the zones picked, in this technician's section (migration 23 adds the first one on the server too)
+        const { data: have, error: e1 } = await supabase.from("zone_technicians").select("zone_id, discipline").eq("staff_id", id);
+        if (e1) throw e1;
+        for (const h of (have ?? []) as { zone_id: string; discipline: "refrigeration" | "ac" }[]) {
+          if (h.discipline === disc && zonesSel.includes(h.zone_id)) continue;
+          const d = await supabase.from("zone_technicians").delete().eq("staff_id", id).eq("zone_id", h.zone_id).eq("discipline", h.discipline);
+          if (d.error) throw d.error;
+        }
+        if (disc) for (const z of zonesSel) {
+          if ((have ?? []).some((h: { zone_id: string; discipline: string }) => h.zone_id === z && h.discipline === disc)) continue;
+          const ins = await supabase.from("zone_technicians").upsert({ zone_id: z, staff_id: id, discipline: disc }, { onConflict: "zone_id,staff_id,discipline", ignoreDuplicates: true });
+          if (ins.error) throw ins.error;
+        }
+        await inv("staff", "dashboard", "zone-techs"); toast(t("saved"), "ok"); onClose();
+      } catch (e) { toastErr(e); await inv("staff", "zone-techs"); }
+      finally { setBusy(false); }
     }
     return (
       <Modal title={s ? s.full_name : t("addStaff")} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{t("cancel")}</button><button className="btn pri" disabled={!f.full_name.trim() || busy || (needsBranch && !f.branch_code)} onClick={save}>{t("save")}</button></>}>
@@ -95,7 +124,16 @@ function StaffForm({ s, onClose }: { s: StaffT | null; onClose: () => void }) {
           <Field label={t("role")}><select className="input" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}>{ROLES.map((r) => <option key={r} value={r}>{t(`role_${r}` as TKey)}</option>)}</select></Field>
           {needsBranch && <Field label={t("branch")} hint={t("branchHint")} error={!f.branch_code ? t("branchRequired") : undefined}>
             <select className="input" value={f.branch_code} onChange={(e) => setF({ ...f, branch_code: e.target.value })}><option value="">—</option>{branches.data?.map((b) => <option key={b.store_code} value={b.store_code}>{b.name} · {b.store_code}</option>)}</select></Field>}
-          <Field label={t("zone")}><select className="input" value={f.zone_id} onChange={(e) => setF({ ...f, zone_id: e.target.value })}><option value="">—</option>{zones.data?.map((z) => <option key={z.id} value={z.id}>{zoneName(z.id)}</option>)}</select></Field>
+          {disc ? (
+            <Field label={t("techZones")} hint={t("techZonesHint")}>
+              <div className="chips" role="group" aria-label={t("techZones")} data-testid="staff-zone-chips">
+                {zones.data?.map((z) => (
+                  <button key={z.id} type="button" className="chip" aria-pressed={zonesSel.includes(z.id)}
+                    onClick={() => setPicked(zonesSel.includes(z.id) ? zonesSel.filter((x) => x !== z.id) : [...zonesSel, z.id])}>{zoneName(z.id)}</button>
+                ))}
+              </div>
+            </Field>
+          ) : <Field label={t("zone")}><select className="input" value={f.zone_id} onChange={(e) => setF({ ...f, zone_id: e.target.value })}><option value="">—</option>{zones.data?.map((z) => <option key={z.id} value={z.id}>{zoneName(z.id)}</option>)}</select></Field>}
           <Field label={t("phone")} hint={t("phoneLoginHint")}><input className="input" dir="ltr" inputMode="tel" maxLength={30} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
         </div>
       </Modal>

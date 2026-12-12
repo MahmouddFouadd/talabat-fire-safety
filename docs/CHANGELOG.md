@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 1.19.1 — 2026-12-12 (zones of refrigeration / AC technicians from the user form)
+- Fix: a refrigeration or AC technician created with a zone on the Users form did not appear under Equipment → Zone technicians and saw "no zone assigned" (the form saved only the electrical technicians' zone field).
+- Users form: for a refrigeration / AC technician the zone field is now "Zones" — pick one or more; saving writes exactly those zone assignments (added and removed) in the technician's section. The zone limit still applies. The users list shows each technician's zones.
+- Settings: "Stores shown to a technician" now says it is for electrical technicians; refrigeration and AC technicians follow their zones.
+- Migration 23: one-time repair — each active refrigeration / AC technician saved with a zone and no assignment there is added to that zone (a zone at its limit is skipped). Additive, safe to run again. staff.zone_id alone still grants nothing to these roles. SQL file 99c (9 checks).
+
 ## 1.19.0 — 2026-12-12 (AC faults + technician performance)
 - Branch managers report AC faults exactly like refrigeration ones (type → number → comment → photo). Code AC-…; the report goes to the zone's AC technicians (not the refrigeration ones) and the admins; notification "عطل تكييف جديد".
 - AC technicians: "AC faults" in their menu and home KPIs; they see, start, repair and resolve the AC faults of their zones only. Refrigeration technicians still see refrigeration faults only (RLS by the unit's section), and neither can work the other's faults (checked in the database).

@@ -247,6 +247,11 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
       if (req.method() !== "GET") {
         let body: unknown = null; try { body = JSON.parse(req.postData() ?? "null"); } catch { /* not JSON */ }
         writes.push({ table, method: req.method(), body, query: url.search });
+        // .select().single() after a write: answer with the row (a new one gets an id)
+        if ((req.headers()["accept"] ?? "").includes("vnd.pgrst.object")) {
+          const id = url.searchParams.get("id")?.replace(/^eq\./, "") ?? "e2e00000-0000-4000-8000-000000000001";
+          return json({ ...(body as Record<string, unknown>), id }, req.method() === "POST" ? 201 : 200);
+        }
         return json(null, 201);
       }
       let rows: Record<string, unknown>[] = [];
