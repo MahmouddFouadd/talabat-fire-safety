@@ -2275,3 +2275,898 @@ grant execute on function public.my_role(), public.can_access_store(text), publi
   public.admin_delete_asset(uuid), public.admin_delete_store(text, boolean) to authenticated;
 revoke execute on function public.zone_tech_guard(), public.asset_defaults() from authenticated;
 grant execute on function public.request_source() to authenticated;
+
+-- ===== supabase/migrations/20261212000014_refrigeration_faults_history.sql =====
+-- ═══════════════════════════════════════════════════════════════════
+-- Refrigeration faults, repairs, photos, notifications, equipment history
+--  • asset_faults: a branch manager reports a fault on a registered unit (comment + photo)
+--  • asset_fault_events: every status change / note on a fault (who, when) — never overwritten
+--  • asset_maintenance: repair actions (corrective) and periodic maintenance (AC, later) —
+--    separate records, all pointing at the same permanent asset id
+--  • asset_photos: every photo, linked to its record; files live in the private Storage bucket
+--    "maintenance" under <store_code>/<asset_id>/<file>
+--  • notifications: persistent inbox per user (new fault → zone technicians + admins;
+--    status change → reporter + admins)
+--  • asset_history(): the whole life of one unit with analytics
+-- Nothing here is ever deleted by the app: no DELETE grants, FKs are RESTRICT.
+-- Safe to run more than once.
+-- ═══════════════════════════════════════════════════════════════════
+
+-- ── tables ───────────────────────────────────────────────────────────
+create table if not exists public.asset_faults (
+  id            uuid primary key default gen_random_uuid(),
+  fault_code    text not null unique,
+  client_id     uuid not null unique,                         -- idempotent retries from the phone
+  asset_id      uuid not null references public.assets(id),
+  store_code    text not null references public.stores(store_code) on update cascade,   -- where the unit was when reported
+  zone_id       uuid references public.zones(id) on delete set null,
+  asset_label   text not null,
+  type_code     text not null,
+  description   text not null check (length(trim(description)) between 1 and 2000),
+  status        text not null default 'open' check (status in ('open', 'in_progress', 'resolved')),
+  reported_by   uuid references public.staff(id) on delete set null,
+  reporter_name text not null,
+  reported_at   timestamptz not null default now(),
+  resolved_at   timestamptz,
+  resolved_by   uuid references public.staff(id) on delete set null,
+  resolution_notes text check (resolution_notes is null or length(resolution_notes) <= 2000),
+  updated_at    timestamptz not null default now(),
+  check (status <> 'resolved' or (resolved_at is not null and length(trim(coalesce(resolution_notes, ''))) > 0))
+);
+create index if not exists asset_faults_asset_idx on public.asset_faults(asset_id, reported_at desc);
+create index if not exists asset_faults_status_idx on public.asset_faults(status, reported_at desc);
+create index if not exists asset_faults_store_idx on public.asset_faults(store_code);
+
+create table if not exists public.asset_fault_events (
+  id          bigserial primary key,
+  fault_id    uuid not null references public.asset_faults(id),
+  kind        text not null check (kind in ('reported', 'status', 'note')),
+  from_status text,
+  to_status   text,
+  note        text check (note is null or length(note) <= 2000),
+  actor_id    uuid references public.staff(id) on delete set null,
+  actor_name  text not null,
+  actor_role  text not null,
+  at          timestamptz not null default now()
+);
+create index if not exists asset_fault_events_fault_idx on public.asset_fault_events(fault_id, at);
+
+create table if not exists public.asset_maintenance (
+  id             uuid primary key default gen_random_uuid(),
+  client_id      uuid not null unique,
+  asset_id       uuid not null references public.assets(id),
+  store_code     text not null references public.stores(store_code) on update cascade,
+  kind           text not null check (kind in ('corrective', 'periodic')),
+  fault_id       uuid references public.asset_faults(id),
+  notes          text check (notes is null or length(notes) <= 2000),
+  performed_by   uuid references public.staff(id) on delete set null,
+  performer_name text not null,
+  performed_at   timestamptz not null default now(),
+  check (kind <> 'corrective' or length(trim(coalesce(notes, ''))) > 0)
+);
+create index if not exists asset_maint_asset_idx on public.asset_maintenance(asset_id, performed_at desc);
+create index if not exists asset_maint_staff_idx on public.asset_maintenance(performed_by, performed_at desc);
+
+create table if not exists public.asset_photos (
+  id          uuid primary key default gen_random_uuid(),
+  path        text not null unique,
+  asset_id    uuid not null references public.assets(id),
+  record_kind text not null check (record_kind in ('fault', 'maintenance', 'audit')),
+  record_id   uuid not null,
+  slot        text not null default 'main' check (slot ~ '^[a-z_]{1,20}$'),
+  uploaded_by uuid references public.staff(id) on delete set null,
+  created_at  timestamptz not null default now()
+);
+create index if not exists asset_photos_record_idx on public.asset_photos(record_kind, record_id);
+create index if not exists asset_photos_asset_idx on public.asset_photos(asset_id);
+
+create table if not exists public.notifications (
+  id           bigserial primary key,
+  recipient_id uuid not null references public.staff(id) on delete cascade,
+  kind         text not null check (kind in ('fault_new', 'fault_status')),
+  title        text not null,
+  body         text not null,
+  fault_id     uuid references public.asset_faults(id),
+  asset_id     uuid references public.assets(id),
+  store_code   text,
+  created_at   timestamptz not null default now(),
+  read_at      timestamptz
+);
+create index if not exists notifications_inbox_idx on public.notifications(recipient_id, created_at desc);
+
+-- ── access ───────────────────────────────────────────────────────────
+-- a record is visible to whoever may see the unit now, or the branch it was reported at
+create or replace function public.can_access_asset_id(p_asset uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.assets a where a.id = p_asset and public.can_access_assets(a.store_code, a.category))
+$$;
+
+alter table public.asset_faults enable row level security;
+alter table public.asset_fault_events enable row level security;
+alter table public.asset_maintenance enable row level security;
+alter table public.asset_photos enable row level security;
+alter table public.notifications enable row level security;
+
+drop policy if exists af_read on public.asset_faults;
+create policy af_read on public.asset_faults for select to authenticated
+  using (public.can_access_assets(store_code, 'refrigeration') or public.can_access_asset_id(asset_id));
+drop policy if exists afe_read on public.asset_fault_events;
+create policy afe_read on public.asset_fault_events for select to authenticated
+  using (exists (select 1 from public.asset_faults f where f.id = fault_id
+                  and (public.can_access_assets(f.store_code, 'refrigeration') or public.can_access_asset_id(f.asset_id))));
+drop policy if exists am_read on public.asset_maintenance;
+create policy am_read on public.asset_maintenance for select to authenticated using (public.can_access_asset_id(asset_id));
+drop policy if exists ap_read on public.asset_photos;
+create policy ap_read on public.asset_photos for select to authenticated using (public.can_access_asset_id(asset_id));
+drop policy if exists notif_read on public.notifications;
+create policy notif_read on public.notifications for select to authenticated using (recipient_id = public.current_staff_id());
+
+-- reads only; every write goes through the functions below
+grant select on public.asset_faults, public.asset_fault_events, public.asset_maintenance, public.asset_photos, public.notifications to authenticated;
+revoke insert, update, delete on public.asset_faults, public.asset_fault_events, public.asset_maintenance, public.asset_photos, public.notifications from authenticated;
+grant all on public.asset_faults, public.asset_fault_events, public.asset_maintenance, public.asset_photos, public.notifications to service_role;
+grant usage, select on all sequences in schema public to service_role;
+
+do $$ declare t text; begin
+  foreach t in array array['asset_faults', 'asset_maintenance'] loop
+    execute format('drop trigger if exists trg_audit on public.%I', t);
+    execute format('create trigger trg_audit after insert or update or delete on public.%I for each row execute function public.audit_row()', t);
+  end loop;
+end $$;
+drop trigger if exists trg_touch on public.asset_faults;
+create trigger trg_touch before update on public.asset_faults for each row execute function public.touch_updated_at();
+
+-- ── photo storage (private bucket) ───────────────────────────────────
+-- upload: <store_code>/<asset_id>/<file> for a unit the user may access (path must match the unit's branch)
+create or replace function public.can_upload_asset_photo(p_name text) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare a public.assets; v_id uuid;
+begin
+  if p_name !~ '^[A-Za-z0-9_-]{1,30}/[0-9a-f-]{36}/[A-Za-z0-9_.-]{1,80}$' then return false; end if;
+  begin v_id := split_part(p_name, '/', 2)::uuid; exception when others then return false; end;
+  select * into a from public.assets where id = v_id;
+  return a.id is not null and a.active and a.store_code = split_part(p_name, '/', 1)
+     and public.can_access_assets(a.store_code, a.category) and public.my_role() <> 'technician';
+end $$;
+-- view: a linked photo follows the unit's access; an unlinked one only by its uploader (just uploaded)
+create or replace function public.can_view_asset_photo(p_name text, p_owner text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.asset_photos p where p.path = p_name and public.can_access_asset_id(p.asset_id))
+      or (p_owner = auth.uid()::text and not exists (select 1 from public.asset_photos p where p.path = p_name))
+$$;
+
+do $$
+begin
+  if to_regclass('storage.objects') is null then return; end if;
+  insert into storage.buckets(id, name, public, file_size_limit, allowed_mime_types)
+  values ('maintenance', 'maintenance', false, 8388608, array['image/jpeg', 'image/png', 'image/webp'])
+  on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+  execute 'drop policy if exists maint_photo_insert on storage.objects';
+  execute $p$create policy maint_photo_insert on storage.objects for insert to authenticated
+           with check (bucket_id = 'maintenance' and public.can_upload_asset_photo(name))$p$;
+  execute 'drop policy if exists maint_photo_select on storage.objects';
+  execute $p$create policy maint_photo_select on storage.objects for select to authenticated
+           using (bucket_id = 'maintenance' and public.can_view_asset_photo(name, coalesce(owner_id, owner::text)))$p$;
+  -- the uploader may remove a file that was never attached to a record (failed submission)
+  execute 'drop policy if exists maint_photo_delete on storage.objects';
+  execute $p$create policy maint_photo_delete on storage.objects for delete to authenticated
+           using (bucket_id = 'maintenance' and coalesce(owner_id, owner::text) = auth.uid()::text
+                  and not exists (select 1 from public.asset_photos p where p.path = name))$p$;
+end $$;
+
+-- attach uploaded photos to a record (inside the submitting function)
+create or replace function public._attach_photos(p_paths jsonb, p_asset public.assets, p_kind text, p_record uuid, p_slot text, p_by uuid) returns int
+language plpgsql security definer set search_path = public as $$
+declare v text; n int := 0;
+begin
+  for v in select jsonb_array_elements_text(coalesce(p_paths, '[]'::jsonb)) loop
+    if split_part(v, '/', 1) <> p_asset.store_code or split_part(v, '/', 2) <> p_asset.id::text
+       or v !~ '^[A-Za-z0-9_-]{1,30}/[0-9a-f-]{36}/[A-Za-z0-9_.-]{1,80}$' then
+      raise exception 'INVALID_PHOTO';
+    end if;
+    if to_regclass('storage.objects') is not null then
+      if not exists (select 1 from storage.objects o where o.bucket_id = 'maintenance' and o.name = v) then raise exception 'PHOTO_NOT_UPLOADED'; end if;
+    end if;
+    insert into public.asset_photos(path, asset_id, record_kind, record_id, slot, uploaded_by) values (v, p_asset.id, p_kind, p_record, p_slot, p_by);
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+
+-- ── notifications ────────────────────────────────────────────────────
+create or replace function public._notify(p_recipients uuid[], p_kind text, p_title text, p_body text, f public.asset_faults) returns void
+language sql security definer set search_path = public as $$
+  insert into public.notifications(recipient_id, kind, title, body, fault_id, asset_id, store_code)
+  select distinct r, p_kind, p_title, p_body, f.id, f.asset_id, f.store_code from unnest(p_recipients) r
+   where r is not null and r is distinct from public.current_staff_id()
+$$;
+
+-- ── report a fault (branch manager; admin may too) ───────────────────
+create or replace function public.report_fault(p jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  me public.staff; a public.assets; st public.stores; z public.zones; f public.asset_faults;
+  v_client uuid; v_desc text := trim(coalesce(p->>'description', '')); n int; recips uuid[];
+begin
+  select * into me from public.staff where auth_user_id = auth.uid() and active;
+  if me.id is null or me.role::text not in ('branch_manager', 'admin') then raise exception 'NOT_AUTHORIZED'; end if;
+  begin v_client := (p->>'client_id')::uuid; exception when others then raise exception 'CLIENT_ID_REQUIRED'; end;
+  if v_client is null then raise exception 'CLIENT_ID_REQUIRED'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('fault-client:' || v_client::text, 0));
+  select * into f from public.asset_faults where client_id = v_client;
+  if f.id is not null then
+    if f.reported_by is distinct from me.id then raise exception 'NOT_AUTHORIZED'; end if;
+    return jsonb_build_object('id', f.id, 'code', f.fault_code, 'replayed', true);
+  end if;
+
+  begin select * into a from public.assets where id = (p->>'asset_id')::uuid; exception when others then raise exception 'ASSET_NOT_FOUND'; end;
+  if a.id is null or not a.active or a.category <> 'refrigeration' then raise exception 'ASSET_NOT_FOUND'; end if;
+  if not public.can_access_assets(a.store_code, a.category) then raise exception 'NOT_AUTHORIZED'; end if;
+  if length(v_desc) = 0 then raise exception 'DESCRIPTION_REQUIRED'; end if;
+  if length(v_desc) > 2000 then raise exception 'DESCRIPTION_TOO_LONG'; end if;
+  n := jsonb_array_length(coalesce(p->'photos', '[]'::jsonb));
+  if n < 1 then raise exception 'PHOTO_REQUIRED'; end if;
+  if n > 4 then raise exception 'TOO_MANY_PHOTOS'; end if;
+
+  select * into st from public.stores where store_code = a.store_code;
+  select * into z from public.zones where id = st.zone_id;
+  insert into public.asset_faults(fault_code, client_id, asset_id, store_code, zone_id, asset_label, type_code, description, reported_by, reporter_name)
+  values ('RF-' || to_char(public.cairo_today(), 'YYMMDD') || '-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 5)),
+          v_client, a.id, a.store_code, st.zone_id, a.label, a.type_code, v_desc, me.id, me.full_name)
+  returning * into f;
+  perform public._attach_photos(p->'photos', a, 'fault', f.id, 'main', me.id);
+  insert into public.asset_fault_events(fault_id, kind, to_status, note, actor_id, actor_name, actor_role)
+  values (f.id, 'reported', 'open', v_desc, me.id, me.full_name, me.role::text);
+
+  -- the zone's refrigeration technicians + every active admin
+  select array_agg(distinct x) into recips from (
+    select zt.staff_id x from public.zone_technicians zt join public.staff s on s.id = zt.staff_id and s.active
+     where zt.zone_id = st.zone_id and zt.discipline = 'refrigeration'
+    union select id from public.staff where role = 'admin' and active) q;
+  perform public._notify(recips, 'fault_new', 'عطل تبريد جديد — ' || st.name || ' · ' || a.label,
+    concat_ws(E'\n', 'الفرع: ' || st.name || ' (' || st.store_code || ')', 'الزون: ' || coalesce(z.code, '—'), 'المعدة: ' || a.label,
+              'المشكلة: ' || v_desc, 'المُبلّغ: ' || me.full_name, 'الوقت: ' || to_char(now() at time zone 'Africa/Cairo', 'YYYY-MM-DD HH24:MI')), f);
+  return jsonb_build_object('id', f.id, 'code', f.fault_code, 'replayed', false, 'notified', coalesce(array_length(recips, 1), 0));
+end $$;
+
+-- ── who may work on faults: refrigeration technicians of the zone, admins ──
+create or replace function public._can_work_fault(f public.asset_faults) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_admin() or (public.my_role() = 'refrigeration_tech'
+     and (public.can_access_assets(f.store_code, 'refrigeration') or public.can_access_asset_id(f.asset_id)))
+$$;
+
+-- ── change status / add a note ───────────────────────────────────────
+create or replace function public.update_fault(p_fault uuid, p_status text, p_note text default null) returns void
+language plpgsql security definer set search_path = public as $$
+declare me public.staff; f public.asset_faults; v_note text := nullif(trim(coalesce(p_note, '')), ''); recips uuid[]; st public.stores;
+begin
+  select * into me from public.staff where auth_user_id = auth.uid() and active;
+  if me.id is null then raise exception 'NOT_AUTHORIZED'; end if;
+  select * into f from public.asset_faults where id = p_fault for update;
+  if f.id is null then raise exception 'FAULT_NOT_FOUND'; end if;
+  if not public._can_work_fault(f) then raise exception 'NOT_AUTHORIZED'; end if;
+  if v_note is not null and length(v_note) > 2000 then raise exception 'DESCRIPTION_TOO_LONG'; end if;
+  if p_status is null or p_status = f.status then
+    if v_note is null then raise exception 'NOTE_REQUIRED'; end if;
+    insert into public.asset_fault_events(fault_id, kind, note, actor_id, actor_name, actor_role) values (f.id, 'note', v_note, me.id, me.full_name, me.role::text);
+    return;
+  end if;
+  if p_status not in ('open', 'in_progress', 'resolved') then raise exception 'INVALID_TRANSITION'; end if;
+  if f.status = 'resolved' and not public.is_admin() then raise exception 'INVALID_TRANSITION'; end if;   -- only an admin reopens
+  if f.status = 'resolved' and p_status <> 'open' then raise exception 'INVALID_TRANSITION'; end if;
+  if p_status = 'resolved' and v_note is null then raise exception 'RESOLUTION_NOTES_REQUIRED'; end if;
+
+  update public.asset_faults set status = p_status,
+    resolved_at = case when p_status = 'resolved' then now() else null end,
+    resolved_by = case when p_status = 'resolved' then me.id else null end,
+    resolution_notes = case when p_status = 'resolved' then v_note else resolution_notes end
+   where id = f.id;
+  insert into public.asset_fault_events(fault_id, kind, from_status, to_status, note, actor_id, actor_name, actor_role)
+  values (f.id, 'status', f.status, p_status, v_note, me.id, me.full_name, me.role::text);
+
+  select * into st from public.stores where store_code = f.store_code;
+  select array_agg(distinct x) into recips from (select f.reported_by x union select id from public.staff where role = 'admin' and active) q;
+  perform public._notify(recips, 'fault_status', 'تحديث عطل ' || f.asset_label || ' — ' || coalesce(st.name, f.store_code),
+    concat_ws(E'\n', 'الحالة: ' || case p_status when 'open' then 'مفتوح' when 'in_progress' then 'جاري الإصلاح' else 'اتحل' end,
+              'بواسطة: ' || me.full_name, v_note), f);
+end $$;
+
+-- ── record a repair (corrective maintenance) with photos ─────────────
+create or replace function public.add_repair(p jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare me public.staff; a public.assets; f public.asset_faults; m public.asset_maintenance; v_client uuid; v_notes text := trim(coalesce(p->>'notes', ''));
+begin
+  select * into me from public.staff where auth_user_id = auth.uid() and active;
+  if me.id is null or me.role::text not in ('refrigeration_tech', 'admin') then raise exception 'NOT_AUTHORIZED'; end if;
+  begin v_client := (p->>'client_id')::uuid; exception when others then raise exception 'CLIENT_ID_REQUIRED'; end;
+  if v_client is null then raise exception 'CLIENT_ID_REQUIRED'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('maint-client:' || v_client::text, 0));
+  select * into m from public.asset_maintenance where client_id = v_client;
+  if m.id is not null then return jsonb_build_object('id', m.id, 'replayed', true); end if;
+
+  begin select * into f from public.asset_faults where id = nullif(p->>'fault_id', '')::uuid; exception when others then raise exception 'FAULT_NOT_FOUND'; end;
+  begin select * into a from public.assets where id = coalesce(f.asset_id, (p->>'asset_id')::uuid); exception when others then raise exception 'ASSET_NOT_FOUND'; end;
+  if a.id is null or a.category <> 'refrigeration' then raise exception 'ASSET_NOT_FOUND'; end if;
+  if not public.can_access_assets(a.store_code, a.category) then raise exception 'NOT_AUTHORIZED'; end if;
+  if length(v_notes) = 0 then raise exception 'NOTE_REQUIRED'; end if;
+  if length(v_notes) > 2000 then raise exception 'DESCRIPTION_TOO_LONG'; end if;
+  if jsonb_array_length(coalesce(p->'photos', '[]'::jsonb)) > 4 then raise exception 'TOO_MANY_PHOTOS'; end if;
+
+  insert into public.asset_maintenance(client_id, asset_id, store_code, kind, fault_id, notes, performed_by, performer_name)
+  values (v_client, a.id, a.store_code, 'corrective', f.id, v_notes, me.id, me.full_name) returning * into m;
+  perform public._attach_photos(p->'photos', a, 'maintenance', m.id, 'main', me.id);
+  if f.id is not null and f.status = 'open' then perform public.update_fault(f.id, 'in_progress', null); end if;
+  return jsonb_build_object('id', m.id, 'replayed', false);
+end $$;
+
+-- ── inbox ────────────────────────────────────────────────────────────
+create or replace function public.mark_notifications_read(p_ids bigint[] default null) returns int
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  update public.notifications set read_at = now()
+   where recipient_id = public.current_staff_id() and read_at is null and (p_ids is null or id = any(p_ids));
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+-- ── the whole life of one unit ───────────────────────────────────────
+create or replace function public.asset_history(p_asset uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare a public.assets; res jsonb; gaps numeric; rep int;
+begin
+  select * into a from public.assets where id = p_asset;
+  if a.id is null then raise exception 'ASSET_NOT_FOUND'; end if;
+  if not public.can_access_assets(a.store_code, a.category) then raise exception 'NOT_AUTHORIZED'; end if;
+
+  -- days between consecutive faults; a "repeat" is a fault within 30 days of the previous one
+  select avg(d), count(*) filter (where d <= 30) into gaps, rep from (
+    select extract(epoch from reported_at - lag(reported_at) over (order by reported_at)) / 86400 d from public.asset_faults where asset_id = a.id) x
+   where d is not null;
+
+  select jsonb_build_object(
+    'asset', to_jsonb(a),
+    'store', (select jsonb_build_object('store_code', s.store_code, 'name', s.name, 'zone_code', z.code, 'zone_ar', z.name_ar, 'zone_en', z.name_en)
+                from public.stores s left join public.zones z on z.id = s.zone_id where s.store_code = a.store_code),
+    'technicians', (select coalesce(jsonb_agg(sf.full_name order by sf.full_name), '[]') from public.stores s
+                      join public.zone_technicians zt on zt.zone_id = s.zone_id and zt.discipline = a.category
+                      join public.staff sf on sf.id = zt.staff_id where s.store_code = a.store_code),
+    'stats', jsonb_build_object(
+       'faults', (select count(*) from public.asset_faults where asset_id = a.id),
+       'open', (select count(*) from public.asset_faults where asset_id = a.id and status <> 'resolved'),
+       'resolved', (select count(*) from public.asset_faults where asset_id = a.id and status = 'resolved'),
+       'repeats_30d', coalesce(rep, 0),
+       'avg_days_between', round(gaps, 1),
+       'avg_resolution_hours', (select round(avg(extract(epoch from resolved_at - reported_at) / 3600)::numeric, 1) from public.asset_faults where asset_id = a.id and status = 'resolved'),
+       'last_fault_at', (select max(reported_at) from public.asset_faults where asset_id = a.id),
+       'repairs', (select count(*) from public.asset_maintenance where asset_id = a.id and kind = 'corrective'),
+       'periodic', (select count(*) from public.asset_maintenance where asset_id = a.id and kind = 'periodic')),
+    'faults', (select coalesce(jsonb_agg(jsonb_build_object(
+         'id', f.id, 'code', f.fault_code, 'description', f.description, 'status', f.status, 'store_code', f.store_code,
+         'reporter', f.reporter_name, 'reported_at', f.reported_at, 'resolved_at', f.resolved_at, 'resolution_notes', f.resolution_notes,
+         'photos', (select coalesce(jsonb_agg(p.path order by p.created_at), '[]') from public.asset_photos p where p.record_kind = 'fault' and p.record_id = f.id),
+         'events', (select coalesce(jsonb_agg(jsonb_build_object('kind', e.kind, 'from', e.from_status, 'to', e.to_status, 'note', e.note,
+                      'actor', e.actor_name, 'role', e.actor_role, 'at', e.at) order by e.at, e.id), '[]') from public.asset_fault_events e where e.fault_id = f.id)
+       ) order by f.reported_at desc), '[]') from public.asset_faults f where f.asset_id = a.id),
+    'maintenance', (select coalesce(jsonb_agg(jsonb_build_object(
+         'id', m.id, 'kind', m.kind, 'fault_id', m.fault_id, 'notes', m.notes, 'by', m.performer_name, 'at', m.performed_at,
+         'photos', (select coalesce(jsonb_agg(p.path order by p.created_at), '[]') from public.asset_photos p where p.record_kind = 'maintenance' and p.record_id = m.id)
+       ) order by m.performed_at desc), '[]') from public.asset_maintenance m where m.asset_id = a.id)
+  ) into res;
+  return res;
+end $$;
+
+-- ── privileges ───────────────────────────────────────────────────────
+revoke execute on all functions in schema public from public, anon;
+grant execute on function public.public_settings(), public.login_email(text) to anon, authenticated;
+grant execute on function public.can_access_asset_id(uuid), public.can_upload_asset_photo(text), public.can_view_asset_photo(text, text),
+  public.report_fault(jsonb), public.update_fault(uuid, text, text), public.add_repair(jsonb), public.mark_notifications_read(bigint[]),
+  public.asset_history(uuid) to authenticated;
+revoke execute on function public._attach_photos(jsonb, public.assets, text, uuid, text, uuid), public._notify(uuid[], text, text, text, public.asset_faults),
+  public._can_work_fault(public.asset_faults) from authenticated;
+grant execute on function public.request_source() to authenticated;
+
+-- ===== supabase/migrations/20261212000015_fridge_audit_ac_periodic_plans.sql =====
+-- ═══════════════════════════════════════════════════════════════════
+-- Refrigeration unit audit (handwritten technician sheet), AC periodic maintenance,
+-- preventive-maintenance intervals set by the admin.
+--  • asset_audits: one technician audit of one refrigeration unit:
+--      condition ok | problem, refrigerator temperature (text + 1 photo),
+--      digital reading (text + 1 photo), periodic maintenance & cleaning (text + 2 photos).
+--      No temperature limits are applied: the sheet defines none.
+--      Assumption (documented): a "problem" audit needs a note describing the problem.
+--  • AC periodic maintenance: asset_maintenance kind 'periodic' with 1–4 photos (photo only).
+--  • maintenance_plans: interval in days per unit type, set by the admin. No defaults are
+--    shipped; without a plan a unit has no due date.
+-- Append-only, RLS read-only, writes through checked functions. Safe to run more than once.
+-- ═══════════════════════════════════════════════════════════════════
+
+create table if not exists public.asset_audits (
+  id              uuid primary key default gen_random_uuid(),
+  client_id       uuid not null unique,
+  asset_id        uuid not null references public.assets(id),
+  store_code      text not null references public.stores(store_code) on update cascade,
+  zone_id         uuid references public.zones(id) on delete set null,
+  asset_label     text not null,
+  week_start      date not null check (extract(dow from week_start) = 6),
+  condition       text not null check (condition in ('ok', 'problem')),
+  temp_reading    text not null check (length(trim(temp_reading)) between 1 and 60),
+  digital_reading text not null check (length(trim(digital_reading)) between 1 and 60),
+  cleaning_notes  text not null check (length(trim(cleaning_notes)) between 1 and 2000),
+  notes           text check (notes is null or length(notes) <= 2000),
+  performed_by    uuid references public.staff(id) on delete set null,
+  performer_name  text not null,
+  performed_at    timestamptz not null default now(),
+  check (condition = 'ok' or length(trim(coalesce(notes, ''))) > 0)
+);
+create index if not exists asset_audits_asset_idx on public.asset_audits(asset_id, performed_at desc);
+create index if not exists asset_audits_week_idx on public.asset_audits(week_start, store_code);
+create index if not exists asset_audits_staff_idx on public.asset_audits(performed_by, week_start);
+
+create table if not exists public.maintenance_plans (
+  type_code     text primary key check (type_code in ('RE', 'FR', 'WC', 'WF', 'FRESH', 'AC')),
+  interval_days int not null check (interval_days between 1 and 366),
+  active        boolean not null default true,
+  updated_by    uuid references public.staff(id) on delete set null,
+  updated_at    timestamptz not null default now()
+);
+
+alter table public.asset_audits enable row level security;
+alter table public.maintenance_plans enable row level security;
+drop policy if exists aa_read on public.asset_audits;
+create policy aa_read on public.asset_audits for select to authenticated using (public.can_access_asset_id(asset_id));
+drop policy if exists mp_read on public.maintenance_plans;
+create policy mp_read on public.maintenance_plans for select to authenticated using (public.my_role() is not null);
+drop policy if exists mp_admin on public.maintenance_plans;
+create policy mp_admin on public.maintenance_plans for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+grant select on public.asset_audits to authenticated;
+revoke insert, update, delete on public.asset_audits from authenticated;
+grant select, insert, update, delete on public.maintenance_plans to authenticated;   -- RLS: admin only writes
+grant all on public.asset_audits, public.maintenance_plans to service_role;
+
+create or replace function public._plan_stamp() returns trigger language plpgsql security definer set search_path = public as $$
+begin new.updated_by := public.current_staff_id(); new.updated_at := now(); return new; end $$;
+drop trigger if exists trg_plan_stamp on public.maintenance_plans;
+create trigger trg_plan_stamp before insert or update on public.maintenance_plans for each row execute function public._plan_stamp();
+
+do $$ declare t text; begin
+  foreach t in array array['asset_audits', 'maintenance_plans'] loop
+    execute format('drop trigger if exists trg_audit on public.%I', t);
+    execute format('create trigger trg_audit after insert or update or delete on public.%I for each row execute function public.audit_row()', t);
+  end loop;
+end $$;
+
+-- photo list helper: exact count per slot
+create or replace function public._photo_count(p jsonb, lo int, hi int, err text) returns jsonb
+language plpgsql immutable as $$
+declare n int := case when jsonb_typeof(p) = 'array' then jsonb_array_length(p) else 0 end;
+begin
+  if n < lo then raise exception '%', err; end if;
+  if n > hi then raise exception 'TOO_MANY_PHOTOS'; end if;
+  return coalesce(p, '[]'::jsonb);
+end $$;
+
+-- ── technician audit of one refrigeration unit ───────────────────────
+create or replace function public.submit_asset_audit(p jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  me public.staff; a public.assets; st public.stores; r public.asset_audits; v_client uuid;
+  v_cond text := p->>'condition';
+  v_temp text := trim(coalesce(p->>'temp_reading', '')); v_dig text := trim(coalesce(p->>'digital_reading', ''));
+  v_clean text := trim(coalesce(p->>'cleaning_notes', '')); v_notes text := nullif(trim(coalesce(p->>'notes', '')), '');
+  ph_temp jsonb; ph_dig jsonb; ph_clean jsonb;
+begin
+  select * into me from public.staff where auth_user_id = auth.uid() and active;
+  if me.id is null or me.role::text not in ('refrigeration_tech', 'admin') then raise exception 'NOT_AUTHORIZED'; end if;
+  begin v_client := (p->>'client_id')::uuid; exception when others then raise exception 'CLIENT_ID_REQUIRED'; end;
+  if v_client is null then raise exception 'CLIENT_ID_REQUIRED'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('audit-client:' || v_client::text, 0));
+  select * into r from public.asset_audits where client_id = v_client;
+  if r.id is not null then
+    if r.performed_by is distinct from me.id then raise exception 'NOT_AUTHORIZED'; end if;
+    return jsonb_build_object('id', r.id, 'replayed', true);
+  end if;
+
+  begin select * into a from public.assets where id = (p->>'asset_id')::uuid; exception when others then raise exception 'ASSET_NOT_FOUND'; end;
+  if a.id is null or not a.active or a.category <> 'refrigeration' then raise exception 'ASSET_NOT_FOUND'; end if;
+  if not public.can_access_assets(a.store_code, a.category) then raise exception 'NOT_AUTHORIZED'; end if;
+  if v_cond is null or v_cond not in ('ok', 'problem') then raise exception 'CONDITION_REQUIRED'; end if;
+  if v_temp = '' then raise exception 'TEMP_REQUIRED'; end if;
+  if v_dig = '' then raise exception 'DIGITAL_REQUIRED'; end if;
+  if v_clean = '' then raise exception 'CLEANING_REQUIRED'; end if;
+  if length(v_temp) > 60 or length(v_dig) > 60 or length(v_clean) > 2000 or length(coalesce(v_notes, '')) > 2000 then raise exception 'DESCRIPTION_TOO_LONG'; end if;
+  if v_cond = 'problem' and v_notes is null then raise exception 'PROBLEM_NOTES_REQUIRED'; end if;
+  ph_temp  := public._photo_count(p->'temp_photos', 1, 1, 'TEMP_PHOTO_REQUIRED');
+  ph_dig   := public._photo_count(p->'digital_photos', 1, 1, 'DIGITAL_PHOTO_REQUIRED');
+  ph_clean := public._photo_count(p->'cleaning_photos', 2, 2, 'CLEANING_PHOTOS_REQUIRED');
+
+  select * into st from public.stores where store_code = a.store_code;
+  insert into public.asset_audits(client_id, asset_id, store_code, zone_id, asset_label, week_start, condition, temp_reading, digital_reading,
+                                  cleaning_notes, notes, performed_by, performer_name)
+  values (v_client, a.id, a.store_code, st.zone_id, a.label, public.week_start_of(public.cairo_today()), v_cond, v_temp, v_dig,
+          v_clean, v_notes, me.id, me.full_name)
+  returning * into r;
+  perform public._attach_photos(ph_temp, a, 'audit', r.id, 'temp', me.id);
+  perform public._attach_photos(ph_dig, a, 'audit', r.id, 'digital', me.id);
+  perform public._attach_photos(ph_clean, a, 'audit', r.id, 'cleaning', me.id);
+  return jsonb_build_object('id', r.id, 'replayed', false, 'week_start', r.week_start);
+end $$;
+
+-- ── AC periodic maintenance (photo only, optional note) ──────────────
+create or replace function public.add_periodic_maintenance(p jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare me public.staff; a public.assets; m public.asset_maintenance; v_client uuid; v_notes text := nullif(trim(coalesce(p->>'notes', '')), ''); ph jsonb;
+begin
+  select * into me from public.staff where auth_user_id = auth.uid() and active;
+  if me.id is null or me.role::text not in ('ac_tech', 'admin') then raise exception 'NOT_AUTHORIZED'; end if;
+  begin v_client := (p->>'client_id')::uuid; exception when others then raise exception 'CLIENT_ID_REQUIRED'; end;
+  if v_client is null then raise exception 'CLIENT_ID_REQUIRED'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('maint-client:' || v_client::text, 0));
+  select * into m from public.asset_maintenance where client_id = v_client;
+  if m.id is not null then
+    if m.performed_by is distinct from me.id then raise exception 'NOT_AUTHORIZED'; end if;
+    return jsonb_build_object('id', m.id, 'replayed', true);
+  end if;
+  begin select * into a from public.assets where id = (p->>'asset_id')::uuid; exception when others then raise exception 'ASSET_NOT_FOUND'; end;
+  if a.id is null or not a.active or a.category <> 'ac' then raise exception 'ASSET_NOT_FOUND'; end if;
+  if not public.can_access_assets(a.store_code, a.category) then raise exception 'NOT_AUTHORIZED'; end if;
+  if length(coalesce(v_notes, '')) > 2000 then raise exception 'DESCRIPTION_TOO_LONG'; end if;
+  ph := public._photo_count(p->'photos', 1, 4, 'PHOTO_REQUIRED');
+  insert into public.asset_maintenance(client_id, asset_id, store_code, kind, notes, performed_by, performer_name)
+  values (v_client, a.id, a.store_code, 'periodic', v_notes, me.id, me.full_name) returning * into m;
+  perform public._attach_photos(ph, a, 'maintenance', m.id, 'main', me.id);
+  return jsonb_build_object('id', m.id, 'replayed', false);
+end $$;
+
+-- ── preventive maintenance: last service and next due date per unit in the caller's scope ──
+-- last service = latest audit (refrigeration) or periodic maintenance (AC); due = last + plan interval;
+-- a unit never serviced is due now when a plan exists.
+create or replace function public.maintenance_due(p_category text default null) returns table (
+  asset_id uuid, store_code text, store_name text, zone_id uuid, category text, type_code text, label text,
+  last_service timestamptz, interval_days int, due_date date, days_overdue int, status text)
+language sql stable security definer set search_path = public as $$
+  with u as (
+    select a.*, s.name sname, s.zone_id szone,
+           case when a.category = 'ac' then (select max(m.performed_at) from public.asset_maintenance m where m.asset_id = a.id and m.kind = 'periodic')
+                else (select max(x.performed_at) from public.asset_audits x where x.asset_id = a.id) end last_service,
+           mp.interval_days
+      from public.assets a join public.stores s on s.store_code = a.store_code and s.active
+      left join public.maintenance_plans mp on mp.type_code = a.type_code and mp.active
+     where a.active and (p_category is null or a.category = p_category)
+       and public.can_access_assets(a.store_code, a.category))
+  select id, store_code, sname, szone, category, type_code, label, last_service, interval_days,
+         case when interval_days is null then null
+              when last_service is null then public.cairo_today()
+              else (last_service at time zone 'Africa/Cairo')::date + interval_days end,
+         case when interval_days is null then null
+              else greatest(0, public.cairo_today() - coalesce((last_service at time zone 'Africa/Cairo')::date + interval_days, public.cairo_today())) end,
+         case when interval_days is null then 'no_plan'
+              when last_service is null then 'due'
+              when (last_service at time zone 'Africa/Cairo')::date + interval_days < public.cairo_today() then 'overdue'
+              when (last_service at time zone 'Africa/Cairo')::date + interval_days <= public.cairo_today() + 3 then 'due'
+              else 'ok' end
+    from u
+$$;
+
+-- ── unit history now includes audits ─────────────────────────────────
+create or replace function public.asset_audits_of(p_asset uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'id', x.id, 'week_start', x.week_start, 'condition', x.condition, 'temp', x.temp_reading, 'digital', x.digital_reading,
+      'cleaning', x.cleaning_notes, 'notes', x.notes, 'by', x.performer_name, 'at', x.performed_at,
+      'photos', (select coalesce(jsonb_object_agg(slot, paths), '{}') from (
+                  select ph.slot, jsonb_agg(ph.path order by ph.created_at) paths from public.asset_photos ph
+                   where ph.record_kind = 'audit' and ph.record_id = x.id group by ph.slot) s)
+    ) order by x.performed_at desc), '[]')
+  from public.asset_audits x where x.asset_id = p_asset and public.can_access_asset_id(p_asset)
+$$;
+
+-- the unit's history plus audits and its preventive-maintenance status (asset_history keeps doing the access check)
+create or replace function public.asset_history_full(p_asset uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  return public.asset_history(p_asset) || jsonb_build_object(
+    'audits', public.asset_audits_of(p_asset),
+    'due', (select to_jsonb(d) from public.maintenance_due(null) d where d.asset_id = p_asset));
+end $$;
+
+revoke execute on all functions in schema public from public, anon;
+grant execute on function public.public_settings(), public.login_email(text) to anon, authenticated;
+grant execute on function public.submit_asset_audit(jsonb), public.add_periodic_maintenance(jsonb), public.maintenance_due(text),
+  public.asset_audits_of(uuid), public.asset_history_full(uuid) to authenticated;
+revoke execute on function public._photo_count(jsonb, int, int, text), public._plan_stamp() from authenticated;
+
+-- ===== supabase/migrations/20261212000016_weekly_achievement.sql =====
+-- ═══════════════════════════════════════════════════════════════════
+-- Weekly achievement (Saturday 00:00 → Friday 23:59, Africa/Cairo) and permanent weekly archive.
+--  • Counters "reset" every Saturday because they are computed per week; no record is ever reset.
+--  • fire        : stores inspected this week / active stores assigned to the fire-safety technician
+--  • refrigeration: refrigeration units audited this week / active units in the technician's zones
+--                   (a unit counts for every technician of the zone; done = audited by anyone that week,
+--                    by_me = audited by this technician)
+--  • ac          : AC units with periodic maintenance this week / active AC units in the technician's zones
+--  • weekly_snapshots keeps each finished week as it was (targets change when assignments change).
+--    Captured by capture_weekly_snapshots(): called by the admin archive page for any finished week
+--    not yet captured, and by pg_cron every Saturday 00:05 Cairo when pg_cron is installed.
+-- Safe to run more than once.
+-- ═══════════════════════════════════════════════════════════════════
+
+create table if not exists public.weekly_snapshots (
+  week_start  date not null check (extract(dow from week_start) = 6),
+  staff_id    uuid not null references public.staff(id),
+  discipline  text not null check (discipline in ('fire', 'refrigeration', 'ac')),
+  staff_name  text not null,
+  done        int not null check (done >= 0),
+  by_me       int not null check (by_me >= 0),
+  total       int not null check (total >= 0),
+  zones       text[] not null default '{}',
+  captured_at timestamptz not null default now(),
+  late        boolean not null default false,   -- captured more than a day after the week ended: targets are those of the capture day
+  primary key (week_start, staff_id, discipline)
+);
+alter table public.weekly_snapshots enable row level security;
+drop policy if exists ws_read on public.weekly_snapshots;
+create policy ws_read on public.weekly_snapshots for select to authenticated using (public.is_admin() or staff_id = public.current_staff_id());
+grant select on public.weekly_snapshots to authenticated;
+revoke insert, update, delete on public.weekly_snapshots from authenticated;
+grant all on public.weekly_snapshots to service_role;
+
+-- live numbers for one week (any week; targets use today's assignments)
+create or replace function public._week_rows(p_week date) returns table (
+  staff_id uuid, staff_name text, discipline text, done int, by_me int, total int, zones text[])
+language sql stable security definer set search_path = public as $$
+  with w as (select p_week ws, p_week + 6 we,
+                    (p_week::timestamp at time zone 'Africa/Cairo') t0, ((p_week + 7)::timestamp at time zone 'Africa/Cairo') t1)
+  -- fire safety: stores assigned to the technician
+  select s.id, s.full_name, 'fire',
+         (select count(distinct i.store_code) from public.inspections i, w
+           where i.tech_id = s.id and i.inspection_date between w.ws and w.we)::int,
+         (select count(distinct i.store_code) from public.inspections i, w
+           where i.tech_id = s.id and i.inspection_date between w.ws and w.we)::int,
+         (select count(*) from public.stores st where st.assigned_tech_id = s.id and st.active)::int,
+         coalesce((select array_agg(z.code) from public.zones z where z.id = s.zone_id), '{}')
+    from public.staff s where s.active and s.role::text = 'technician'
+  union all
+  -- refrigeration / AC: units in the zones the technician is assigned to
+  select s.id, s.full_name, zt.discipline,
+         (select count(distinct a.id) from public.assets a join public.stores st on st.store_code = a.store_code and st.active, w
+           where st.zone_id = any(array_agg(zt.zone_id)) and a.active and a.category = zt.discipline
+             and case when zt.discipline = 'ac'
+                      then exists (select 1 from public.asset_maintenance m where m.asset_id = a.id and m.kind = 'periodic' and m.performed_at >= w.t0 and m.performed_at < w.t1)
+                      else exists (select 1 from public.asset_audits x where x.asset_id = a.id and x.week_start = w.ws) end)::int,
+         (select count(distinct a.id) from public.assets a join public.stores st on st.store_code = a.store_code and st.active, w
+           where st.zone_id = any(array_agg(zt.zone_id)) and a.active and a.category = zt.discipline
+             and case when zt.discipline = 'ac'
+                      then exists (select 1 from public.asset_maintenance m where m.asset_id = a.id and m.kind = 'periodic' and m.performed_by = s.id and m.performed_at >= w.t0 and m.performed_at < w.t1)
+                      else exists (select 1 from public.asset_audits x where x.asset_id = a.id and x.performed_by = s.id and x.week_start = w.ws) end)::int,
+         (select count(*) from public.assets a join public.stores st on st.store_code = a.store_code and st.active
+           where st.zone_id = any(array_agg(zt.zone_id)) and a.active and a.category = zt.discipline)::int,
+         array_agg(distinct z.code order by z.code)
+    from public.zone_technicians zt join public.staff s on s.id = zt.staff_id and s.active join public.zones z on z.id = zt.zone_id
+   group by s.id, s.full_name, zt.discipline
+$$;
+
+-- capture finished weeks that are not archived yet (never overwrites an existing snapshot)
+alter table public.weekly_snapshots add column if not exists late boolean not null default false;
+create or replace function public.capture_weekly_snapshots(p_week date default null) returns int
+language plpgsql security definer set search_path = public as $$
+declare v_cur date := public.week_start_of(public.cairo_today()); v_week date; n int := 0; k int;
+begin
+  if auth.uid() is not null and not public.is_admin() then raise exception 'NOT_AUTHORIZED'; end if;
+  -- the requested week, or the last 4 finished weeks (catches up when no scheduler ran)
+  for v_week in
+    select p_week where p_week is not null
+    union select generate_series(v_cur - 28, v_cur - 7, interval '7 days')::date where p_week is null
+  loop
+    if v_week >= v_cur or extract(dow from v_week) <> 6 then continue; end if;
+    insert into public.weekly_snapshots(week_start, staff_id, discipline, staff_name, done, by_me, total, zones, late)
+    select v_week, r.staff_id, r.discipline, r.staff_name, r.done, r.by_me, r.total, r.zones,
+           now() > ((v_week + 8)::timestamp at time zone 'Africa/Cairo')
+      from public._week_rows(v_week) r
+    on conflict do nothing;
+    get diagnostics k = row_count; n := n + k;
+  end loop;
+  return n;
+end $$;
+
+-- the page: current week live, finished weeks from the archive (live as a fallback, flagged)
+create or replace function public.weekly_achievement(p_week date default null) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare v_cur date := public.week_start_of(public.cairo_today()); v_week date := coalesce(p_week, v_cur); me uuid := public.current_staff_id();
+        rows jsonb; archived boolean := false;
+begin
+  if me is null then raise exception 'NOT_AUTHORIZED'; end if;
+  if extract(dow from v_week) <> 6 then v_week := public.week_start_of(v_week); end if;
+  if v_week < v_cur and exists (select 1 from public.weekly_snapshots where week_start = v_week) then
+    archived := true;
+    select coalesce(jsonb_agg(to_jsonb(s) - 'captured_at' - 'week_start' order by s.discipline, s.staff_name), '[]') into rows
+      from public.weekly_snapshots s where s.week_start = v_week and (public.is_admin() or s.staff_id = me);
+  else
+    select coalesce(jsonb_agg(to_jsonb(r) order by r.discipline, r.staff_name), '[]') into rows
+      from public._week_rows(v_week) r where public.is_admin() or r.staff_id = me;
+  end if;
+  return jsonb_build_object('week_start', v_week, 'week_end', v_week + 6, 'current', v_week = v_cur, 'archived', archived, 'rows', rows,
+    'weeks', (select coalesce(jsonb_agg(w order by w desc), '[]') from (select distinct week_start w from public.weekly_snapshots
+               where public.is_admin() or staff_id = me) x));
+end $$;
+
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    -- Friday 22:05 UTC = Saturday 00:05 Cairo in winter, 01:05 in summer time: always after the week ends
+    perform cron.unschedule(jobid) from cron.job where jobname = 'weekly-snapshots';
+    perform cron.schedule('weekly-snapshots', '5 22 * * 5', 'select public.capture_weekly_snapshots()');
+  end if;
+end $$;
+
+revoke execute on all functions in schema public from public, anon;
+grant execute on function public.public_settings(), public.login_email(text) to anon, authenticated;
+grant execute on function public.weekly_achievement(date), public.capture_weekly_snapshots(date) to authenticated;
+revoke execute on function public._week_rows(date) from authenticated;
+
+-- ===== supabase/migrations/20261212000017_admin_notification_monitor.sql =====
+-- Admin control center: the admin can review every in-app notification and whether it was read.
+-- Recipients still see only their own (notif_read). Notifications stay read-only to the app;
+-- only mark_notifications_read() changes read_at, for the caller's own rows. Safe to run more than once.
+drop policy if exists notif_admin_read on public.notifications;
+create policy notif_admin_read on public.notifications for select to authenticated using (public.is_admin());
+
+-- delivery overview per recipient (admin only)
+create or replace function public.notification_overview(p_days int default 30) returns table (
+  recipient_id uuid, recipient_name text, recipient_role text, recipient_active boolean,
+  total bigint, unread bigint, unread_over_24h bigint, last_at timestamptz, last_read_at timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'NOT_AUTHORIZED'; end if;
+  return query
+  select s.id, s.full_name, s.role::text, s.active, count(n.id), count(n.id) filter (where n.read_at is null),
+         count(n.id) filter (where n.read_at is null and n.created_at < now() - interval '24 hours'), max(n.created_at), max(n.read_at)
+    from public.notifications n join public.staff s on s.id = n.recipient_id
+   where n.created_at >= now() - make_interval(days => greatest(1, least(coalesce(p_days, 30), 366)))
+   group by s.id, s.full_name, s.role, s.active
+   order by count(n.id) filter (where n.read_at is null) desc, s.full_name;
+end $$;
+revoke execute on function public.notification_overview(int) from public, anon;
+grant execute on function public.notification_overview(int) to authenticated;
+
+-- ===== supabase/migrations/20261212000018_dashboard_layouts.sql =====
+-- Customizable dashboard: per-user named views (layouts) stored in the database so they follow the user
+-- across devices, plus one admin summary RPC for the refrigeration / AC / notification widgets.
+-- A layout only says which widgets are shown, in which order and size: saving one never touches
+-- operational data. Safe to run more than once.
+
+create table if not exists public.dashboard_layouts (
+  id          uuid primary key default gen_random_uuid(),
+  staff_id    uuid not null references public.staff(id) on delete cascade,
+  name        text not null check (length(trim(name)) between 1 and 60),
+  layout      jsonb not null,
+  is_default  boolean not null default false,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  constraint dashboard_layouts_name_unique unique (staff_id, name)
+);
+create unique index if not exists dashboard_layouts_one_default on public.dashboard_layouts(staff_id) where is_default;
+
+alter table public.dashboard_layouts enable row level security;
+-- read: own views only. No write policy: writes go through the functions below.
+drop policy if exists dash_own_read on public.dashboard_layouts;
+create policy dash_own_read on public.dashboard_layouts for select to authenticated using (staff_id = public.current_staff_id());
+revoke insert, update, delete on public.dashboard_layouts from anon, authenticated;
+grant select on public.dashboard_layouts to authenticated;
+
+-- layout = [{"w": "<widget id>", "size": "s|m|l", "hidden": bool}, ...]; widget ids are checked by shape only, so
+-- a client that does not know a widget (older version) skips it instead of failing.
+create or replace function public._valid_layout(p jsonb) returns boolean language sql immutable as $$
+  select jsonb_typeof(p) = 'array' and jsonb_array_length(p) between 0 and 40
+     and not exists (
+       select 1 from jsonb_array_elements(p) e
+        where jsonb_typeof(e) <> 'object'
+           or coalesce(e->>'w', '') !~ '^[a-z][a-z0-9_]{0,39}$'
+           or coalesce(e->>'size', '') not in ('s', 'm', 'l')
+           or jsonb_typeof(coalesce(e->'hidden', 'false'::jsonb)) <> 'boolean'
+           or (select count(*) from jsonb_object_keys(e)) > 3)
+     and (select count(distinct e->>'w') from jsonb_array_elements(p) e) = jsonb_array_length(p)
+$$;
+
+-- create (p_id null) or update one of the caller's views. Returns the view id.
+create or replace function public.save_dashboard_layout(p_id uuid, p_name text, p_layout jsonb, p_make_default boolean default false)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare me uuid := public.current_staff_id(); vid uuid;
+begin
+  if me is null then raise exception 'NOT_AUTHORIZED'; end if;
+  if p_name is null or length(trim(p_name)) not between 1 and 60 then raise exception 'NAME_REQUIRED'; end if;
+  if p_layout is null or not public._valid_layout(p_layout) then raise exception 'INVALID_LAYOUT'; end if;
+  perform pg_advisory_xact_lock(hashtext('dash:' || me::text));
+  if p_id is null then
+    if (select count(*) from public.dashboard_layouts where staff_id = me) >= 20 then raise exception 'TOO_MANY_VIEWS'; end if;
+    if exists (select 1 from public.dashboard_layouts where staff_id = me and name = trim(p_name)) then raise exception 'NAME_TAKEN'; end if;
+    insert into public.dashboard_layouts(staff_id, name, layout) values (me, trim(p_name), p_layout) returning id into vid;
+  else
+    if exists (select 1 from public.dashboard_layouts where staff_id = me and name = trim(p_name) and id <> p_id) then raise exception 'NAME_TAKEN'; end if;
+    update public.dashboard_layouts set name = trim(p_name), layout = p_layout, updated_at = now()
+     where id = p_id and staff_id = me returning id into vid;
+    if vid is null then raise exception 'NOT_FOUND'; end if;            -- someone else's view looks the same as a missing one
+  end if;
+  if p_make_default or not exists (select 1 from public.dashboard_layouts where staff_id = me and is_default) then
+    update public.dashboard_layouts set is_default = false where staff_id = me and is_default and id <> vid;
+    update public.dashboard_layouts set is_default = true where id = vid;
+  end if;
+  return vid;
+end $$;
+
+create or replace function public.set_default_dashboard_layout(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.current_staff_id();
+begin
+  if me is null then raise exception 'NOT_AUTHORIZED'; end if;
+  perform pg_advisory_xact_lock(hashtext('dash:' || me::text));
+  if not exists (select 1 from public.dashboard_layouts where id = p_id and staff_id = me) then raise exception 'NOT_FOUND'; end if;
+  update public.dashboard_layouts set is_default = false where staff_id = me and is_default and id <> p_id;
+  update public.dashboard_layouts set is_default = true where id = p_id;
+end $$;
+
+-- a view is a personal preference, not a record: the owner may remove it. The next view becomes the default.
+create or replace function public.delete_dashboard_layout(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.current_staff_id(); was boolean;
+begin
+  if me is null then raise exception 'NOT_AUTHORIZED'; end if;
+  perform pg_advisory_xact_lock(hashtext('dash:' || me::text));
+  delete from public.dashboard_layouts where id = p_id and staff_id = me returning is_default into was;
+  if not found then raise exception 'NOT_FOUND'; end if;
+  if was then
+    update public.dashboard_layouts set is_default = true
+     where id = (select id from public.dashboard_layouts where staff_id = me order by created_at limit 1);
+  end if;
+end $$;
+
+-- ── admin summary for refrigeration / AC / notification widgets ─────────────────────────────
+-- Everything is counted from the records; values that cannot be computed are null (never 0).
+create or replace function public.maint_dashboard(p_zone uuid default null) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare res jsonb;
+begin
+  if not public.is_admin() then raise exception 'NOT_AUTHORIZED'; end if;
+  with f as (select * from public.asset_faults where p_zone is null or zone_id = p_zone),
+  prev as (select f.*, lag(reported_at) over (partition by asset_id order by reported_at) prev_at from public.asset_faults f),
+  d as (select * from public.maintenance_due(null) where p_zone is null or zone_id = p_zone)
+  select jsonb_build_object(
+    'faults', jsonb_build_object(
+      'open', (select count(*) from f where status = 'open'),
+      'in_progress', (select count(*) from f where status = 'in_progress'),
+      'resolved_30d', (select count(*) from f where status = 'resolved' and resolved_at >= now() - interval '30 days'),
+      'reported_30d', (select count(*) from f where reported_at >= now() - interval '30 days'),
+      'repeat_30d', (select count(*) from prev where prev_at is not null and reported_at - prev_at <= interval '30 days'
+                       and reported_at >= now() - interval '30 days' and (p_zone is null or zone_id = p_zone)),
+      'avg_resolution_hours', (select round(avg(extract(epoch from resolved_at - reported_at) / 3600)::numeric, 1)
+                                 from f where status = 'resolved' and resolved_at >= now() - interval '90 days'),
+      'resolved_90d', (select count(*) from f where status = 'resolved' and resolved_at >= now() - interval '90 days')),
+    'by_zone', (select coalesce(jsonb_agg(jsonb_build_object('id', z.id, 'code', z.code, 'name_ar', z.name_ar, 'name_en', z.name_en, 'active', x.n) order by x.n desc, z.sort), '[]')
+                  from (select zone_id, count(*) n from f where status <> 'resolved' and zone_id is not null group by zone_id) x join public.zones z on z.id = x.zone_id),
+    'by_type', (select coalesce(jsonb_agg(jsonb_build_object('type_code', type_code, 'active', a, 'last_90d', n) order by a desc, n desc, type_code), '[]')
+                  from (select type_code, count(*) filter (where status <> 'resolved') a, count(*) filter (where reported_at >= now() - interval '90 days') n
+                          from f group by type_code) x where a > 0 or n > 0),
+    'due', (select coalesce(jsonb_object_agg(category, c), '{}') from (
+              select category, jsonb_build_object('units', count(*), 'ok', count(*) filter (where status = 'ok'), 'due', count(*) filter (where status = 'due'),
+                     'overdue', count(*) filter (where status = 'overdue'), 'no_plan', count(*) filter (where status = 'no_plan')) c
+                from d group by category) x),
+    'overdue_units', (select coalesce(jsonb_agg(jsonb_build_object('asset_id', asset_id, 'label', label, 'store_code', store_code, 'store_name', store_name,
+                        'category', category, 'days_overdue', days_overdue, 'status', status) order by status desc, days_overdue desc nulls last), '[]')
+                       from (select * from d where status in ('overdue', 'due') order by status desc, days_overdue desc nulls last limit 8) x),
+    'recent', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'fault_code', fault_code, 'asset_label', asset_label, 'store_code', store_code,
+                 'status', status, 'reported_at', reported_at, 'description', description) order by reported_at desc), '[]')
+                 from (select * from f where status <> 'resolved' order by reported_at desc limit 6) x),
+    'notifications', jsonb_build_object(
+      'unread_24h', (select count(*) from public.notifications where read_at is null and created_at < now() - interval '24 hours'),
+      'recipients_24h', (select count(distinct recipient_id) from public.notifications where read_at is null and created_at < now() - interval '24 hours'),
+      'sent_7d', (select count(*) from public.notifications where created_at >= now() - interval '7 days'))
+  ) into res;
+  return res;
+end $$;
+
+revoke execute on function public._valid_layout(jsonb) from public, anon, authenticated;
+revoke execute on function public.save_dashboard_layout(uuid, text, jsonb, boolean), public.set_default_dashboard_layout(uuid),
+  public.delete_dashboard_layout(uuid), public.maint_dashboard(uuid) from public, anon;
+grant execute on function public.save_dashboard_layout(uuid, text, jsonb, boolean), public.set_default_dashboard_layout(uuid),
+  public.delete_dashboard_layout(uuid), public.maint_dashboard(uuid) to authenticated;

@@ -17,7 +17,19 @@ const Staff = lazy(() => import("./pages/admin/Staff"));
 const Settings = lazy(() => import("./pages/admin/Settings"));
 const Audit = lazy(() => import("./pages/admin/Audit"));
 const Assets = lazy(() => import("./pages/admin/Assets"));
+const Weekly = lazy(() => import("./pages/admin/Weekly"));
+const Due = lazy(() => import("./pages/admin/Due"));
+const Labels = lazy(() => import("./pages/admin/Labels"));
+const NotificationMonitor = lazy(() => import("./pages/admin/Notifications"));
+const BranchPage = lazy(() => import("./pages/admin/Places").then((m) => ({ default: m.BranchPage })));
+const ZonePage = lazy(() => import("./pages/admin/Places").then((m) => ({ default: m.ZonePage })));
 const MaintHome = lazy(() => import("./pages/maint/Home"));
+const ReportFault = lazy(() => import("./pages/maint/ReportFault"));
+const Faults = lazy(() => import("./pages/maint/Faults"));
+const FaultPage = lazy(() => import("./pages/maint/Faults").then((m) => ({ default: m.FaultPage })));
+const AssetHistory = lazy(() => import("./pages/maint/AssetHistory"));
+const Inbox = lazy(() => import("./pages/maint/Inbox"));
+const Service = lazy(() => import("./pages/maint/Service"));
 const MyStores = lazy(() => import("./pages/tech/MyStores"));
 const Inspect = lazy(() => import("./pages/tech/Inspect"));
 
@@ -33,6 +45,8 @@ function Only({ roles, children }: { roles: Role[]; children: ReactNode }) {
 const AdminOnly = ({ children }: { children: ReactNode }) => <Only roles={["admin"]}>{children}</Only>;
 const FireOnly = ({ children }: { children: ReactNode }) => <Only roles={["admin", "technician"]}>{children}</Only>;
 const MaintOnly = ({ children }: { children: ReactNode }) => <Only roles={MAINT_ROLES}>{children}</Only>;
+const FridgeFaults = ({ children }: { children: ReactNode }) => <Only roles={["admin", "branch_manager", "refrigeration_tech"]}>{children}</Only>;
+const MaintOrAdmin = ({ children }: { children: ReactNode }) => <Only roles={["admin", ...MAINT_ROLES]}>{children}</Only>;
 
 export default function App() {
   const { session, staff, loading, mustChangePassword } = useAuth();
@@ -56,10 +70,22 @@ export default function App() {
           <Route path="/admin/settings" element={<AdminOnly><Settings /></AdminOnly>} />
           <Route path="/admin/audit" element={<AdminOnly><Audit /></AdminOnly>} />
           <Route path="/admin/assets" element={<AdminOnly><Assets /></AdminOnly>} />
+          <Route path="/admin/weekly" element={<AdminOnly><Weekly /></AdminOnly>} />
+          <Route path="/admin/due" element={<AdminOnly><Due /></AdminOnly>} />
+          <Route path="/admin/labels" element={<AdminOnly><Labels /></AdminOnly>} />
+          <Route path="/admin/notifications" element={<AdminOnly><NotificationMonitor /></AdminOnly>} />
+          <Route path="/admin/branch/:code" element={<AdminOnly><BranchPage /></AdminOnly>} />
+          <Route path="/admin/zone/:id" element={<AdminOnly><ZonePage /></AdminOnly>} />
           <Route path="/tech" element={<FireOnly><MyStores /></FireOnly>} />
           <Route path="/tech/history" element={<FireOnly><Inspections techMode /></FireOnly>} />
           <Route path="/tech/inspect/:code" element={<FireOnly><Inspect /></FireOnly>} />
           <Route path="/m" element={<MaintOnly><MaintHome /></MaintOnly>} />
+          <Route path="/faults" element={<FridgeFaults><Faults /></FridgeFaults>} />
+          <Route path="/faults/new" element={<Only roles={["branch_manager"]}><ReportFault /></Only>} />
+          <Route path="/faults/:id" element={<FridgeFaults><FaultPage /></FridgeFaults>} />
+          <Route path="/asset/:id" element={<MaintOrAdmin><AssetHistory /></MaintOrAdmin>} />
+          <Route path="/service/:id" element={<Only roles={["admin", "refrigeration_tech", "ac_tech"]}><Service /></Only>} />
+          <Route path="/inbox" element={<MaintOrAdmin><Inbox /></MaintOrAdmin>} />
           <Route path="*" element={<Navigate to={home} replace />} />
         </Routes>
       </Suspense>

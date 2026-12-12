@@ -1,165 +1,189 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
-import { ErrorBox, Kpi, Loading } from "../../components/ui";
+import { Field, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
+import { Icon } from "../../components/icons";
 import { useDashboard, useStoreStatus, useZones } from "../../lib/api";
+import { useWeekly } from "../../lib/maint";
+import { cleanLayout, useDashViewMutations, useDashViews, useMaintDashboard, type DashView, type Size, type Slot } from "../../lib/dashboard";
 import { useI18n, type TKey } from "../../lib/i18n";
-import { EqIcon, useEq } from "../../components/EqIcon";
-import type { StoreStatus, StoreStatusRow, Zone } from "../../lib/types";
 import { addDays } from "../../lib/week";
+import { DEFAULT_LAYOUT, GROUPS, WIDGETS, type Ctx } from "./dashboard/widgets";
 
-const ORDER: StoreStatus[] = ["overdue", "never", "pending", "issues", "ok"];
+const KNOWN = new Set(Object.keys(WIDGETS));
+const SIZES: Size[] = ["s", "m", "l"];
 
+/** Admin dashboard built from widgets. Views (which widgets, order, size, hidden) are saved per user in the database,
+    so they follow the user to every device. Changing a view never changes operational data.
+    URL: ?zone=<id> (filter, kept by every drill-down link) & view=<id>. */
 export default function Dashboard() {
-  const { t, nf, df, lang } = useI18n();
-  const nav = useNavigate();
-  const [zone, setZone] = useState<string>("");
-  const zones = useZones(); const eqm = useEq();
-  const d = useDashboard(zone || null);
-  const stores = useStoreStatus();
-  const zn = (z: { name_ar: string; name_en: string }) => (lang === "ar" ? z.name_ar : z.name_en);
+  const { t, df, lang } = useI18n();
+  const [sp, setSp] = useSearchParams();
+  const zones = useZones();
+  const zoneId = sp.get("zone");
+  const zone = zones.data?.find((z) => z.id === zoneId) ?? null;
+  const fire = useDashboard(zoneId); const maint = useMaintDashboard(zoneId); const stores = useStoreStatus(); const weekly = useWeekly(null);
+  const views = useDashViews(); const mut = useDashViewMutations();
+  const toast = useToast(); const toastErr = useErrorToast(); const { ask, node: confirmNode } = useConfirm();
 
-  const actions = (
-    <select className="input" style={{ width: "auto", minHeight: 40 }} value={zone} onChange={(e) => setZone(e.target.value)} aria-label={t("zone")}>
-      <option value="">{t("allZones")}</option>
-      {zones.data?.map((z) => <option key={z.id} value={z.id}>{zn(z)}</option>)}
-    </select>
+  const view: DashView | null = useMemo(() => {
+    const l = views.data ?? [];
+    return l.find((v) => v.id === sp.get("view")) ?? l.find((v) => v.is_default) ?? l[0] ?? null;
+  }, [views.data, sp]);
+  const saved: Slot[] = useMemo(() => (view ? cleanLayout(view.layout, KNOWN) : DEFAULT_LAYOUT), [view]);
+
+  const [draft, setDraft] = useState<Slot[] | null>(null);     // non-null = edit mode
+  const [preview, setPreview] = useState(false);
+  const [naming, setNaming] = useState<null | "new" | "rename">(null);
+  const editing = draft !== null && !preview;
+  const layout = draft ?? saved;
+  const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
+
+  const setParam = (k: string, v: string | null) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n, { replace: true }); };
+  const ctx: Ctx = { zone, fire, maint, stores, zones: zones.data ?? [], weekly };
+
+  // ── edit operations (all on the draft; nothing is stored until Save) ──
+  const upd = (f: (l: Slot[]) => Slot[]) => setDraft((d) => f([...(d ?? saved)]));
+  const move = (i: number, to: number) => upd((l) => { if (to < 0 || to >= l.length) return l; const [x] = l.splice(i, 1); l.splice(to, 0, x); return l; });
+  const patch = (i: number, p: Partial<Slot>) => upd((l) => { l[i] = { ...l[i], ...p }; return l; });
+  const remove = (i: number) => upd((l) => { l.splice(i, 1); return l; });
+  const add = (w: string) => upd((l) => [...l, { w, size: WIDGETS[w].size, hidden: false }]);
+  const missing = Object.keys(WIDGETS).filter((w) => !layout.some((s) => s.w === w));
+
+  async function save(asNew: string | null) {
+    if (!draft) return;
+    try {
+      const id = await mut.save.mutateAsync({ id: asNew !== null ? null : view?.id ?? null, name: asNew ?? view?.name ?? t("mainView"), layout: draft, makeDefault: asNew === null && !view });
+      setDraft(null); setPreview(false); setNaming(null);
+      if (asNew !== null) setParam("view", id);
+      toast(t("viewSaved"), "ok");
+    } catch (e) { toastErr(e); }
+  }
+  async function cancel() {
+    if (dirty && !(await ask(t("discardChanges")))) return;
+    setDraft(null); setPreview(false);
+  }
+  async function reset() {
+    if (!(await ask(t("resetLayoutQ")))) return;
+    setDraft(DEFAULT_LAYOUT.map((s) => ({ ...s })));
+  }
+  async function deleteView() {
+    if (!view || !(await ask(`${t("deleteViewQ")} «${view.name}»`, true))) return;
+    try { await mut.remove.mutateAsync(view.id); setDraft(null); setPreview(false); setParam("view", null); toast(t("deleted"), "ok"); } catch (e) { toastErr(e); }
+  }
+  async function rename(name: string) {
+    if (!view) return;
+    try { await mut.save.mutateAsync({ id: view.id, name, layout: saved }); setNaming(null); toast(t("viewSaved"), "ok"); } catch (e) { toastErr(e); }
+  }
+
+  // ── drag and drop (mouse / touch-capable browsers); arrow buttons do the same from the keyboard ──
+  const dragFrom = useRef<number | null>(null);
+  const [over, setOver] = useState<number | null>(null);
+
+  const zn = (z: { name_ar: string; name_en: string }) => (lang === "ar" ? z.name_ar : z.name_en);
+  const toolbar = (
+    <div className="dash-tools no-print">
+      <select className="input" value={zoneId ?? ""} onChange={(e) => setParam("zone", e.target.value || null)} aria-label={t("zone")} data-testid="dash-zone">
+        <option value="">{t("allZones")}</option>
+        {zones.data?.map((z) => <option key={z.id} value={z.id}>{zn(z)}</option>)}
+      </select>
+      {!draft && (views.data?.length ?? 0) > 0 && (
+        <select className="input" value={view?.id ?? ""} onChange={(e) => setParam("view", e.target.value)} aria-label={t("view")} data-testid="dash-view">
+          {views.data!.map((v) => <option key={v.id} value={v.id}>{v.name}{v.is_default ? ` (${t("defaultView")})` : ""}</option>)}
+        </select>
+      )}
+      {!draft && <button className="btn" onClick={() => setDraft(saved.map((s) => ({ ...s })))} data-testid="dash-edit"><Icon name="settings" size={16} />{t("customize")}</button>}
+    </div>
   );
 
-  if (d.isLoading) return <Shell title={t("dashboard")} actions={actions}><Loading /></Shell>;
-  if (d.error || !d.data) return <Shell title={t("dashboard")} actions={actions}><ErrorBox error={d.error} onRetry={() => d.refetch()} /></Shell>;
-  const s = d.data;
-  const bs = (k: StoreStatus) => s.by_status[k] ?? 0;
-  const done = bs("ok") + bs("issues");
-  const pct = s.stores ? Math.round((done / s.stores) * 100) : 0;
-  const maxTrend = Math.max(1, ...s.trend.map((w) => w.inspections));
-  const pctFmt = new Intl.NumberFormat(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { style: "percent" });
-  const tiles = (stores.data ?? []).filter((x) => x.active && (!zone || x.zone_id === zone));
-
+  const fw = fire.data;
   return (
-    <Shell title={t("dashboard")} actions={actions}>
-      <p className="muted" style={{ marginTop: -10, marginBottom: 16 }} data-testid="week-range">{t("weekRange")}: {t("weekFrom")} {df(s.week_start)} — {t("weekTo")} {df(s.week_end ?? addDays(s.week_start, 6))}</p>
-      <section className="grid hero">
-        <div className="hero-card" style={{ display: "flex", alignItems: "center", gap: 20 }}>
-          <div className="gauge" style={{ ["--p" as string]: pct }}><div><b className="num">{pctFmt.format(pct / 100)}</b><span className="code">{t("completion")}</span></div></div>
-          <div>
-            <div className="num" style={{ fontSize: 20, fontWeight: 600 }}>{nf(done)} {t("of")} {nf(s.stores)}</div>
-            <p className="muted2" style={{ margin: "4px 0" }}>{t("doneThisWeek")}</p>
-            {s.no_base > 0 && <button className="hero-chip" onClick={() => nav("/admin/equipment?missing=1")}>{nf(s.no_base)} {t("noBase")}</button>}
-          </div>
-        </div>
-        <div className="grid g2">
-          <Kpi dot="issues" label={t("st_issues")} value={bs("issues")} hint={t("doneThisWeek")} onClick={() => nav("/admin/stores?status=issues")} />
-          <Kpi dot="overdue" label={t("st_overdue")} value={bs("overdue")} hint={t("overdueHint")} onClick={() => nav("/admin/stores?status=overdue")} />
-          <Kpi dot="pending" label={t("st_pending")} value={bs("pending") + bs("never")} hint={`${nf(bs("never"))} ${t("st_never")}`} onClick={() => nav("/admin/stores?status=pending")} />
-          <Kpi dot="bad" label={t("openIssues")} value={s.open_issues} hint={`${nf(s.issues_by_priority.critical ?? 0)} ${t("criticalIssues")}`} onClick={() => nav("/admin/issues")} />
-        </div>
-      </section>
+    <Shell title={t("dashboard")} actions={toolbar}>
+      {confirmNode}
+      {fw && <p className="muted" style={{ marginTop: -10, marginBottom: 12 }} data-testid="week-range">{t("weekRange")}: {t("weekFrom")} {df(fw.week_start)} — {t("weekTo")} {df(fw.week_end ?? addDays(fw.week_start, 6))}</p>}
+      {zone && (
+        <nav className="crumbs" aria-label={t("breadcrumb")}>
+          <button className="linklike" onClick={() => setParam("zone", null)}>{t("allZones")}</button><span aria-hidden>›</span>
+          <Link to={`/admin/zone/${zone.id}`} data-testid="dash-zone-crumb">{zn(zone)}</Link>
+        </nav>
+      )}
 
-      <section className="grid g2" style={{ marginTop: 16 }}>
-        <div className="card glass bars">
-          <h3 className="ttl">{t("byZone")}</h3>
-          {s.zones.map((z) => (
-            <div className="row" key={z.id}>
-              <span>{zn(z)}</span>
-              <div className="track"><i style={{ width: `${z.stores ? Math.max(2, (z.done / z.stores) * 100) : 0}%` }} /></div>
-              <span className="num" style={{ textAlign: "end" }}>{nf(z.done)}/{nf(z.stores)}</span>
+      {draft && (
+        <div className="card glass dash-edit no-print" role="region" aria-label={t("customize")} data-testid="dash-editbar">
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <b>{preview ? t("previewing") : t("editingView")}: {view?.name ?? t("mainView")}</b>
+            {dirty && <span className="pill p-warn">{t("unsaved")}</span>}
+            <span style={{ flex: 1 }} />
+            <button className="btn" aria-pressed={preview} onClick={() => setPreview(!preview)} data-testid="dash-preview">{preview ? t("backToEdit") : t("preview")}</button>
+            <button className="btn" onClick={reset} data-testid="dash-reset">{t("resetDefault")}</button>
+            <button className="btn" onClick={cancel} data-testid="dash-cancel">{t("cancel")}</button>
+            <button className="btn" onClick={() => setNaming("new")} data-testid="dash-save-new">{t("saveAsNew")}</button>
+            <button className="btn pri" disabled={mut.save.isPending} onClick={() => save(null)} data-testid="dash-save">{t("save")}</button>
+          </div>
+          {!preview && missing.length > 0 && (
+            <div className="dash-add" data-testid="dash-library">
+              <span className="code">{t("addWidget")}:</span>
+              {GROUPS.map((g) => missing.filter((w) => WIDGETS[w].group === g).map((w) => (
+                <button key={w} className="chip" onClick={() => add(w)} data-testid={`add-${w}`}><Icon name="plus" size={14} />{t(WIDGETS[w].title)}</button>
+              )))}
             </div>
-          ))}
+          )}
+          {!preview && view && (
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button className="btn" onClick={() => setNaming("rename")}>{t("renameView")}</button>
+              {!view.is_default && <button className="btn" onClick={() => mut.makeDefault.mutate(view.id, { onError: toastErr, onSuccess: () => toast(t("viewSaved"), "ok") })} data-testid="dash-make-default">{t("makeDefault")}</button>}
+              <button className="btn danger" onClick={deleteView} data-testid="dash-delete">{t("deleteView")}</button>
+            </div>
+          )}
         </div>
-        <div className="card glass">
-          <h3 className="ttl">{t("trend")}<small><i className="dot d-warn" /> {t("withIssues")}</small></h3>
-          <div className="trend">
-            {s.trend.map((w) => (
-              <div className="b" key={w.week_start} title={`${df(w.week_start)} — ${w.inspections}`}>
-                <b className="num" style={{ color: "var(--ink)" }}>{w.inspections ? nf(w.inspections) : ""}</b>
-                <div className="stack" style={{ height: `${(w.inspections / maxTrend) * 100}%` }}>
-                  <i className="w" style={{ height: `${w.inspections ? (w.with_issues / w.inspections) * 100 : 0}%` }} />
-                  <i style={{ flex: 1 }} />
+      )}
+
+      <div className="dgrid" data-testid="dash-grid">
+        {layout.map((s, i) => {
+          const def = WIDGETS[s.w];
+          if (!def || (s.hidden && !editing)) return null;
+          return (
+            <section key={s.w} className={`card glass widget w-${s.size} ${s.hidden ? "is-hidden" : ""} ${over === i ? "drop" : ""}`} data-testid={`w-${s.w}`} aria-label={t(def.title)}
+              draggable={editing} onDragStart={(e) => { dragFrom.current = i; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", s.w); }}
+              onDragOver={(e) => { if (editing && dragFrom.current !== null) { e.preventDefault(); setOver(i); } }} onDragLeave={() => setOver(null)}
+              onDrop={(e) => { e.preventDefault(); if (dragFrom.current !== null) move(dragFrom.current, i); dragFrom.current = null; setOver(null); }}
+              onDragEnd={() => { dragFrom.current = null; setOver(null); }}>
+              <h3 className="ttl">{editing && <span className="grip" aria-hidden title={t("dragToMove")}>⠿</span>}<Icon name={def.icon} size={16} /> {t(def.title)}
+                {s.hidden && <span className="pill p-none">{t("hiddenW")}</span>}</h3>
+              {editing && (
+                <div className="wtools" role="toolbar" aria-label={`${t("customize")}: ${t(def.title)}`}>
+                  <button className="ib" onClick={() => move(i, i - 1)} disabled={i === 0} aria-label={`${t("moveUp")}: ${t(def.title)}`}>↑</button>
+                  <button className="ib" onClick={() => move(i, i + 1)} disabled={i === layout.length - 1} aria-label={`${t("moveDown")}: ${t(def.title)}`}>↓</button>
+                  <span className="segmini" role="group" aria-label={t("size")}>
+                    {SIZES.map((z) => <button key={z} aria-pressed={s.size === z} onClick={() => patch(i, { size: z })} aria-label={`${t("size")} ${t(`size_${z}` as TKey)}`}>{t(`size_${z}` as TKey)}</button>)}
+                  </span>
+                  <button className="ib" onClick={() => patch(i, { hidden: !s.hidden })} aria-pressed={s.hidden} aria-label={`${s.hidden ? t("show") : t("hide")}: ${t(def.title)}`}>{s.hidden ? "◌" : "●"}</button>
+                  <button className="ib" onClick={() => remove(i)} aria-label={`${t("removeW")}: ${t(def.title)}`} data-testid={`remove-${s.w}`}>×</button>
                 </div>
-                <span className="num">{new Date(w.week_start + "T00:00:00").toLocaleDateString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { day: "numeric", month: "numeric" })}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+              )}
+              <div className={editing ? "wbody inert" : "wbody"}>{def.render(ctx)}</div>
+            </section>
+          );
+        })}
+      </div>
+      {layout.every((s) => s.hidden) && !editing && <p className="muted">{t("noWidgets")} <button className="linklike" onClick={() => setDraft(saved.map((s) => ({ ...s })))}>{t("customize")}</button></p>}
 
-      <section className="grid g2" style={{ marginTop: 16 }}>
-        <div className="card glass bars">
-          <h3 className="ttl">{t("byTech")}</h3>
-          {s.techs.length === 0 && <p className="muted">{t("empty")}</p>}
-          {s.techs.map((x) => (
-            <div className="row" key={x.id}>
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{x.name}</span>
-              <div className="track"><i style={{ width: `${x.stores ? Math.max(2, (x.done / x.stores) * 100) : 0}%` }} /></div>
-              <span className="num" style={{ textAlign: "end" }}>{nf(x.done)}/{nf(x.stores)}</span>
-            </div>
-          ))}
-        </div>
-        <div className="card glass">
-          <h3 className="ttl">{t("byEquipment")}</h3>
-          <div className="rev">
-            {[...(["p6", "co2", "fs", "hc", "al", "fp"] as string[]), ...eqm.types.filter((x) => (x.kind === "count" || x.kind === "check") && x.active).map((x) => x.code)].map((k) => (
-              <div className="r" key={k}><span style={{ display: "inline-flex", gap: 10, alignItems: "center" }}><EqIcon code={k} icon={eqm.icon(k)} size={20} />{eqm.name(k)}</span><b className="num">{nf(s.issues_by_equipment[k] ?? 0)}</b></div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <StoreMap stores={tiles} zones={zones.data ?? []} />
+      {naming && <NameDialog initial={naming === "rename" ? view?.name ?? "" : ""} title={naming === "rename" ? t("renameView") : t("saveAsNew")} busy={mut.save.isPending}
+        onClose={() => setNaming(null)} onSave={(n) => (naming === "rename" ? rename(n) : save(n))} />}
     </Shell>
   );
 }
 
-/* Store map: one compact dot per store, grouped by zone, plus a filter that lists the stores behind a colour. */
-function StoreMap({ stores, zones }: { stores: StoreStatusRow[]; zones: Zone[] }) {
-  const { t, nf, df, lang } = useI18n();
-  const nav = useNavigate();
-  const [f, setF] = useState<StoreStatus | "">("");
-  const count = (k: StoreStatus) => stores.filter((x) => x.status === k).length;
-  const sortS = (l: StoreStatusRow[]) => l.sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status));
-  const groups = [...zones.map((z) => ({ z, list: sortS(stores.filter((x) => x.zone_id === z.id)) })),
-    { z: { id: "none", code: "none", name_ar: t("noZone"), name_en: t("noZone"), sort: 9999, active: true } as Zone, list: sortS(stores.filter((x) => !x.zone_id || !zones.some((z) => z.id === x.zone_id))) }]
-    .filter((g) => g.list.length);
-  const picked = f ? stores.filter((x) => x.status === f) : [];
+function NameDialog({ initial, title, busy, onClose, onSave }: { initial: string; title: string; busy: boolean; onClose: () => void; onSave: (n: string) => void }) {
+  const { t } = useI18n();
+  const [name, setName] = useState(initial);
+  const ok = name.trim().length >= 1 && name.trim().length <= 60;
   return (
-    <section className="card glass" style={{ marginTop: 16 }}>
-      <h3 className="ttl">{t("storeMap")}<small>{nf(stores.length)} {t("stores")}</small></h3>
-      <div className="segpills" role="group" aria-label={t("status")} style={{ marginBottom: 14 }}>
-        <button aria-pressed={f === ""} onClick={() => setF("")}>{t("allStores")} <b className="num">{nf(stores.length)}</b></button>
-        {ORDER.map((k) => (
-          <button key={k} aria-pressed={f === k} onClick={() => setF(f === k ? "" : k)}><i className={`dot d-${k}`} />{t(`st_${k}` as TKey)} <b className="num">{nf(count(k))}</b></button>
-        ))}
-      </div>
-      <div className="zonemap">
-        {groups.map(({ z, list }) => {
-          const done = list.filter((x) => x.status === "ok" || x.status === "issues").length;
-          return (
-            <div key={z.id} className="zone-block">
-              <div className="zone-head"><b>{lang === "ar" ? z.name_ar : z.name_en}</b><span className="code num">{nf(done)}/{nf(list.length)}</span></div>
-              <div className="dots">
-                {list.map((x) => (
-                  <button key={x.store_code} className={`sq s-${x.status} ${f && f !== x.status ? "dim" : ""}`} title={`${x.name} · ${x.store_code} · ${t(`st_${x.status}` as TKey)}`}
-                    aria-label={`${x.name} ${t(`st_${x.status}` as TKey)}`} onClick={() => nav(`/admin/stores?q=${encodeURIComponent(x.store_code)}`)} />
-                ))}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      {f && (
-        <div className="storechips">
-          {picked.length === 0 && <p className="muted">{t("empty")}</p>}
-          {picked.map((x) => (
-            <button key={x.store_code} className="storechip" onClick={() => nav(`/admin/stores?q=${encodeURIComponent(x.store_code)}`)}>
-              <i className={`dot d-${x.status}`} />
-              <span className="nm">{x.name}</span>
-              <span className="code num">{x.store_code}{x.last_date ? ` · ${df(x.last_date)}` : ""}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="legend" style={{ marginTop: 12, marginBottom: 0 }}>{ORDER.map((k) => <span key={k}><i className={`sq s-${k} mini`} />{t(`st_${k}` as TKey)}</span>)}</div>
-    </section>
+    <Modal title={title} onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>{t("cancel")}</button><button className="btn pri" disabled={!ok || busy} onClick={() => onSave(name.trim())} data-testid="view-name-save">{t("save")}</button></>}>
+      <Field label={t("viewName")}>
+        <input className="input" autoFocus maxLength={60} value={name} onChange={(e) => setName(e.target.value)} data-testid="view-name"
+          onKeyDown={(e) => { if (e.key === "Enter" && ok) onSave(name.trim()); }} /></Field>
+    </Modal>
   );
 }

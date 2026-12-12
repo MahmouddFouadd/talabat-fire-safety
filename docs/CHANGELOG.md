@@ -1,5 +1,53 @@
 # CHANGELOG
 
+## 1.14.0 — 2026-12-12 (role dashboards)
+- Branch manager home: KPIs for own-branch refrigeration faults (open, in progress, resolved in 30 days, repeated) and the latest open reports. Each opens the matching filtered list.
+- Refrigeration technician home: the same fault KPIs for own zones, plus overdue / due preventive maintenance. Tapping a due KPI narrows the branch list to those units (`?due=overdue|due`, kept on back); each unit opens its audit form.
+- AC technician home: overdue / due AC units only (no refrigeration fault figures). With no preventive plan it says so instead of showing zeros.
+- Fire-safety technician home: the status chips in the summary open the filtered store list; the filter is kept in the URL.
+- All role figures are counted from what RLS returns to the user. New SQL file 95 pins that scope for every role (11 checks).
+- SQL test helper hardened: a check that evaluates to NULL now fails instead of passing silently (all 325 checks re-run and pass).
+
+## 1.13.0 — 2026-12-12 (customizable, interactive admin dashboard)
+- The admin dashboard is built from widgets: fire-safety completion and KPIs, by zone, weekly trend, by technician, open issues by equipment, store map; refrigeration & AC fault KPIs (open, in progress, repeated within 30 days, average time to resolve), open faults by zone and by unit type, latest open faults; preventive maintenance due (refrigeration and AC, overdue units); weekly achievement of the team; notification health.
+- *Customize*: add from the widget library, remove, reorder (drag and drop, or the ↑ ↓ buttons from the keyboard), resize (S / M / L), hide / show, preview, save, cancel (asks before discarding), reset to the default. Named views: save as new, switch, rename, make default, delete.
+- Views are stored per user in the database (`dashboard_layouts`, migration 18), so they follow the user to every device. RLS: each user reads only their own views; all writes go through `save_dashboard_layout` / `set_default_dashboard_layout` / `delete_dashboard_layout`, which validate the layout and touch nothing else.
+- Every KPI, bar, row and dot opens a filtered list and keeps the dashboard's zone filter: faults (status / zone / type / repeated), stores, issues (new: by equipment), inspections (dates / technician), the new *Preventive maintenance due* list (`/admin/due`), zone and branch pages, unit history. Breadcrumbs back to the dashboard.
+- Figures come from the records only: `maint_dashboard()` (admin only) counts faults, due status and notifications in the database. A value that cannot be computed is shown as "—" (for example average time to resolve with no resolved faults), never as 0. Without preventive plans the due widget says so instead of showing zeros.
+- 35 new SQL checks (tests/sql/90_dashboard_layout_tests.sql), including user isolation, validation, and a fingerprint check that saving / deleting views changed no operational table and wrote no audit entries. 6 new e2e tests and 5 unit tests.
+
+## 1.12.0 — 2026-12-12 (admin control center: QR plates, drill-down, notification monitor)
+- Printable equipment plates per branch (*Equipment plates (QR)*), in the style of the branch metal plates: "DS45 - FR1", "DS45 - Walk in Chiller", "DS45 - Fresh Room", "DS45 - AC 1", with the talabat mart logo and a QR code that opens the unit's history. Scanning needs a signed-in user with access to that unit (RLS still applies). Units can be left out before printing.
+- Drill-down: Zones → zone page (technicians of every discipline, branches with open faults) → branch page (fire-safety status, refrigeration/AC units with due status and open faults, people) → unit history. Breadcrumbs on the new pages.
+- Admin refrigeration-fault list: zone / branch / status filters kept in the URL, CSV export of the filtered rows.
+- Issues and audit-log filters kept in the URL; audit log can be filtered by person (link "Activity" on the staff page).
+- Notification monitor (admin): per recipient total / unread / not opened for 24 h / last read, and every notification with its read state. Notifications are in-app only; there is no SMS / push / e-mail channel yet, so there are no "failed deliveries" to show.
+- Migration 17: the admin can read every notification (`notif_admin_read`); `notification_overview()` is admin-only. Personal inboxes now filter by recipient. Notifications stay read-only to the app.
+- 10 new SQL checks (tests/sql/80_admin_control_tests.sql), 6 new e2e tests (the QR is decoded in the test and must point at the unit).
+
+## 1.11.0 — 2026-12-12 (weekly achievement + permanent weekly archive)
+- Weekly achievement per technician, Saturday 00:00 → Friday 23:59 Cairo: fire safety (stores inspected / assigned), refrigeration (units audited / units in the technician's zones), AC (units with periodic maintenance / AC units in the zones). Technicians sharing a zone share the zone's progress; "by me" shows each one's own work. Counters start again every Saturday because they are computed per week; no record is reset or deleted.
+- `weekly_snapshots`: finished weeks are archived as they were (targets change later when assignments change). Captured by pg_cron (Friday 22:05 UTC, when installed) and by the admin weekly page (catches up the last 4 finished weeks; late captures are marked). Rows cannot be written by the app.
+- Admin *Weekly achievement* page with week navigation and archive; technicians see their own progress on their home page.
+- Inspections list filters are now kept in the URL (drill-down links and "back" keep them).
+- 23 new SQL checks (tests/sql/70_weekly_achievement_tests.sql), 2 new e2e tests.
+
+## 1.10.0 — 2026-12-12 (refrigeration audit, AC periodic maintenance, preventive plans)
+- Refrigeration technician audits a unit following the handwritten sheet: condition (OK / has a problem), refrigerator temperature (text + 1 photo), digital reading (text + 1 photo), periodic maintenance & cleaning (text + 2 photos). Enforced in `submit_asset_audit()`; idempotent; stored per Saturday week. No temperature limits are applied (the sheet defines none). Assumption: "has a problem" needs a description.
+- AC technician records periodic maintenance with a photo only (1–4 photos, optional note) — `add_periodic_maintenance()`.
+- Preventive maintenance: the admin sets "every N days" per unit type (*Refrigeration & AC equipment → Preventive maintenance plans*). No defaults are shipped. `maintenance_due()` gives each unit in the caller's scope its last service, next due date and status (on schedule / due / overdue / no plan).
+- Technician home: units link straight to the audit / service form and are marked due / overdue, with a summary banner. Unit history shows audits with their photos and the due status.
+- 32 new SQL checks (tests/sql/60_audit_ac_plans_tests.sql), 3 new e2e tests.
+
+## 1.9.0 — 2026-12-12 (refrigeration faults, photos, notifications, unit history)
+- Branch manager reports a fault in four steps: refrigerator type (only types registered at the branch) → number → comment → photo (1–4, mandatory). `report_fault()` checks the branch on the server (a manager cannot report for another branch), is idempotent (`client_id`) and records reporter / branch / zone / unit / time from the login, not from the phone.
+- Notifications are stored permanently (`notifications`, read state only): a new fault goes to the zone's refrigeration technicians and every admin (branch, zone, unit, problem, reporter, time); each status change goes to the reporter and the admins. Bell with unread count + inbox page (refreshed every minute and on focus). No push/SMS yet.
+- Refrigeration technician / admin: fault list per scope, start repair, record a repair with photos (`add_repair`, kept as corrective maintenance), resolve (details required), notes. Only an admin reopens; the earlier resolution stays in the log (`asset_fault_events`, never edited).
+- Unit history page (Dashboard/branch → unit): every fault with photos and timeline, every repair, technicians, and analytics — total faults, open, resolved, repeated faults (within 30 days of the previous one), average days between faults, average repair time, last fault. History follows the unit if it moves to another branch.
+- Photos: private Storage bucket `maintenance` (8 MB, JPEG/PNG/WebP), path `<branch>/<unit>/<random>.jpg`, resized to 1600 px on the phone (also drops EXIF/GPS), shown through 1-hour signed links. Storage policies: upload only for units the user may access, view only by whoever may see the unit, delete only by the uploader while the photo is not attached to a record. Failed submissions remove their uploads.
+- All new tables are read-only to the app (RLS select only); every write goes through checked functions. Nothing is deleted.
+- 46 new SQL checks (tests/sql/50_faults_history_tests.sql), 5 new e2e tests; e2e `login()` now waits for the start page (fixes a CI race).
+
 ## 1.8.0 — 2026-12-12 (maintenance roles, zone assignments, equipment registry)
 - New roles: **Branch manager** (linked to one branch), **Refrigeration technician**, **AC technician**. The existing *technician* is the Fire Safety Technician and keeps exactly its old access; fire-safety store access (`can_access_store`) is now limited to admins and fire-safety technicians.
 - `zone_technicians`: many-to-many technician ↔ zone per discipline; 1–2 refrigeration technicians per zone (enforced, race-safe), any number of AC technicians; role must match the discipline. Admin page *Refrigeration & AC equipment → Zone technicians*.

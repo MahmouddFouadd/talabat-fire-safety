@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Loading, StatusPill, useToast } from "../../components/ui";
 import { useInvalidate, useStoreEquipment, useStoreItems, useStoreStatus } from "../../lib/api";
@@ -20,7 +20,10 @@ export default function MyStores() {
   const pinStatus = usePinStatus();
   const [pinOpen, setPinOpen] = useState(false);
   const [pinLater, setPinLater] = useState(() => localStorage.getItem("fs-pin-later") === "1");
-  const [filter, setFilter] = useState<"all" | "todo" | "issues" | "ok">("all");
+  // filter in the URL (?f=todo|issues|ok) so "back" from an inspection keeps it
+  const [sp, setSp] = useSearchParams();
+  const filter = (["todo", "issues", "ok"].includes(sp.get("f") ?? "") ? sp.get("f") : "all") as "all" | "todo" | "issues" | "ok";
+  const setFilter = (f: typeof filter) => setSp(f === "all" ? {} : { f }, { replace: true });
   const [outbox, setOutbox] = useState<OutboxItem[]>([]); const [draftStores, setDraftStores] = useState<Set<string>>(new Set()); const [syncing, setSyncing] = useState(false);
 
   // The database (RLS) already returns exactly the stores this technician may work on —
@@ -80,9 +83,9 @@ export default function MyStores() {
           <div><span className="code">{t("hello")}</span><div style={{ fontSize: 22, fontWeight: 600 }}>{staff?.full_name}</div>
             <span className="code">{t("thisWeek")} · {t("doneOf")} {nf(count("ok") + count("issues"))}/{nf(mine.length)}</span></div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <span className="hero-chip"><i className="dot d-overdue" /><b className="num">{nf(count("overdue") + count("never"))}</b>{t("st_overdue")}</span>
-            <span className="hero-chip"><i className="dot d-pending" /><b className="num">{nf(count("pending"))}</b>{t("pendingShort")}</span>
-            <span className="hero-chip"><i className="dot d-issues" /><b className="num">{nf(count("issues"))}</b>{t("st_issues")}</span>
+            <button className="hero-chip" onClick={() => setFilter("todo")} data-testid="chip-overdue"><i className="dot d-overdue" /><b className="num">{nf(count("overdue") + count("never"))}</b>{t("st_overdue")}</button>
+            <button className="hero-chip" onClick={() => setFilter("todo")}><i className="dot d-pending" /><b className="num">{nf(count("pending"))}</b>{t("pendingShort")}</button>
+            <button className="hero-chip" onClick={() => setFilter("issues")} data-testid="chip-issues"><i className="dot d-issues" /><b className="num">{nf(count("issues"))}</b>{t("st_issues")}</button>
           </div>
         </div>
       </section>

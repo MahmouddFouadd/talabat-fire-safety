@@ -45,3 +45,36 @@ export interface Dashboard {
   techs: { id: string; name: string; stores: number; done: number; overdue: number }[];
   trend: { week_start: string; inspections: number; with_issues: number }[];
 }
+
+/* ── refrigeration faults, repairs, notifications, unit history ── */
+export type FaultStatus = "open" | "in_progress" | "resolved";
+export interface AssetFault {
+  id: string; fault_code: string; asset_id: string; store_code: string; zone_id: string | null; asset_label: string; type_code: AssetType;
+  description: string; status: FaultStatus; reported_by: string | null; reporter_name: string; reported_at: string;
+  resolved_at: string | null; resolved_by: string | null; resolution_notes: string | null; updated_at: string;
+}
+export interface FaultEventRow { id: number; fault_id: string; kind: "reported" | "status" | "note"; from_status: FaultStatus | null; to_status: FaultStatus | null; note: string | null; actor_name: string; actor_role: string; at: string; }
+export interface AssetPhoto { id: string; path: string; asset_id: string; record_kind: "fault" | "maintenance" | "audit"; record_id: string; slot: string; created_at: string; }
+export interface AppNotification { id: number; kind: "fault_new" | "fault_status"; title: string; body: string; fault_id: string | null; asset_id: string | null; store_code: string | null; created_at: string; read_at: string | null; }
+export interface AssetHistory {
+  asset: Asset;
+  store: { store_code: string; name: string; zone_code: string | null; zone_ar: string | null; zone_en: string | null } | null;
+  technicians: string[];
+  stats: { faults: number; open: number; resolved: number; repeats_30d: number; avg_days_between: number | null; avg_resolution_hours: number | null; last_fault_at: string | null; repairs: number; periodic: number };
+  faults: { id: string; code: string; description: string; status: FaultStatus; store_code: string; reporter: string; reported_at: string; resolved_at: string | null; resolution_notes: string | null; photos: string[];
+    events: { kind: string; from: FaultStatus | null; to: FaultStatus | null; note: string | null; actor: string; role: string; at: string }[] }[];
+  maintenance: { id: string; kind: "corrective" | "periodic"; fault_id: string | null; notes: string | null; by: string; at: string; photos: string[] }[];
+}
+
+/* ── refrigeration audit, AC periodic maintenance, preventive plans ── */
+export type DueStatus = "ok" | "due" | "overdue" | "no_plan";
+export interface DueRow { asset_id: string; store_code: string; store_name: string; zone_id: string | null; category: AssetCategory; type_code: AssetType; label: string;
+  last_service: string | null; interval_days: number | null; due_date: string | null; days_overdue: number | null; status: DueStatus; }
+export interface MaintenancePlan { type_code: AssetType; interval_days: number; active: boolean; updated_at: string; }
+export interface AuditEntry { id: string; week_start: string; condition: "ok" | "problem"; temp: string; digital: string; cleaning: string; notes: string | null; by: string; at: string;
+  photos: { temp?: string[]; digital?: string[]; cleaning?: string[] }; }
+export interface AssetHistoryFull extends AssetHistory { audits: AuditEntry[]; due: DueRow | null; }
+
+/* ── weekly achievement ── */
+export interface WeekRow { staff_id: string; staff_name: string; discipline: "fire" | "refrigeration" | "ac"; done: number; by_me: number; total: number; zones: string[]; late?: boolean; }
+export interface WeeklyAchievement { week_start: string; week_end: string; current: boolean; archived: boolean; rows: WeekRow[]; weeks: string[]; }
