@@ -26,7 +26,7 @@ export function useWhen() {
 }
 
 /** Faults list: branch manager → own branch; refrigeration technician → own zones; admin → all (RLS decides).
-    Filters live in the URL (?status=&store=&zone=&asset=&type=&from=&to=&repeat=1) so dashboard links open a filtered list.
+    Filters live in the URL (?status=&store=&zone=&asset=&type=&category=refrigeration|ac&from=&to=&repeat=1) so dashboard links open a filtered list.
     repeat=1: faults reported in the last 30 days on a unit that had another fault in the 30 days before (same rule as maint_dashboard). */
 export default function Faults() {
   const { t, nf } = useI18n();
@@ -35,7 +35,8 @@ export default function Faults() {
   const [sp, setSp] = useSearchParams();
   const status = (sp.get("status") ?? "active") as "all" | "active" | FaultStatus;
   const repeat = sp.get("repeat") === "1";
-  const f = { status: status === "all" || repeat ? null : status, store: sp.get("store"), zone: sp.get("zone"), asset: sp.get("asset"), type: sp.get("type"),
+  const category: "refrigeration" | "ac" | null = sp.get("category") === "ac" ? "ac" : sp.get("category") === "refrigeration" ? "refrigeration" : null;
+  const f = { status: status === "all" || repeat ? null : status, store: sp.get("store"), zone: sp.get("zone"), asset: sp.get("asset"), type: sp.get("type"), category,
     from: repeat ? cairoDaysAgo(60) : sp.get("from"), to: repeat ? null : sp.get("to") };
   const set = (k: string, v: string | null) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n, { replace: true }); };
   const list = useFaults(f);
@@ -74,6 +75,7 @@ export default function Faults() {
             <option value="">{t("branch")}: {t("all")}</option>
             {stores.data?.map((s) => <option key={s.store_code} value={s.store_code}>{s.name} · {s.store_code}</option>)}
           </select>
+          {category && <button className="pill p-info" onClick={() => set("category", null)} data-testid="clear-category">{t(`tab_${category}` as TKey)} ×</button>}
           {f.asset && <button className="pill p-info" onClick={() => set("asset", null)}>{t("oneUnit")} ×</button>}
           {f.type && <button className="pill p-info" onClick={() => set("type", null)} data-testid="clear-type">{t(`t_${f.type}` as TKey)} ×</button>}
           {repeat && <button className="pill p-warn" onClick={() => set("repeat", null)} data-testid="clear-repeat">{t("repeatFaults")} ×</button>}

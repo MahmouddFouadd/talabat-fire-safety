@@ -14,6 +14,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import type { WeeklyAchievement } from "../../../lib/types";
 import { FaultStatusPill, useWhen } from "../../maint/Faults";
 import { pct } from "../Weekly";
+import { errorText } from "../../../lib/errors";
 
 export interface Ctx {
   zone: Zone | null;                                  // dashboard zone filter (null = whole company)
@@ -22,11 +23,19 @@ export interface Ctx {
   stores: UseQueryResult<StoreStatusRow[]>;
   zones: Zone[];
   weekly: UseQueryResult<WeeklyAchievement>;
+  /** dashboard section tab (null = all sections); the maint query is already filtered to refrigeration / AC */
+  disc: Section | null;
 }
+export type Section = "fire" | "refrigeration" | "ac";
+export const SECTIONS: Section[] = ["fire", "refrigeration", "ac"];
+/** refrigeration / AC part of the section filter (null = both) */
+const cat = (c: Ctx) => (c.disc === "refrigeration" || c.disc === "ac" ? c.disc : null);
 export type Group = "overview" | "fire" | "faults" | "maint" | "performance" | "notifications";
 /** which technical area a widget reports on ("all" = cross-discipline); shown as a coloured dot on the card */
 export type WidgetDisc = "all" | "fire" | "cold";
-export interface WidgetDef { title: TKey; group: Group; icon: string; size: Size; disc: WidgetDisc; render: (c: Ctx) => ReactNode }
+export interface WidgetDef { title: TKey; group: Group; icon: string; size: Size; disc: WidgetDisc; render: (c: Ctx) => ReactNode;
+  /** dashboard sections that show this widget (empty = only in "All") */
+  tabs: Section[] }
 
 /** drill-down link that keeps the dashboard zone filter (each list takes the zone in its own form) */
 export function link(path: string, params: Record<string, string | number | null | undefined>, zone: Zone | null, zoneAs: "id" | "code" | null = "id") {
@@ -191,12 +200,12 @@ function FaultKpis({ c }: { c: Ctx }) {
   const { t, nf } = useI18n(); const nav = useNavigate();
   return <Wait q={c.maint}>{(m) => (
     <div className="grid g2">
-      <Kpi dot="bad" label={t("is_open")} value={m.faults.open} hint={t("fridgeFaults")} onClick={() => nav(link("/faults", { status: "open" }, c.zone))} />
-      <Kpi dot="info" label={t("is_in_progress")} value={m.faults.in_progress} onClick={() => nav(link("/faults", { status: "in_progress" }, c.zone))} />
-      <Kpi dot="warn" label={t("repeatFaults")} value={m.faults.repeat_30d} hint={t("repeatHint")} onClick={() => nav(link("/faults", { repeat: 1 }, c.zone))} />
+      <Kpi dot="bad" label={t("is_open")} value={m.faults.open} hint={t(cat(c) ? `tab_${cat(c)}` as TKey : "fridgeFaults")} onClick={() => nav(link("/faults", { status: "open", category: cat(c) }, c.zone))} />
+      <Kpi dot="info" label={t("is_in_progress")} value={m.faults.in_progress} onClick={() => nav(link("/faults", { status: "in_progress", category: cat(c) }, c.zone))} />
+      <Kpi dot="warn" label={t("repeatFaults")} value={m.faults.repeat_30d} hint={t("repeatHint")} onClick={() => nav(link("/faults", { repeat: 1, category: cat(c) }, c.zone))} />
       <Kpi dot="ok" label={t("avgResolution")} value={m.faults.avg_resolution_hours} unit={t("hoursShort")}
         hint={m.faults.avg_resolution_hours === null ? t("noResolved90") : `${nf(m.faults.resolved_90d)} ${t("resolved90")}`}
-        onClick={() => nav(link("/faults", { status: "resolved", from: daysAgo(90) }, c.zone))} />
+        onClick={() => nav(link("/faults", { status: "resolved", from: daysAgo(90), category: cat(c) }, c.zone))} />
     </div>
   )}</Wait>;
 }
@@ -205,7 +214,7 @@ function FaultsByZone({ c }: { c: Ctx }) {
   return <Wait q={c.maint}>{(m) => {
     if (!m.by_zone.length) return <p className="muted">{t("noFaults")}</p>;
     const max = Math.max(...m.by_zone.map((z) => z.active));
-    return <div className="bars">{m.by_zone.map((z) => <BarRow key={z.id} to={link("/faults", { zone: z.id }, null)} label={lang === "ar" ? z.name_ar : z.name_en} value={z.active} max={max} text={nf(z.active)} />)}</div>;
+    return <div className="bars">{m.by_zone.map((z) => <BarRow key={z.id} to={link("/faults", { zone: z.id, category: cat(c) }, null)} label={lang === "ar" ? z.name_ar : z.name_en} value={z.active} max={max} text={nf(z.active)} />)}</div>;
   }}</Wait>;
 }
 function FaultsByType({ c }: { c: Ctx }) {
@@ -235,7 +244,7 @@ function RecentFaults({ c }: { c: Ctx }) {
           <FaultStatusPill s={f.status} />
         </Link>
       ))}
-      <Link className="btn" style={{ justifySelf: "start" }} to={link("/faults", {}, c.zone)}>{t("openList")}</Link>
+      <Link className="btn" style={{ justifySelf: "start" }} to={link("/faults", { category: cat(c) }, c.zone)}>{t("openList")}</Link>
     </div>
   )}</Wait>;
 }
@@ -244,7 +253,7 @@ function RecentFaults({ c }: { c: Ctx }) {
 function MaintDue({ c }: { c: Ctx }) {
   const { t, nf } = useI18n();
   return <Wait q={c.maint}>{(m) => {
-    const cats = (["refrigeration", "ac"] as const).filter((k) => (m.due[k]?.units ?? 0) > 0);
+    const cats = (["refrigeration", "ac"] as const).filter((k) => (!cat(c) || k === cat(c)) && (m.due[k]?.units ?? 0) > 0);
     if (!cats.length) return <p className="muted">{t("noEquipment")}</p>;
     return (
       <div style={{ display: "grid", gap: 10 }}>
@@ -280,17 +289,46 @@ function MaintDue({ c }: { c: Ctx }) {
   }}</Wait>;
 }
 
+/* ── refrigeration / AC: this week's completion (units audited / serviced, each unit once) ── */
+function ColdWeek({ c }: { c: Ctx }) {
+  const { t, nf, lang } = useI18n();
+  return <Wait q={c.maint}>{(m) => {
+    if (!m.week) return <p className="muted" data-testid="needs-migration">{errorText({ code: "PGRST202" }, lang)}</p>;   // database without migration 21
+    const cats = (["refrigeration", "ac"] as const).filter((k) => !cat(c) || k === cat(c));
+    return (
+      <div style={{ display: "grid", gap: 12 }}>
+        {cats.map((k) => {
+          const x = m.week!.by_category[k];
+          const p = x && x.units ? Math.round((100 * Math.min(x.done, x.units)) / x.units) : null;
+          return (
+            <Link key={k} className="drill" to={`/admin/weekly?disc=${k}`} data-testid={`week-${k}`} style={{ display: "grid", gap: 4, color: "inherit", textDecoration: "none" }}>
+              <span style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                <b><Icon name={k === "ac" ? "ac" : "fridge"} size={16} /> {t(`tab_${k}` as TKey)}</b>
+                <b className="num">{p === null ? "—" : `${nf(p)}%`}</b>
+              </span>
+              <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p ?? 0} aria-label={`${t(`tab_${k}` as TKey)} ${p ?? 0}%`}>
+                <i style={{ width: `${p ?? 0}%` }} className={p === null ? "" : p >= 100 ? "b-ok" : p >= 50 ? "b-warn" : "b-bad"} />
+              </div>
+              <span className="code num">{x ? `${nf(x.done)} / ${nf(x.units)} ${t("unitsDoneWeek")}` : t("noEquipment")}</span>
+            </Link>
+          );
+        })}
+      </div>
+    );
+  }}</Wait>;
+}
+
 /* ── performance ── */
 function WeeklyTeam({ c }: { c: Ctx }) {
   const { t, nf } = useI18n();
   return <Wait q={c.weekly}>{(w) => {
-    const rows = w.rows.filter((r) => r.total > 0).map((r) => ({ r, p: pct(r)! })).sort((a, b) => a.p - b.p).slice(0, 8);
+    const rows = w.rows.filter((r) => r.total > 0 && (!c.disc || r.discipline === c.disc)).map((r) => ({ r, p: pct(r)! })).sort((a, b) => a.p - b.p).slice(0, c.disc ? 12 : 8);
     if (!rows.length) return <p className="muted">{t("empty")}</p>;
     return (
       <div className="bars">
-        {rows.map(({ r, p }) => <BarRow key={`${r.staff_id}-${r.discipline}`} to={r.discipline === "fire" ? link("/admin/inspections", { tech: r.staff_id, from: w.week_start, to: w.week_end }, null) : "/admin/weekly"}
+        {rows.map(({ r, p }) => <BarRow key={`${r.staff_id}-${r.discipline}`} to={r.discipline === "fire" ? link("/admin/inspections", { tech: r.staff_id, from: w.week_start, to: w.week_end }, null) : `/admin/weekly?disc=${r.discipline}`}
           label={<><Icon name={r.discipline === "fire" ? "flame" : r.discipline === "ac" ? "ac" : "fridge"} size={14} /> {r.staff_name}</>} value={r.done} max={r.total} text={`${nf(p)}%`} />)}
-        <Link to="/admin/weekly" className="code">{t("weeklyAchievement")} ›</Link>
+        <Link to={c.disc ? `/admin/weekly?disc=${c.disc}` : "/admin/weekly"} className="code">{t("weeklyAchievement")} ›</Link>
       </div>
     );
   }}</Wait>;
@@ -308,21 +346,31 @@ function NotifHealth({ c }: { c: Ctx }) {
 }
 
 export const WIDGETS: Record<string, WidgetDef> = {
-  fire_completion: { title: "completion", group: "overview", icon: "dashboard", size: "m", disc: "fire", render: (c) => <FireCompletion c={c} /> },
-  fire_kpis: { title: "w_fireKpis", group: "overview", icon: "flame", size: "m", disc: "fire", render: (c) => <FireKpis c={c} /> },
-  faults_kpis: { title: "w_faultKpis", group: "faults", icon: "wrench", size: "m", disc: "cold", render: (c) => <FaultKpis c={c} /> },
-  maint_due: { title: "w_maintDue", group: "maint", icon: "timeline", size: "m", disc: "cold", render: (c) => <MaintDue c={c} /> },
-  fire_by_zone: { title: "byZone", group: "fire", icon: "zones", size: "m", disc: "fire", render: (c) => <FireByZone c={c} /> },
-  fire_trend: { title: "trend", group: "fire", icon: "reports", size: "m", disc: "fire", render: (c) => <FireTrend c={c} /> },
-  fire_by_tech: { title: "byTech", group: "performance", icon: "staff", size: "m", disc: "fire", render: (c) => <FireByTech c={c} /> },
-  fire_by_equipment: { title: "byEquipment", group: "fire", icon: "equipment", size: "m", disc: "fire", render: (c) => <FireByEquipment c={c} /> },
-  faults_by_zone: { title: "w_faultsByZone", group: "faults", icon: "zones", size: "m", disc: "cold", render: (c) => <FaultsByZone c={c} /> },
-  faults_by_type: { title: "w_faultsByType", group: "faults", icon: "fridge", size: "m", disc: "cold", render: (c) => <FaultsByType c={c} /> },
-  recent_faults: { title: "w_recentFaults", group: "faults", icon: "issues", size: "m", disc: "cold", render: (c) => <RecentFaults c={c} /> },
-  weekly_team: { title: "weeklyAchievement", group: "performance", icon: "check", size: "m", disc: "all", render: (c) => <WeeklyTeam c={c} /> },
-  notif_health: { title: "notifMonitor", group: "notifications", icon: "bell", size: "m", disc: "all", render: (c) => <NotifHealth c={c} /> },
-  store_map: { title: "storeMap", group: "overview", icon: "stores", size: "l", disc: "fire", render: (c) => <StoreMap c={c} /> },
+  fire_completion: { title: "completion", group: "overview", icon: "dashboard", size: "m", disc: "fire", tabs: ["fire"], render: (c) => <FireCompletion c={c} /> },
+  fire_kpis: { title: "w_fireKpis", group: "overview", icon: "flame", size: "m", disc: "fire", tabs: ["fire"], render: (c) => <FireKpis c={c} /> },
+  cold_week: { title: "w_coldWeek", group: "maint", icon: "check", size: "m", disc: "cold", tabs: ["refrigeration", "ac"], render: (c) => <ColdWeek c={c} /> },
+  faults_kpis: { title: "w_faultKpis", group: "faults", icon: "wrench", size: "m", disc: "cold", tabs: ["refrigeration", "ac"], render: (c) => <FaultKpis c={c} /> },
+  maint_due: { title: "w_maintDue", group: "maint", icon: "timeline", size: "m", disc: "cold", tabs: ["refrigeration", "ac"], render: (c) => <MaintDue c={c} /> },
+  fire_by_zone: { title: "byZone", group: "fire", icon: "zones", size: "m", disc: "fire", tabs: ["fire"], render: (c) => <FireByZone c={c} /> },
+  fire_trend: { title: "trend", group: "fire", icon: "reports", size: "m", disc: "fire", tabs: ["fire"], render: (c) => <FireTrend c={c} /> },
+  fire_by_tech: { title: "byTech", group: "performance", icon: "staff", size: "m", disc: "fire", tabs: ["fire"], render: (c) => <FireByTech c={c} /> },
+  fire_by_equipment: { title: "byEquipment", group: "fire", icon: "equipment", size: "m", disc: "fire", tabs: ["fire"], render: (c) => <FireByEquipment c={c} /> },
+  faults_by_zone: { title: "w_faultsByZone", group: "faults", icon: "zones", size: "m", disc: "cold", tabs: ["refrigeration", "ac"], render: (c) => <FaultsByZone c={c} /> },
+  faults_by_type: { title: "w_faultsByType", group: "faults", icon: "fridge", size: "m", disc: "cold", tabs: ["refrigeration", "ac"], render: (c) => <FaultsByType c={c} /> },
+  recent_faults: { title: "w_recentFaults", group: "faults", icon: "issues", size: "m", disc: "cold", tabs: ["refrigeration", "ac"], render: (c) => <RecentFaults c={c} /> },
+  weekly_team: { title: "weeklyAchievement", group: "performance", icon: "check", size: "m", disc: "all", tabs: ["fire", "refrigeration", "ac"], render: (c) => <WeeklyTeam c={c} /> },
+  notif_health: { title: "notifMonitor", group: "notifications", icon: "bell", size: "m", disc: "all", tabs: [], render: (c) => <NotifHealth c={c} /> },
+  store_map: { title: "storeMap", group: "overview", icon: "stores", size: "l", disc: "fire", tabs: ["fire"], render: (c) => <StoreMap c={c} /> },
 };
+/** a section shows its widgets in the saved order with its week completion and team progress first; widgets of the
+    section missing from the saved view are added at the end so every section is complete. Hidden widgets stay hidden. */
+const PIN = ["fire_completion", "cold_week", "weekly_team"];
+export function sectionLayout(layout: { w: string; size: Size; hidden: boolean }[], s: Section) {
+  const mine = layout.filter((x) => WIDGETS[x.w]?.tabs.includes(s));
+  const extra = Object.keys(WIDGETS).filter((w) => WIDGETS[w].tabs.includes(s) && !layout.some((x) => x.w === w)).map((w) => ({ w, size: WIDGETS[w].size, hidden: false }));
+  const rank = (w: string, i: number) => (PIN.includes(w) ? PIN.indexOf(w) : 100 + i);
+  return [...mine, ...extra].map((x, i) => ({ x, k: rank(x.w, i) })).sort((a, b) => a.k - b.k).map((y) => y.x);
+}
 export const GROUPS: Group[] = ["overview", "fire", "faults", "maint", "performance", "notifications"];
-export const DEFAULT_LAYOUT = ["fire_completion", "faults_kpis", "fire_kpis", "maint_due", "fire_by_zone", "faults_by_zone", "recent_faults", "fire_trend",
+export const DEFAULT_LAYOUT = ["fire_completion", "cold_week", "faults_kpis", "fire_kpis", "maint_due", "fire_by_zone", "faults_by_zone", "recent_faults", "fire_trend",
   "weekly_team", "fire_by_tech", "fire_by_equipment", "notif_health", "store_map"].map((w) => ({ w, size: WIDGETS[w].size, hidden: false }));

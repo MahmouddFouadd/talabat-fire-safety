@@ -43,7 +43,7 @@ export const arExtra = {
   // weekly achievement
   weeklyAchievement: "إنجاز الأسبوع", storesWord: "فرع", byMe: "بإيدي", prevWeek: "الأسبوع اللي فات", nextWeek: "الأسبوع الجاي", currentWeek: "الأسبوع الحالي",
   archivedWeek: "محفوظ في الأرشيف", liveNotArchived: "لسه متحفظش", archive: "الأرشيف", lateCapture: "الأسبوع ده اتحفظ متأخر: الأهداف محسوبة على التعيينات يوم الحفظ.",
-  disc_fire: "السلامة من الحريق", disc_refrigeration: "التبريد", disc_ac: "التكييف", disc_cold: "التبريد والتكييف", disc_all: "عام",
+  tab_all: "الكل", tab_fire: "كهرباء", tab_refrigeration: "تبريد", tab_ac: "تكييف", dashSection: "القسم", w_coldWeek: "نسبة إنجاز الأسبوع", unitsDoneWeek: "معدة اتعملت الأسبوع ده", sectionTabHint: "بيعرض مؤشرات القسم ده بس", disc_fire: "السلامة من الحريق", disc_refrigeration: "التبريد", disc_ac: "التكييف", disc_cold: "التبريد والتكييف", disc_all: "عام",
   sec_general: "عام", sec_fire: "السلامة من الحريق", sec_cold: "التبريد والتكييف", sec_admin: "الإدارة", loginDisciplines: "السلامة من الحريق · التبريد · التكييف", myWeek: "إنجازي الأسبوع ده",
   // admin control center
   labels: "لوحات المعدات (QR)", print: "طباعة", labelsHint: "كل لوحة عليها اسم المعدة بنفس شكل اللوحة المعدن وكود QR بيفتح تاريخ المعدة. اللي يمسح الكود لازم يكون عامل دخول وعنده صلاحية على المعدة.",
@@ -100,7 +100,7 @@ export const enExtra: typeof arExtra = {
   auditTemp: "Temperature", auditDigital: "Digital", auditCleaning: "Maintenance & cleaning",
   weeklyAchievement: "Weekly achievement", storesWord: "stores", byMe: "by me", prevWeek: "Previous week", nextWeek: "Next week", currentWeek: "Current week",
   archivedWeek: "Archived", liveNotArchived: "Not archived yet", archive: "Archive", lateCapture: "This week was archived late: targets use the assignments of the archive day.",
-  disc_fire: "Fire safety", disc_refrigeration: "Refrigeration", disc_ac: "Air conditioning", disc_cold: "Refrigeration & AC", disc_all: "General",
+  tab_all: "All", tab_fire: "Electrical", tab_refrigeration: "Refrigeration", tab_ac: "AC", dashSection: "Section", w_coldWeek: "Week completion", unitsDoneWeek: "units done this week", sectionTabHint: "Shows this section only", disc_fire: "Fire safety", disc_refrigeration: "Refrigeration", disc_ac: "Air conditioning", disc_cold: "Refrigeration & AC", disc_all: "General",
   sec_general: "General", sec_fire: "Fire safety", sec_cold: "Refrigeration & AC", sec_admin: "Administration", loginDisciplines: "Fire safety · Refrigeration · Air conditioning", myWeek: "My progress this week",
   labels: "Equipment plates (QR)", print: "Print", labelsHint: "Each plate shows the unit name in the same style as the metal plate, plus a QR code that opens the unit history. Whoever scans it must be signed in and allowed to see the unit.",
   labelsPick: "Tap a unit to leave it out of, or add it back to, the print", oneUnit: "One unit", activity: "Activity",

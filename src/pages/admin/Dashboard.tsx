@@ -8,21 +8,23 @@ import { useWeekly } from "../../lib/maint";
 import { cleanLayout, useDashViewMutations, useDashViews, useMaintDashboard, type DashView, type Size, type Slot } from "../../lib/dashboard";
 import { useI18n, type TKey } from "../../lib/i18n";
 import { addDays } from "../../lib/week";
-import { DEFAULT_LAYOUT, GROUPS, WIDGETS, type Ctx } from "./dashboard/widgets";
+import { DEFAULT_LAYOUT, GROUPS, SECTIONS, WIDGETS, sectionLayout, type Ctx, type Section } from "./dashboard/widgets";
+import { DISC_ICON } from "../../lib/discipline";
 
 const KNOWN = new Set(Object.keys(WIDGETS));
 const SIZES: Size[] = ["s", "m", "l"];
 
 /** Admin dashboard built from widgets. Views (which widgets, order, size, hidden) are saved per user in the database,
     so they follow the user to every device. Changing a view never changes operational data.
-    URL: ?zone=<id> (filter, kept by every drill-down link) & view=<id>. */
+    URL: ?zone=<id> (filter, kept by every drill-down link) & view=<id> & section=fire|refrigeration|ac (only that section's widgets). */
 export default function Dashboard() {
   const { t, df, lang } = useI18n();
   const [sp, setSp] = useSearchParams();
   const zones = useZones();
   const zoneId = sp.get("zone");
   const zone = zones.data?.find((z) => z.id === zoneId) ?? null;
-  const fire = useDashboard(zoneId); const maint = useMaintDashboard(zoneId); const stores = useStoreStatus(); const weekly = useWeekly(null);
+  const section = (SECTIONS as string[]).includes(sp.get("section") ?? "") ? (sp.get("section") as Section) : null;
+  const fire = useDashboard(zoneId); const maint = useMaintDashboard(zoneId, true, section === "refrigeration" || section === "ac" ? section : null); const stores = useStoreStatus(); const weekly = useWeekly(null);
   const views = useDashViews(); const mut = useDashViewMutations();
   const toast = useToast(); const toastErr = useErrorToast(); const { ask, node: confirmNode } = useConfirm();
 
@@ -40,7 +42,9 @@ export default function Dashboard() {
   const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
 
   const setParam = (k: string, v: string | null) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n, { replace: true }); };
-  const ctx: Ctx = { zone, fire, maint, stores, zones: zones.data ?? [], weekly };
+  const ctx: Ctx = { zone, fire, maint, stores, zones: zones.data ?? [], weekly, disc: draft ? null : section };
+  // a section shows only its own widgets; customizing always works on the whole view
+  const shown = section && !draft ? sectionLayout(layout, section) : layout;
 
   // ── edit operations (all on the draft; nothing is stored until Save) ──
   const upd = (f: (l: Slot[]) => Slot[]) => setDraft((d) => f([...(d ?? saved)]));
@@ -100,6 +104,15 @@ export default function Dashboard() {
   return (
     <Shell title={t("dashboard")} actions={toolbar}>
       {confirmNode}
+      {!draft && (
+        <div className="segpills dash-sections" role="tablist" aria-label={t("dashSection")} style={{ marginBottom: 12 }} data-testid="dash-sections">
+          {([null, ...SECTIONS] as (Section | null)[]).map((s) => (
+            <button key={s ?? "all"} role="tab" aria-selected={section === s} aria-pressed={section === s} onClick={() => setParam("section", s)} data-testid={`section-${s ?? "all"}`}>
+              <Icon name={s ? DISC_ICON[s] : "dashboard"} size={16} />{t(`tab_${s ?? "all"}` as TKey)}
+            </button>
+          ))}
+        </div>
+      )}
       {fw && <p className="muted" style={{ marginTop: -10, marginBottom: 12 }} data-testid="week-range">{t("weekRange")}: {t("weekFrom")} {df(fw.week_start)} — {t("weekTo")} {df(fw.week_end ?? addDays(fw.week_start, 6))}</p>}
       {zone && (
         <nav className="crumbs" aria-label={t("breadcrumb")}>
@@ -138,8 +151,8 @@ export default function Dashboard() {
         </div>
       )}
 
-      <div className="dgrid" data-testid="dash-grid">
-        {layout.map((s, i) => {
+      <div className="dgrid" data-testid="dash-grid" data-disc={section ?? undefined}>
+        {shown.map((s, i) => {
           const def = WIDGETS[s.w];
           if (!def || (s.hidden && !editing)) return null;
           return (
@@ -167,7 +180,7 @@ export default function Dashboard() {
           );
         })}
       </div>
-      {layout.every((s) => s.hidden) && !editing && <p className="muted">{t("noWidgets")} <button className="linklike" onClick={() => setDraft(saved.map((s) => ({ ...s })))}>{t("customize")}</button></p>}
+      {shown.every((s) => s.hidden) && !editing && <p className="muted">{t("noWidgets")} <button className="linklike" onClick={() => setDraft(saved.map((s) => ({ ...s })))}>{t("customize")}</button></p>}
 
       {naming && <NameDialog initial={naming === "rename" ? view?.name ?? "" : ""} title={naming === "rename" ? t("renameView") : t("saveAsNew")} busy={mut.save.isPending}
         onClose={() => setNaming(null)} onSave={(n) => (naming === "rename" ? rename(n) : save(n))} />}

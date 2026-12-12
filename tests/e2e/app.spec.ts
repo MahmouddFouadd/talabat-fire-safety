@@ -556,7 +556,7 @@ test("dashboard layout: edit, save, and it follows the user to a new session", a
   rpcCalls.length = 0; writes.length = 0;
   await login(page, "admin");
   const before = await dashOrder(page);
-  expect(before.slice(0, 4)).toEqual(["w-fire_completion", "w-faults_kpis", "w-fire_kpis", "w-maint_due"]);  // fire and refrigeration/AC interleaved
+  expect(before.slice(0, 4)).toEqual(["w-fire_completion", "w-cold_week", "w-faults_kpis", "w-fire_kpis"]);  // electrical and refrigeration/AC interleaved
   await page.getByTestId("dash-edit").click();
   await page.getByTestId("remove-store_map").click();                                          // remove
   await page.getByRole("button", { name: /لتحت: مؤشرات أعطال التبريد/ }).click();             // reorder with the keyboard-accessible buttons
@@ -619,7 +619,7 @@ test("dashboard named views: save as new, switch, make default, delete", async (
   await login(page, "admin");
   const confirm = () => page.getByRole("dialog").getByRole("button", { name: "تأكيد" }).click();
   await page.getByTestId("dash-edit").click();
-  for (const w of ["fire_completion", "fire_kpis", "maint_due", "fire_by_zone", "fire_trend", "fire_by_tech", "fire_by_equipment", "weekly_team", "notif_health", "store_map"])
+  for (const w of ["fire_completion", "cold_week", "fire_kpis", "maint_due", "fire_by_zone", "fire_trend", "fire_by_tech", "fire_by_equipment", "weekly_team", "notif_health", "store_map"])
     await page.getByTestId(`remove-${w}`).click();
   await page.getByTestId("dash-save-new").click();
   await page.getByTestId("view-name").fill("التبريد");
@@ -808,4 +808,73 @@ test("before the zone-limit migration is applied, the app keeps the limit of 2 a
     await expect.poll(() => writes.find((w) => w.table === "zones" && w.method === "PATCH")?.body).toBeTruthy();
     expect(writes.find((w) => w.table === "zones")!.body).not.toHaveProperty("max_refrigeration_techs");
   } finally { delete missingColumns.zones; }
+});
+
+test("dashboard sections: electrical, refrigeration and AC each show only their own figures and weekly achievement", async ({ page }, info) => {
+  resetDashViews();
+  rpcCalls.length = 0;
+  await login(page, "admin");
+  // All: every section; the whole-company query does not send a category (works before migration 21)
+  await expect(page.getByTestId("w-fire_kpis")).toBeVisible();
+  await expect(page.getByTestId("w-faults_kpis")).toBeVisible();
+  expect(rpcCalls.filter((c) => c.fn === "maint_dashboard").every((c) => !("p_category" in c.body))).toBe(true);
+
+  // Refrigeration
+  await page.getByTestId("section-refrigeration").click();
+  await expect(page).toHaveURL(/section=refrigeration/);
+  await expect(page.getByTestId("w-fire_kpis")).toHaveCount(0);
+  await expect(page.getByTestId("w-store_map")).toHaveCount(0);
+  await expect(page.getByTestId("w-notif_health")).toHaveCount(0);
+  expect((await dashOrder(page)).slice(0, 2)).toEqual(["w-cold_week", "w-weekly_team"]);     // the week first
+  await expect(page.getByTestId("week-refrigeration")).toContainText("4 / 9");
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-dash-refrigeration.png`, fullPage: true });
+  await expect(page.getByTestId("week-ac")).toHaveCount(0);
+  const team = page.getByTestId("w-weekly_team");
+  await expect(team).toContainText("Karim");
+  await expect(team).not.toContainText("Ayman");
+  await expect(team).not.toContainText("Walid");
+  await expect.poll(() => rpcCalls.some((c) => c.fn === "maint_dashboard" && c.body.p_category === "refrigeration")).toBe(true);
+  await page.getByTestId("w-faults_kpis").locator(".kpi").first().click();
+  await expect(page).toHaveURL(/#\/faults\?.*category=refrigeration/);
+  await expect(page.getByTestId("clear-category")).toContainText("تبريد");
+  await page.goBack();
+
+  // AC
+  await page.getByTestId("section-ac").click();
+  await expect(page.getByTestId("week-ac")).toContainText("1 / 2");
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-dash-ac.png`, fullPage: true });
+  await expect(page.getByTestId("week-refrigeration")).toHaveCount(0);
+  await expect(page.getByTestId("w-weekly_team")).toContainText("Walid");
+  await expect(page.getByTestId("w-weekly_team")).not.toContainText("Karim");
+
+  // Electrical (fire safety)
+  await page.getByTestId("section-fire").click();
+  await expect(page.getByTestId("w-fire_kpis")).toBeVisible();
+  await expect(page.getByTestId("w-faults_kpis")).toHaveCount(0);
+  await expect(page.getByTestId("w-cold_week")).toHaveCount(0);
+  await expect(page.getByTestId("w-weekly_team")).toContainText("Ayman");
+  await expect(page.getByTestId("w-weekly_team")).not.toContainText("Karim");
+  expect((await dashOrder(page))[0]).toBe("w-fire_completion");
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-dash-electrical.png`, fullPage: true });
+  await noHorizontalOverflow(page);
+
+  // back to All
+  await page.getByTestId("section-all").click();
+  await expect(page).not.toHaveURL(/section=/);
+  await expect(page.getByTestId("w-faults_kpis")).toBeVisible();
+  await expect(page.getByTestId("w-fire_kpis")).toBeVisible();
+});
+
+test("weekly achievement page filters by section", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("./#/admin/weekly?disc=ac");
+  await expect(page.getByTestId("weekly-ac")).toBeVisible();
+  await expect(page.getByTestId("weekly-fire")).toHaveCount(0);
+  await expect(page.getByTestId("weekly-refrigeration")).toHaveCount(0);
+  await page.getByTestId("wsec-fire").click();
+  await expect(page.getByTestId("weekly-fire")).toBeVisible();
+  await expect(page.getByTestId("weekly-ac")).toHaveCount(0);
+  await page.getByTestId("wsec-all").click();
+  await expect(page.getByTestId("weekly-refrigeration")).toBeVisible();
+  await expect(page.getByTestId("weekly-fire")).toBeVisible();
 });

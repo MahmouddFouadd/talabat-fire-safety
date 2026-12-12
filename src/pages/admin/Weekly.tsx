@@ -36,12 +36,14 @@ export default function Weekly() {
   const w = useWeekly(week);
   const capture = useCaptureWeeks();
   useEffect(() => { capture.mutate(); }, []);   // archive any finished week once per visit
-  const groups = useMemo(() => ORDER.map((d) => ({ d, rows: (w.data?.rows ?? []).filter((r) => r.discipline === d) })).filter((g) => g.rows.length), [w.data]);
+  const disc = (ORDER as readonly string[]).includes(params.get("disc") ?? "") ? (params.get("disc") as (typeof ORDER)[number]) : null;
+  const groups = useMemo(() => ORDER.filter((d) => !disc || d === disc).map((d) => ({ d, rows: (w.data?.rows ?? []).filter((r) => r.discipline === d) })).filter((g) => g.rows.length), [w.data, disc]);
   const title = t("weeklyAchievement");
   if (w.isLoading) return <Shell title={title}><Loading /></Shell>;
   if (w.error || !w.data) return <Shell title={title}><ErrorBox error={w.error} onRetry={() => w.refetch()} /></Shell>;
   const d = w.data;
-  const go = (ws: string | null) => setParams(ws ? { week: ws } : {});
+  const go = (ws: string | null) => { const n = new URLSearchParams(params); if (ws) n.set("week", ws); else n.delete("week"); setParams(n); };
+  const setDisc = (x: string | null) => { const n = new URLSearchParams(params); if (x) n.set("disc", x); else n.delete("disc"); setParams(n, { replace: true }); };
   return (
     <Shell title={title}>
       <div className="card glass" style={{ padding: 12, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
@@ -56,6 +58,11 @@ export default function Weekly() {
             {d.weeks.map((x) => <option key={x} value={x}>{x}</option>)}
           </select>
         )}
+      </div>
+      <div className="segpills" role="group" aria-label={t("dashSection")} style={{ marginBottom: 12 }} data-testid="weekly-sections">
+        {([null, ...ORDER] as ((typeof ORDER)[number] | null)[]).map((x) => (
+          <button key={x ?? "all"} aria-pressed={disc === x} onClick={() => setDisc(x)} data-testid={`wsec-${x ?? "all"}`}>{t(`tab_${x ?? "all"}` as TKey)}</button>
+        ))}
       </div>
       {d.rows.some((r) => r.late) && <div className="banner warn">{t("lateCapture")}</div>}
       {groups.length === 0 ? <Empty /> : groups.map((g) => (

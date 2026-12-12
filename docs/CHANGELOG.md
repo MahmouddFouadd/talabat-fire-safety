@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 1.18.0 — 2026-12-12 (dashboard by section)
+- Admin dashboard: section tabs at the top — All · Electrical · Refrigeration · AC (URL ?section=). A section shows only its own cards, with its week achievement first; "All" is the saved view as before. Customizing always works on the whole view.
+- Week achievement for every section: Electrical = stores inspected this week (as before); Refrigeration = units audited this week; AC = units with periodic maintenance this week (new "Week completion" card, each unit counted once), plus each section's technicians in the team card.
+- Refrigeration and AC are no longer mixed: in their tab, fault KPIs, faults by zone / type, recent faults and preventive maintenance are for that section only; their links open the fault list filtered by section (?category=).
+- Weekly achievement page: section filter (All · Electrical · Refrigeration · AC).
+- Migration 21: maint_dashboard(p_zone, p_category) + this week's completion. Read-only, safe to run again. Until it is applied, "All" keeps working; the section tabs for refrigeration / AC say the database needs the update. SQL file 99 (26 checks).
+
 ## 1.17.0 — 2026-12-12 (technician role title)
 - The "technician" role is now shown as "فني كهرباء / Electrical technician" (was "فني سلامة من الحريق / Fire safety technician") everywhere: staff list and form, the user's own header, notifications and fault history. Display text only: the stored role value stays `technician`, so no database change, accounts and history are untouched.
 

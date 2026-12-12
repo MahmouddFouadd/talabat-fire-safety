@@ -26,16 +26,23 @@ export const missingColumns: Record<string, string[]> = {};
 const me_ = (uid: string) => (fx("staff") as Row[]).find((x) => x.auth_user_id === uid);
 
 /** maint_dashboard computed from the fault / due fixtures with the server's rules (zone filter included) */
-function maintDashboard(zone: string | null) {
+function maintDashboard(zone: string | null, category: string | null = null) {
   const zones = fx("zones") as Row[]; const now = Date.now(); const day = 86400_000;
-  const f = (fx("asset_faults") as Row[]).filter((x) => !zone || x.zone_id === zone);
-  const d = (fx("maintenance_due") as Row[]).filter((x) => !zone || x.zone_id === zone);
+  const catOf = (x: Row) => (x.type_code === "AC" ? "ac" : "refrigeration");   // a fault belongs to its unit's category
+  const f = (fx("asset_faults") as Row[]).filter((x) => (!zone || x.zone_id === zone) && (!category || catOf(x) === category));
+  const d = (fx("maintenance_due") as Row[]).filter((x) => (!zone || x.zone_id === zone) && (!category || x.category === category));
+  // this week's completion: active units (each once); asset_week_done.json = units audited / serviced this week
+  const storeZone = new Map((fx("stores") as Row[]).filter((s) => s.active).map((s) => [String(s.store_code), s.zone_id]));
+  const units = (fx("assets") as Row[]).filter((a) => a.active && storeZone.has(String(a.store_code)) && (!zone || storeZone.get(String(a.store_code)) === zone) && (!category || a.category === category));
+  const doneIds = new Set(fx("asset_week_done") as string[]);
+  const byCategory: Record<string, Row> = {};
+  for (const c of ["refrigeration", "ac"]) { const l = units.filter((a) => a.category === c); if (l.length) byCategory[c] = { units: l.length, done: l.filter((a) => doneIds.has(String(a.id))).length }; }
   const ts = (v: unknown) => Date.parse(String(v));
   const resolved90 = f.filter((x) => x.status === "resolved" && ts(x.resolved_at) >= now - 90 * day);
   const prev = new Map<string, number>(); let repeat = 0;
   for (const x of [...(fx("asset_faults") as Row[])].sort((a, b) => ts(a.reported_at) - ts(b.reported_at))) {
     const p = prev.get(String(x.asset_id));
-    if (p !== undefined && ts(x.reported_at) - p <= 30 * day && ts(x.reported_at) >= now - 30 * day && (!zone || x.zone_id === zone)) repeat++;
+    if (p !== undefined && ts(x.reported_at) - p <= 30 * day && ts(x.reported_at) >= now - 30 * day && (!zone || x.zone_id === zone) && (!category || catOf(x) === category)) repeat++;
     prev.set(String(x.asset_id), ts(x.reported_at));
   }
   const active = f.filter((x) => x.status !== "resolved");
@@ -50,6 +57,7 @@ function maintDashboard(zone: string | null) {
   const notes = fx("notifications") as Row[];
   const unread24 = notes.filter((n) => !n.read_at && ts(n.created_at) < now - day);
   return {
+    category, week: { week_start: "2026-12-12", week_end: "2026-12-18", by_category: byCategory },
     faults: { open: f.filter((x) => x.status === "open").length, in_progress: f.filter((x) => x.status === "in_progress").length,
       resolved_30d: f.filter((x) => x.status === "resolved" && ts(x.resolved_at) >= now - 30 * day).length, reported_30d: f.filter((x) => ts(x.reported_at) >= now - 30 * day).length,
       repeat_30d: repeat, resolved_90d: resolved90.length,
@@ -180,7 +188,8 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
       if (fn === "capture_weekly_snapshots") return json(0);
       if (fn === "maint_dashboard") {
         if (me_(uid)?.role !== "admin") return json({ code: "P0001", message: "NOT_AUTHORIZED" }, 400);
-        return json(maintDashboard((rpcCalls[rpcCalls.length - 1].body.p_zone as string | null) ?? null));
+        const b = rpcCalls[rpcCalls.length - 1].body;
+        return json(maintDashboard((b.p_zone as string | null) ?? null, (b.p_category as string | null) ?? null));
       }
       if (fn === "save_dashboard_layout" || fn === "delete_dashboard_layout" || fn === "set_default_dashboard_layout") {
         const me = me_(uid)!; const b = rpcCalls[rpcCalls.length - 1].body as { p_id: string | null; p_name?: string; p_layout?: unknown; p_make_default?: boolean };

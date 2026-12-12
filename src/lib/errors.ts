@@ -55,6 +55,8 @@ const MSG: Record<string, [string, string]> = {
   WEAK_PASSWORD: ["كلمة المرور ضعيفة: 10 حروف على الأقل وفيها حرف ورقم.", "Weak password: at least 10 characters with a letter and a number."],
   LOGIN_EXISTS: ["المستخدم ده عنده حساب دخول بالفعل.", "This user already has a login."],
   CANNOT_DISABLE_SELF: ["مينفعش توقف حسابك انت.", "You can't deactivate yourself."],
+  PGRST202: ["الجزء ده محتاج تحديث قاعدة البيانات (migration 21). كلّم مدير النظام.", "This part needs a database update (migration 21). Contact the administrator."],
+  INVALID_CATEGORY: ["القسم مش صحيح.", "Invalid section."],
   "23505": ["القيمة دي موجودة قبل كده.", "That value already exists."],
   "23514": ["فيه قيمة خارج الحدود المسموحة.", "A value is outside the allowed range."],
   "42501": ["مش مسموح لك تعمل العملية دي.", "You are not allowed to do this."],

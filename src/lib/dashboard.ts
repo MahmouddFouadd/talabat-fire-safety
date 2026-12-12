@@ -43,9 +43,13 @@ export interface MaintDashboard {
   overdue_units: { asset_id: string; label: string; store_code: string; store_name: string; category: "refrigeration" | "ac"; days_overdue: number | null; status: DueStatus }[];
   recent: { id: string; fault_code: string; asset_label: string; store_code: string; status: FaultStatus; reported_at: string; description: string }[];
   notifications: { unread_24h: number; recipients_24h: number; sent_7d: number };
+  /** migration 21: the discipline the figures are for (null = refrigeration and AC together) and this week's completion */
+  category?: "refrigeration" | "ac" | null;
+  week?: { week_start: string; week_end: string; by_category: Partial<Record<"refrigeration" | "ac", { units: number; done: number }>> };
 }
-export const useMaintDashboard = (zone: string | null, enabled = true) => useQuery({
-  enabled, queryKey: ["maint-dashboard", zone],
-  queryFn: () => q<MaintDashboard>(supabase.rpc("maint_dashboard", { p_zone: zone })),
+export const useMaintDashboard = (zone: string | null, enabled = true, category: "refrigeration" | "ac" | null = null) => useQuery({
+  enabled, queryKey: ["maint-dashboard", zone, category],
+  // p_category is sent only when a discipline is chosen, so the whole-company view keeps working before migration 21 is applied
+  queryFn: () => q<MaintDashboard>(supabase.rpc("maint_dashboard", category ? { p_zone: zone, p_category: category } : { p_zone: zone })),
   refetchInterval: 60_000,
 });
