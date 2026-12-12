@@ -1,20 +1,61 @@
 import { useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
-import { Empty, ErrorBox, Loading } from "../../components/ui";
+import { Empty, ErrorBox, Kpi, Loading } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { useStores, useZones } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
-import { useAssets, useDue, useWeekly, useZoneTechs } from "../../lib/maint";
+import { useAssets, useDue, useFaults, useWeekly, useZoneTechs } from "../../lib/maint";
+import { repeatFaults } from "../../lib/rules";
+import { FaultStatusPill, useWhen } from "./Faults";
 import { Progress } from "../admin/Weekly";
 import { useI18n, type TKey } from "../../lib/i18n";
 import type { Asset } from "../../lib/types";
 
-/** Home of the maintenance roles: the branches they serve and the registered equipment there. */
+const cairoDaysAgo = (n: number) => new Date(Date.now() - n * 86400_000).toLocaleDateString("en-CA", { timeZone: "Africa/Cairo" });
+
+/** Role KPIs (branch manager / refrigeration technician): counted from the faults RLS returns to this user — own branch or own zones. */
+function FaultKpis({ manager }: { manager: boolean }) {
+  const { t } = useI18n(); const nav = useNavigate(); const when = useWhen();
+  const all = useFaults({ status: null });
+  if (all.isLoading) return <Loading />;
+  if (all.error) return <ErrorBox error={all.error} onRetry={() => all.refetch()} />;
+  const l = all.data ?? [];
+  const since = Date.now() - 30 * 86400_000;
+  const open = l.filter((x) => x.status === "open").length; const prog = l.filter((x) => x.status === "in_progress").length;
+  const resolved = l.filter((x) => x.status === "resolved" && x.resolved_at && Date.parse(x.resolved_at) >= since).length;
+  const repeat = repeatFaults(l).length;
+  const latest = l.filter((x) => x.status !== "resolved").slice(0, 3);
+  return (
+    <section style={{ marginBottom: 14 }} data-testid="role-kpis">
+      <div className="grid g4">
+        <Kpi dot="bad" label={t("is_open")} value={open} onClick={() => nav("/faults?status=open")} />
+        <Kpi dot="info" label={t("is_in_progress")} value={prog} onClick={() => nav("/faults?status=in_progress")} />
+        <Kpi dot="ok" label={t("resolved30")} value={resolved} onClick={() => nav(`/faults?status=resolved&from=${cairoDaysAgo(30)}`)} />
+        <Kpi dot="warn" label={t("repeatFaults")} value={repeat} hint={t("repeatHint")} onClick={() => nav("/faults?repeat=1")} />
+      </div>
+      {manager && latest.length > 0 && (
+        <div className="rowlist" style={{ marginTop: 10 }} data-testid="latest-reports">
+          {latest.map((f) => (
+            <Link key={f.id} to={`/faults/${f.id}`} className="rowitem">
+              <span style={{ minWidth: 0 }}><b className="num">{f.asset_label}</b> · {f.description.slice(0, 60)}<br /><span className="code">{when(f.reported_at)}</span></span>
+              <FaultStatusPill s={f.status} />
+            </Link>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Home of the maintenance roles: KPIs of their own scope (each opens the matching list), the branches they serve
+    and the registered equipment there. ?due=overdue|due narrows the units to those needing preventive maintenance. */
 export default function MaintHome() {
   const { t, lang, nf } = useI18n();
   const { staff } = useAuth();
   const role = staff?.role;
+  const [sp, setSp] = useSearchParams();
+  const dueF = sp.get("due") === "overdue" || sp.get("due") === "due" ? (sp.get("due") as "overdue" | "due") : null;
   const stores = useStores(); const assets = useAssets(null); const zones = useZones(); const zt = useZoneTechs();
   const category = role === "ac_tech" ? "ac" : role === "refrigeration_tech" ? "refrigeration" : null;
   const myZones = useMemo(() => (zt.data ?? []).filter((x) => x.staff_id === staff?.id).map((x) => zones.data?.find((z) => z.id === x.zone_id)).filter(Boolean),
@@ -49,19 +90,23 @@ export default function MaintHome() {
           <Progress r={r} mine />
         </section>
       ))}
-      {tech && (counts.overdue > 0 || counts.due > 0) && (
-        <div className={`banner ${counts.overdue ? "bad" : "warn"}`} data-testid="due-summary">
-          {counts.overdue > 0 && <span>{t("due_overdue")}: <b className="num">{nf(counts.overdue)}</b></span>}
-          {counts.due > 0 && <span>{t("due_due")}: <b className="num">{nf(counts.due)}</b></span>}
-        </div>
+      {(role === "branch_manager" || role === "refrigeration_tech") && <FaultKpis manager={role === "branch_manager"} />}
+      {tech && due.data && (
+        due.data.every((d) => d.status === "no_plan") ? <p className="muted" data-testid="due-summary">{t("noPlanSet")} — {t("plans")}</p> : (
+          <div className="grid g2" style={{ marginBottom: 12 }} data-testid="due-summary">
+            <Kpi dot="bad" label={t("due_overdue")} value={counts.overdue} onClick={() => setSp(dueF === "overdue" ? {} : { due: "overdue" })} />
+            <Kpi dot="warn" label={t("due_due")} value={counts.due} hint={t("dueSoonHint")} onClick={() => setSp(dueF === "due" ? {} : { due: "due" })} />
+          </div>
+        )
       )}
+      {dueF && <div className="chips" style={{ marginBottom: 8 }}><button className="pill p-info" onClick={() => setSp({})} data-testid="clear-due">{t(`due_${dueF}` as TKey)} ×</button></div>}
       {role !== "branch_manager" && (
         <p className="muted" data-testid="my-zones">{t("assignedZones")}: {myZones.map((z) => (lang === "ar" ? z!.name_ar : z!.name_en)).join(" · ")}</p>
       )}
       {!stores.data?.length ? <Empty /> : (
         <div className="storelist" data-testid="maint-stores">
-          {stores.data.filter((s) => s.active).map((s) => {
-            const list = byStore.get(s.store_code) ?? [];
+          {stores.data.filter((s) => s.active && (!dueF || (byStore.get(s.store_code) ?? []).some((a) => dueOf.get(a.id)?.status === dueF))).map((s) => {
+            const list = (byStore.get(s.store_code) ?? []).filter((a) => !dueF || dueOf.get(a.id)?.status === dueF);
             return (
               <article key={s.store_code} className="sc">
                 <h3 style={{ margin: 0 }}>{s.name}</h3>

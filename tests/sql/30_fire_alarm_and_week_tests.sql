@@ -4,7 +4,7 @@ reset role; reset request.jwt.claim.sub; reset request.jwt.claim.role;
 create or replace function pg_temp.as_user(uid text) returns void language plpgsql as $$
 begin perform set_config('request.jwt.claim.sub', uid, false); perform set_config('request.jwt.claim.role','authenticated', false); end $$;
 create or replace function pg_temp.expect(ok boolean, msg text) returns void language plpgsql as $$
-begin if not ok then raise exception 'TEST FAILED: %', msg; end if; raise notice 'ok - %', msg; end $$;
+begin if ok is not true then raise exception 'TEST FAILED: %', msg; end if; raise notice 'ok - %', msg; end $$;
 -- payload for a store with no counted equipment: only the alarm matters
 create or replace function pg_temp.pl(store text, client text, al jsonb) returns jsonb language sql as $$
   select jsonb_build_object('client_id', client, 'store_code', store, 'p6', '{"good":0,"dmg":0,"miss":0}'::jsonb, 'co2', '{"good":0,"dmg":0,"miss":0}'::jsonb,
