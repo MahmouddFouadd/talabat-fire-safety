@@ -75,7 +75,8 @@ jobs:
         working-directory: android
         run: |
           chmod +x ./gradlew
-          VERSION_NAME="$VERSION_NAME" VERSION_CODE="$VERSION_CODE" ./gradlew --no-daemon --stacktrace assembleDebug
+          VERSION_NAME="$VERSION_NAME" VERSION_CODE="$VERSION_CODE" \
+            ../scripts/android/gradle-with-retry.sh ./gradlew --no-daemon --stacktrace assembleDebug
 
       - name: Verify package and version
         run: |
@@ -98,7 +99,7 @@ jobs:
             "gitTag": "",
             "buildTimestampUtc": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
             "javaVersion": "$(java -version 2>&1 | head -1 | sed 's/\\"/\\\\\"/g')",
-            "gradleVersion": "$(cd android && ./gradlew --version | sed -n 's/^Gradle \(.*\)$/\1/p' | head -1)",
+            "gradleVersion": "$(cd android && ./gradlew --version | sed -n 's/^Gradle \\(.*\\)$/\\1/p' | head -1)",
             "androidSdkVersion": "${ANDROID_SDK_VERSION}",
             "buildType": "debug"
           }

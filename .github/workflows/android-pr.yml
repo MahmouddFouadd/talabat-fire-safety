@@ -44,6 +44,7 @@ jobs:
           scripts/android/test-version-code.sh
           scripts/android/test-verify-artifacts.sh
           scripts/android/test-emulator-smoke.sh
+          scripts/android/test-gradle-retry.sh
 
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -87,7 +88,8 @@ jobs:
         working-directory: android
         run: |
           chmod +x ./gradlew
-          VERSION_NAME="$VERSION_NAME" VERSION_CODE="$VERSION_CODE" ./gradlew --no-daemon --stacktrace assembleDebug
+          VERSION_NAME="$VERSION_NAME" VERSION_CODE="$VERSION_CODE" \
+            ../scripts/android/gradle-with-retry.sh ./gradlew --no-daemon --stacktrace assembleDebug
 
       - name: Verify debug APK
         run: |
@@ -157,7 +159,8 @@ jobs:
           npx cap sync android
           scripts/android/normalize-gradle-toolchain.sh
           chmod +x android/gradlew
-          VERSION_NAME="0.0.0-smoke.${GITHUB_RUN_ID}" VERSION_CODE="$VERSION_CODE" android/gradlew --project-dir android --no-daemon assembleDebug
+          VERSION_NAME="0.0.0-smoke.${GITHUB_RUN_ID}" VERSION_CODE="$VERSION_CODE" \
+            scripts/android/gradle-with-retry.sh android/gradlew --project-dir android --no-daemon assembleDebug
 
       - name: Launch, install, and smoke test
         timeout-minutes: 20
