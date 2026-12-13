@@ -52,6 +52,13 @@ PATH="$TMP/bin:$PATH" BUNDLE_MANIFEST="$TMP/manifest.xml" "$VERIFY" \
   --version-code 1001002003 \
   --expected-cert-sha256 AABBCC >/dev/null
 
+PATH="$TMP/bin:$PATH" BUNDLE_MANIFEST="$TMP/manifest.xml" "$VERIFY" \
+  --apk "$TMP/app.apk" \
+  --application-id com.talabatmart.firesafety \
+  --version-name v1.2.3 \
+  --version-code 1001002003 \
+  --expected-cert-sha256 AABBCC >/dev/null
+
 sed -i 's/versionCode="1001002003"/versionCode="1001002004"/' "$TMP/manifest.xml"
 if PATH="$TMP/bin:$PATH" BUNDLE_MANIFEST="$TMP/manifest.xml" "$VERIFY" \
   --apk "$TMP/app.apk" \

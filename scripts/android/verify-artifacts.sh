@@ -89,4 +89,6 @@ PY
 fi
 
 echo "Verified Android artifacts: APK package=$actual_id versionName=$actual_version_name versionCode=$actual_version_code"
-[[ -n "$AAB" ]] && echo "Verified signed AAB package/version metadata and matching certificate"
+if [[ -n "$AAB" ]]; then
+  echo "Verified signed AAB package/version metadata and matching certificate"
+fi
