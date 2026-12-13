@@ -142,7 +142,10 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm
-          emulator -accel-check
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          EMULATOR="$SDK_ROOT/emulator/emulator"
+          [[ -x "$EMULATOR" ]] || { echo "::error::Android emulator binary not found at $EMULATOR"; exit 1; }
+          "$EMULATOR" -accel-check
 
       - name: Build debug APK for emulator
         run: |
@@ -199,7 +202,8 @@ jobs:
           adb devices -l > emulator-devices.txt 2>&1 || true
           adb logcat -d -b main -b system -b crash > emulator-logcat.txt || true
           adb shell dumpsys activity activities > emulator-activities.txt || true
-          emulator -accel-check > emulator-accel-check.txt 2>&1 || true
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          "$SDK_ROOT/emulator/emulator" -accel-check > emulator-accel-check.txt 2>&1 || true
 
       - name: Upload emulator diagnostics
         if: failure()
@@ -226,7 +230,7 @@ jobs:
       KEYSTORE_PATH: /tmp/talabat-fire-safety-test-only.keystore
       KEYSTORE_PASSWORD: test-only-store-password
       KEY_ALIAS: test-only
-      KEY_PASSWORD: test-only-key-password
+      KEY_PASSWORD: test-only-store-password
       BUNDLETOOL_PATH: /tmp/talabat-fire-safety-bundletool-all-1.18.1.jar
     steps:
       - name: Check out source
@@ -282,7 +286,7 @@ jobs:
           ANDROID_KEYSTORE_PATH: /tmp/talabat-fire-safety-test-only.keystore
           ANDROID_KEYSTORE_PASSWORD: test-only-store-password
           ANDROID_KEY_ALIAS: test-only
-          ANDROID_KEY_PASSWORD: test-only-key-password
+          ANDROID_KEY_PASSWORD: test-only-store-password
         run: |
           set -euo pipefail
           chmod +x ./gradlew
