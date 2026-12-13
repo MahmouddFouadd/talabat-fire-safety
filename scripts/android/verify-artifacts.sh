@@ -45,9 +45,9 @@ APKSIGNER="$(find_tool apksigner)"
 
 badging="$($AAPT dump badging "$APK")"
 package_line="$(printf '%s\n' "$badging" | grep '^package:')"
-actual_id="$(printf '%s\n' "$package_line" | sed -n "s/.*name='\([^']*\)'.*/\1/p")"
-actual_version_name="$(printf '%s\n' "$package_line" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")"
-actual_version_code="$(printf '%s\n' "$package_line" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p")"
+actual_id="$(printf '%s\n' "$package_line" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
+actual_version_name="$(printf '%s\n' "$package_line" | sed -n "s/.* versionName='\([^']*\)'.*/\1/p")"
+actual_version_code="$(printf '%s\n' "$package_line" | sed -n "s/.* versionCode='\([^']*\)'.*/\1/p")"
 [[ "$actual_id" == "$APPLICATION_ID" ]] || { echo "::error::Application ID mismatch: $actual_id"; exit 1; }
 [[ "$actual_version_name" == "$VERSION_NAME" ]] || { echo "::error::Version name mismatch: $actual_version_name"; exit 1; }
 [[ "$actual_version_code" == "$VERSION_CODE" ]] || { echo "::error::Version code mismatch: $actual_version_code"; exit 1; }

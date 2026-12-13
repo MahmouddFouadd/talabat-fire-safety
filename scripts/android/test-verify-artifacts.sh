@@ -10,7 +10,7 @@ mkdir -p "$TMP/bin"
 cat > "$TMP/bin/aapt" <<'EOF'
 #!/usr/bin/env bash
 cat <<'BADGING'
-package: name='com.talabatmart.firesafety' versionCode='1001002003' versionName='v1.2.3'
+package: name='com.talabatmart.firesafety' versionCode='1001002003' versionName='v1.2.3' platformBuildVersionName='16' platformBuildVersionCode='36'
 BADGING
 EOF
 cat > "$TMP/bin/apksigner" <<'EOF'
