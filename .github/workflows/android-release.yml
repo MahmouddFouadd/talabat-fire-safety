@@ -116,7 +116,8 @@ jobs:
           set -euo pipefail
           trap 'rm -f "$ANDROID_KEYSTORE_PATH"' EXIT
           chmod +x ./gradlew
-          VERSION_NAME="$VERSION_NAME" VERSION_CODE="$VERSION_CODE" ./gradlew --no-daemon --stacktrace assembleRelease bundleRelease
+          VERSION_NAME="$VERSION_NAME" VERSION_CODE="$VERSION_CODE" \
+            ../scripts/android/gradle-with-retry.sh ./gradlew --no-daemon --stacktrace assembleRelease bundleRelease
 
       - name: Download and verify bundletool
         env:

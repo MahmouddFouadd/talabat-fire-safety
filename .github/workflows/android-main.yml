@@ -75,7 +75,8 @@ jobs:
         working-directory: android
         run: |
           chmod +x ./gradlew
-          VERSION_NAME="$VERSION_NAME" VERSION_CODE="$VERSION_CODE" ./gradlew --no-daemon --stacktrace assembleDebug
+          VERSION_NAME="$VERSION_NAME" VERSION_CODE="$VERSION_CODE" \
+            ../scripts/android/gradle-with-retry.sh ./gradlew --no-daemon --stacktrace assembleDebug
 
       - name: Verify package and version
         run: |
