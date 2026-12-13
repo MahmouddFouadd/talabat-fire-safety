@@ -170,52 +170,16 @@ jobs:
           disable-animations: true
           disable-spellchecker: true
           script: |
-            set -euo pipefail
-            adb start-server
-            adb wait-for-device
-            for attempt in $(seq 1 60); do
-              if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == "1" ]]; then
-                break
-              fi
-              if [[ "$attempt" == "60" ]]; then
-                echo "::error::ADB device did not report sys.boot_completed=1"
-                adb devices -l || true
-                adb shell getprop || true
-                exit 1
-              fi
-              sleep 5
-            done
-            adb devices -l
-            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-            adb shell am start -W -n com.talabatmart.firesafety/.MainActivity | tee /tmp/activity-start.txt
-            grep -q 'Status: ok' /tmp/activity-start.txt
-            adb shell dumpsys activity activities | grep -q 'com.talabatmart.firesafety/.MainActivity'
-            sleep 5
-            if adb logcat -d -b crash | grep -q 'FATAL EXCEPTION'; then
-              adb logcat -d -b crash
-              exit 1
-            fi
-
-      - name: Capture emulator logs on failure
-        if: failure()
-        run: |
-          adb devices -l > emulator-devices.txt 2>&1 || true
-          adb logcat -d -b main -b system -b crash > emulator-logcat.txt || true
-          adb shell dumpsys activity activities > emulator-activities.txt || true
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          "$SDK_ROOT/emulator/emulator" -accel-check > emulator-accel-check.txt 2>&1 || true
+            bash scripts/android/emulator-smoke.sh android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload emulator diagnostics
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: android-emulator-diagnostics-${{ github.run_id }}
           if-no-files-found: ignore
           path: |
-            emulator-devices.txt
-            emulator-logcat.txt
-            emulator-activities.txt
-            emulator-accel-check.txt
+            emulator-diagnostics/
 
   test-signed-artifacts:
     name: Test-only signed APK and AAB verification
@@ -232,6 +196,8 @@ jobs:
       KEY_ALIAS: test-only
       KEY_PASSWORD: test-only-store-password
       BUNDLETOOL_PATH: /tmp/talabat-fire-safety-bundletool-all-1.18.1.jar
+      BUNDLETOOL_SHA256: 675786493983787ffa11550bdb7c0715679a44e1643f3ff980a529e9c822595c
+      BUILD_RELEASE_ARTIFACTS: '1'
     steps:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -280,52 +246,19 @@ jobs:
             -dname 'CN=CI test-only, OU=CI, O=Talabat Mart, C=EG'
           chmod 600 "$KEYSTORE_PATH"
 
-      - name: Build test-only signed APK and AAB
-        working-directory: android
-        env:
-          ANDROID_KEYSTORE_PATH: /tmp/talabat-fire-safety-test-only.keystore
-          ANDROID_KEYSTORE_PASSWORD: test-only-store-password
-          ANDROID_KEY_ALIAS: test-only
-          ANDROID_KEY_PASSWORD: test-only-store-password
-        run: |
-          set -euo pipefail
-          chmod +x ./gradlew
-          VERSION_NAME="$VERSION_NAME" VERSION_CODE="$VERSION_CODE" ./gradlew --no-daemon --stacktrace assembleRelease bundleRelease
-
       - name: Download and verify pinned bundletool
         run: |
           set -euo pipefail
-          curl --fail --location --silent --show-error \
+          timeout 120s curl --fail --location --silent --show-error \
             https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar \
             --output "$BUNDLETOOL_PATH"
-          echo "675786493983787ffa11550bdb7c0715679a44e1643f3ff980a529e9c822595c  $BUNDLETOOL_PATH" | sha256sum --check --strict
+          echo "$BUNDLETOOL_SHA256  $BUNDLETOOL_PATH" | sha256sum --check --strict
 
-      - name: Verify test-only APK and AAB metadata and signatures
+      - name: Run real signed-artifact integration tests
         run: |
           set -euo pipefail
-          cert_sha256="$(keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" | sed -n 's/^.*SHA256: *//p' | tr -d ':[:space:]' | head -1)"
-          [[ -n "$cert_sha256" ]] || { echo '::error::Test keystore certificate fingerprint was empty'; exit 1; }
-          scripts/android/verify-artifacts.sh \
-            --apk android/app/build/outputs/apk/release/app-release.apk \
-            --aab android/app/build/outputs/bundle/release/app-release.aab \
-            --application-id "$APPLICATION_ID" \
-            --version-name "$VERSION_NAME" \
-            --version-code "$VERSION_CODE" \
-            --bundletool "$BUNDLETOOL_PATH" \
-            --expected-cert-sha256 "$cert_sha256"
-          if scripts/android/verify-artifacts.sh \
-            --apk android/app/build/outputs/apk/release/app-release.apk \
-            --aab android/app/build/outputs/bundle/release/app-release.aab \
-            --application-id "$APPLICATION_ID" \
-            --version-name "$VERSION_NAME" \
-            --version-code "$((VERSION_CODE + 1))" \
-            --bundletool "$BUNDLETOOL_PATH" \
-            --expected-cert-sha256 "$cert_sha256"; then
-            echo '::error::Incorrect expected metadata was accepted'
-            exit 1
-          fi
-          echo 'Test-only APK/AAB verification and negative metadata check passed.'
+          timeout 900s scripts/android/test-verify-artifacts-integration.sh
 
       - name: Remove temporary test keystore
         if: always()
-        run: rm -f "$KEYSTORE_PATH"
+        run: rm -f "$KEYSTORE_PATH" "$BUNDLETOOL_PATH"

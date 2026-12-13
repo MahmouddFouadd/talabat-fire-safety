@@ -16,7 +16,7 @@ EOF
 cat > "$TMP/bin/apksigner" <<'EOF'
 #!/usr/bin/env bash
 if [[ "$*" == *"--print-certs"* ]]; then
-  echo 'Signer #1 certificate SHA-256 digest: AA:BB:CC'
+  echo "Signer #1 certificate SHA-256 digest: ${APK_CERT:-AA:BB:CC}"
 fi
 EOF
 cat > "$TMP/bin/jarsigner" <<'EOF'
@@ -25,7 +25,7 @@ exit 0
 EOF
 cat > "$TMP/bin/keytool" <<'EOF'
 #!/usr/bin/env bash
-echo 'SHA256: AA:BB:CC'
+echo "SHA256: ${AAB_CERT:-AA:BB:CC}"
 EOF
 cat > "$TMP/bin/java" <<'EOF'
 #!/usr/bin/env bash
@@ -51,6 +51,21 @@ PATH="$TMP/bin:$PATH" BUNDLE_MANIFEST="$TMP/manifest.xml" "$VERIFY" \
   --version-name v1.2.3 \
   --version-code 1001002003 \
   --expected-cert-sha256 AABBCC >/dev/null
+
+if ! mismatch_output="$(PATH="$TMP/bin:$PATH" BUNDLE_MANIFEST="$TMP/manifest.xml" APK_CERT=DD:EE:FF AAB_CERT=AA:BB:CC "$VERIFY" \
+  --apk "$TMP/app.apk" \
+  --aab "$TMP/app.aab" \
+  --bundletool "$TMP/bundletool.jar" \
+  --application-id com.talabatmart.firesafety \
+  --version-name v1.2.3 \
+  --version-code 1001002003 \
+  --expected-cert-sha256 AABBCC 2>&1)"; then
+  printf '%s\n' "$mismatch_output" | grep -q 'APK certificate fingerprint mismatch'
+  printf '%s\n' "$mismatch_output" | grep -q 'AAB certificate fingerprint matched.'
+else
+  echo "Expected APK certificate mismatch to fail" >&2
+  exit 1
+fi
 
 PATH="$TMP/bin:$PATH" BUNDLE_MANIFEST="$TMP/manifest.xml" "$VERIFY" \
   --apk "$TMP/app.apk" \

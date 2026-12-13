@@ -20,7 +20,7 @@ while (($#)); do
     --application-id) APPLICATION_ID="$2"; shift 2 ;;
     --version-name) VERSION_NAME="$2"; shift 2 ;;
     --version-code) VERSION_CODE="$2"; shift 2 ;;
-    --expected-cert-sha256) EXPECTED_CERT="${2//:/}"; shift 2 ;;
+    --expected-cert-sha256) EXPECTED_CERT="$2"; shift 2 ;;
     --bundletool) BUNDLETOOL="$2"; shift 2 ;;
     *) usage ;;
   esac
@@ -29,8 +29,18 @@ done
 [[ "$VERSION_CODE" =~ ^[0-9]+$ ]] || { echo "::error::Android versionCode must be a positive integer"; exit 1; }
 (( VERSION_CODE > 0 && VERSION_CODE <= 2100000000 )) || { echo "::error::Android versionCode must be between 1 and 2100000000"; exit 1; }
 
+normalize_fingerprint() {
+  tr -d '[:space:]:' | tr '[:lower:]' '[:upper:]'
+}
+
+report_failure() {
+  echo "::error::$1"
+  verification_failed=1
+}
+
+verification_failed=0
 for artifact in "$APK" ${AAB:+"$AAB"}; do
-  [[ -s "$artifact" ]] || { echo "::error::Missing or empty artifact: $artifact"; exit 1; }
+  [[ -s "$artifact" ]] || report_failure "Missing or empty artifact: $artifact"
 done
 
 SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
@@ -41,31 +51,66 @@ find_tool() {
 }
 AAPT="$(find_tool aapt)"
 APKSIGNER="$(find_tool apksigner)"
-[[ -n "$AAPT" && -x "$AAPT" ]] || { echo "::error::Android aapt was not found"; exit 1; }
+if [[ -z "$AAPT" || ! -x "$AAPT" ]]; then
+  report_failure 'Android aapt was not found'
+else
+  if badging="$($AAPT dump badging "$APK")"; then
+    package_line="$(printf '%s\n' "$badging" | grep '^package:' || true)"
+    actual_id="$(printf '%s\n' "$package_line" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
+    actual_version_name="$(printf '%s\n' "$package_line" | sed -n "s/.* versionName='\([^']*\)'.*/\1/p")"
+    actual_version_code="$(printf '%s\n' "$package_line" | sed -n "s/.* versionCode='\([^']*\)'.*/\1/p")"
+    [[ "$actual_id" == "$APPLICATION_ID" ]] || report_failure "APK application ID mismatch: $actual_id"
+    [[ "$actual_version_name" == "$VERSION_NAME" ]] || report_failure "APK version name mismatch: $actual_version_name"
+    [[ "$actual_version_code" == "$VERSION_CODE" ]] || report_failure "APK version code mismatch: $actual_version_code"
+  else
+    actual_id=""
+    actual_version_name=""
+    actual_version_code=""
+    report_failure 'Could not read APK metadata with aapt'
+  fi
+fi
 
-badging="$($AAPT dump badging "$APK")"
-package_line="$(printf '%s\n' "$badging" | grep '^package:')"
-actual_id="$(printf '%s\n' "$package_line" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
-actual_version_name="$(printf '%s\n' "$package_line" | sed -n "s/.* versionName='\([^']*\)'.*/\1/p")"
-actual_version_code="$(printf '%s\n' "$package_line" | sed -n "s/.* versionCode='\([^']*\)'.*/\1/p")"
-[[ "$actual_id" == "$APPLICATION_ID" ]] || { echo "::error::Application ID mismatch: $actual_id"; exit 1; }
-[[ "$actual_version_name" == "$VERSION_NAME" ]] || { echo "::error::Version name mismatch: $actual_version_name"; exit 1; }
-[[ "$actual_version_code" == "$VERSION_CODE" ]] || { echo "::error::Version code mismatch: $actual_version_code"; exit 1; }
-
-[[ -n "$APKSIGNER" && -x "$APKSIGNER" ]] || { echo "::error::Android apksigner was not found"; exit 1; }
-"$APKSIGNER" verify --verbose "$APK" >/dev/null
-if [[ -n "$EXPECTED_CERT" ]]; then
-  apk_cert="$($APKSIGNER verify --print-certs "$APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr -d ':[:space:]')"
-  [[ "${apk_cert^^}" == "${EXPECTED_CERT^^}" ]] || { echo "::error::APK certificate fingerprint mismatch"; exit 1; }
+if [[ -z "$APKSIGNER" || ! -x "$APKSIGNER" ]]; then
+  report_failure 'Android apksigner was not found'
+else
+  if "$APKSIGNER" verify --verbose "$APK" >/dev/null; then
+    echo 'APK cryptographic signature verification passed.'
+  else
+    report_failure 'APK cryptographic signature verification failed'
+  fi
+  if [[ -n "$EXPECTED_CERT" ]]; then
+    expected_cert="$(printf '%s' "$EXPECTED_CERT" | normalize_fingerprint)"
+    apk_cert="$("$APKSIGNER" verify --print-certs "$APK" | sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p' | head -1 | normalize_fingerprint)"
+    echo "Expected certificate SHA-256: $expected_cert"
+    echo "APK certificate SHA-256:      $apk_cert"
+    if [[ -z "$apk_cert" ]]; then
+      report_failure 'Could not read the APK signing certificate'
+    elif [[ "$apk_cert" != "$expected_cert" ]]; then
+      report_failure 'APK certificate fingerprint mismatch'
+    else
+      echo 'APK certificate fingerprint matched.'
+    fi
+  fi
 fi
 
 if [[ -n "$AAB" ]]; then
-  [[ -s "$BUNDLETOOL" ]] || { echo "::error::AAB verification requires a non-empty bundletool JAR"; exit 1; }
-  jarsigner -verify -strict "$AAB" >/dev/null
-  manifest_file="$(mktemp)"
-  trap 'rm -f "$manifest_file"' EXIT
-  java -jar "$BUNDLETOOL" dump manifest --bundle "$AAB" > "$manifest_file"
-  python3 - "$manifest_file" "$APPLICATION_ID" "$VERSION_NAME" "$VERSION_CODE" <<'PY'
+  aab_failed=0
+  if [[ ! -s "$BUNDLETOOL" ]]; then
+    report_failure 'AAB verification requires a non-empty bundletool JAR'
+    aab_failed=1
+  fi
+  if ! jarsigner -verify -strict "$AAB" >/dev/null; then
+    report_failure 'AAB cryptographic signature verification failed'
+    aab_failed=1
+  else
+    echo 'AAB cryptographic signature verification passed.'
+  fi
+
+  if [[ "$aab_failed" == "0" ]]; then
+    manifest_file="$(mktemp)"
+    trap 'rm -f "$manifest_file"' EXIT
+    if java -jar "$BUNDLETOOL" dump manifest --bundle "$AAB" > "$manifest_file"; then
+      if python3 - "$manifest_file" "$APPLICATION_ID" "$VERSION_NAME" "$VERSION_CODE" <<'PY'
 import sys
 import xml.etree.ElementTree as ET
 
@@ -81,14 +126,35 @@ if (actual_id, actual_name, actual_code) != (expected_id, expected_name, expecte
         f"package={actual_id!r}, versionName={actual_name!r}, versionCode={actual_code!r}"
     )
 PY
-  aab_cert="$(keytool -printcert -jarfile "$AAB" 2>/dev/null | sed -n 's/^ *SHA256: *//p' | tr -d ':[:space:]' | head -1)"
-  [[ -n "$aab_cert" ]] || { echo "::error::Could not read the AAB signing certificate"; exit 1; }
-  if [[ -n "$EXPECTED_CERT" ]]; then
-    [[ "${aab_cert^^}" == "${EXPECTED_CERT^^}" ]] || { echo "::error::AAB certificate fingerprint mismatch"; exit 1; }
+      then
+        echo 'AAB package/version metadata verification passed.'
+      else
+        report_failure 'AAB package/version metadata verification failed'
+      fi
+    else
+      report_failure 'Could not read AAB manifest with bundletool'
+    fi
+  fi
+
+  if aab_cert="$(keytool -printcert -jarfile "$AAB" 2>/dev/null | sed -n 's/^ *SHA256: *//p' | head -1 | normalize_fingerprint)"; then
+    echo "AAB certificate SHA-256:      $aab_cert"
+    if [[ -z "$aab_cert" ]]; then
+      report_failure 'Could not read the AAB signing certificate'
+    elif [[ -n "$EXPECTED_CERT" && "$aab_cert" != "$(printf '%s' "$EXPECTED_CERT" | normalize_fingerprint)" ]]; then
+      report_failure 'AAB certificate fingerprint mismatch'
+    else
+      echo 'AAB certificate fingerprint matched.'
+    fi
+  else
+    report_failure 'Could not read the AAB signing certificate'
   fi
 fi
 
-echo "Verified Android artifacts: APK package=$actual_id versionName=$actual_version_name versionCode=$actual_version_code"
+if (( verification_failed != 0 )); then
+  exit 1
+fi
+
+echo "Verified Android APK: package=$actual_id versionName=$actual_version_name versionCode=$actual_version_code"
 if [[ -n "$AAB" ]]; then
-  echo "Verified signed AAB package/version metadata and matching certificate"
+  echo 'Verified signed AAB package/version metadata and matching certificate.'
 fi
