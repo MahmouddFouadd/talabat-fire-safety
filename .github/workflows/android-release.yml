@@ -156,7 +156,7 @@ jobs:
             "gitTag": "${GITHUB_REF_NAME}",
             "buildTimestampUtc": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
             "javaVersion": "$(java -version 2>&1 | head -1 | sed 's/\\"/\\\\\"/g')",
-            "gradleVersion": "$(cd android && ./gradlew --version | sed -n 's/^Gradle \\(.*\\)$/\\1/p' | head -1)",
+            "gradleVersion": "$(cd android && ./gradlew --version | sed -n 's/^Gradle \(.*\)$/\1/p' | head -1)",
             "androidSdkVersion": "${ANDROID_SDK_VERSION}",
             "buildType": "release",
             "signingCertificateSha256": "${ANDROID_CERT_SHA256}"
