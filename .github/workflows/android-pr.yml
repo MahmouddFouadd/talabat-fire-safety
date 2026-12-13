@@ -43,6 +43,7 @@ jobs:
           echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
           scripts/android/test-version-code.sh
           scripts/android/test-verify-artifacts.sh
+          scripts/android/test-emulator-smoke.sh
 
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -103,6 +104,8 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+    env:
+      APPLICATION_ID: com.talabatmart.firesafety
     steps:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -145,7 +148,8 @@ jobs:
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           EMULATOR="$SDK_ROOT/emulator/emulator"
           [[ -x "$EMULATOR" ]] || { echo "::error::Android emulator binary not found at $EMULATOR"; exit 1; }
-          "$EMULATOR" -accel-check
+          mkdir -p emulator-diagnostics
+          timeout 30s "$EMULATOR" -accel-check | tee emulator-diagnostics/emulator-accel-check.txt
 
       - name: Build debug APK for emulator
         run: |
@@ -156,6 +160,7 @@ jobs:
           VERSION_NAME="0.0.0-smoke.${GITHUB_RUN_ID}" VERSION_CODE="$VERSION_CODE" android/gradlew --project-dir android --no-daemon assembleDebug
 
       - name: Launch, install, and smoke test
+        timeout-minutes: 20
         uses: reactivecircus/android-emulator-runner@1dcd0090116d15e7c562f8db72807de5e036a4ed # v2.34.0
         with:
           api-level: 35
@@ -170,6 +175,8 @@ jobs:
           disable-animations: true
           disable-spellchecker: true
           script: |
+            # The action runs `script` with /usr/bin/sh; invoke Bash explicitly
+            # so `set -o pipefail` and the strict-mode trap work.
             bash scripts/android/emulator-smoke.sh android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload emulator diagnostics
@@ -245,6 +252,13 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 1 \
             -dname 'CN=CI test-only, OU=CI, O=Talabat Mart, C=EG'
           chmod 600 "$KEYSTORE_PATH"
+
+      - name: Confirm test signing keystore and alias
+        run: |
+          set -euo pipefail
+          [[ -s "$KEYSTORE_PATH" ]] || { echo "::error::Test keystore is missing: $KEYSTORE_PATH"; exit 1; }
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          echo "Gradle release signing uses ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH and ANDROID_KEY_ALIAS=$KEY_ALIAS"
 
       - name: Download and verify pinned bundletool
         run: |
