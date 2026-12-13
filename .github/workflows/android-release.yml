@@ -22,7 +22,6 @@ jobs:
     env:
       APPLICATION_ID: com.talabatmart.firesafety
       VERSION_NAME: ${{ github.ref_name }}
-      VERSION_CODE: ${{ github.run_id }}
       ANDROID_SDK_VERSION: android-36
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -47,6 +46,12 @@ jobs:
             echo "::error::A GitHub Release already exists for $GITHUB_REF_NAME"; exit 1
           fi
           echo "Release source: $GITHUB_SHA"
+
+      - name: Determine and validate Android release version code
+        run: |
+          VERSION_CODE="$(scripts/android/version-code.sh release "$VERSION_NAME")"
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          scripts/android/test-version-code.sh
 
       - name: Verify all release signing secrets
         run: |
@@ -73,14 +78,17 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;35.0.0"
 
       - name: Install npm dependencies and synchronize Capacitor
         run: |
           npm ci
           npm run build
           npx cap sync android
+          scripts/android/normalize-gradle-toolchain.sh
 
       - name: Prepare and validate temporary release keystore
         env:
@@ -104,6 +112,17 @@ jobs:
           chmod +x ./gradlew
           VERSION_NAME="$VERSION_NAME" VERSION_CODE="$VERSION_CODE" ./gradlew --no-daemon --stacktrace assembleRelease bundleRelease
 
+      - name: Download and verify bundletool
+        env:
+          BUNDLETOOL_PATH: ${{ runner.temp }}/bundletool-all-1.18.1.jar
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error \
+            https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar \
+            --output "$BUNDLETOOL_PATH"
+          echo "675786493983787ffa11550bdb7c0715679a44e1643f3ff980a529e9c822595c  $BUNDLETOOL_PATH" | sha256sum --check --strict
+          echo "BUNDLETOOL_PATH=$BUNDLETOOL_PATH" >> "$GITHUB_ENV"
+
       - name: Verify signed release artifacts
         run: |
           scripts/android/verify-artifacts.sh \
@@ -112,6 +131,7 @@ jobs:
             --application-id "$APPLICATION_ID" \
             --version-name "$VERSION_NAME" \
             --version-code "$VERSION_CODE" \
+            --bundletool "$BUNDLETOOL_PATH" \
             --expected-cert-sha256 "$ANDROID_CERT_SHA256"
 
       - name: Create official release files

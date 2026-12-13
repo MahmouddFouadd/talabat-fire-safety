@@ -31,10 +31,18 @@ jobs:
     env:
       APPLICATION_ID: com.talabatmart.firesafety
       VERSION_NAME: 0.0.0-pr.${{ github.event.pull_request.number || github.run_number }}
-      VERSION_CODE: ${{ github.run_id }}
     steps:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Determine and validate Android version code
+        run: |
+          VERSION_CODE="$(scripts/android/version-code.sh pr)"
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          scripts/android/test-version-code.sh
+          scripts/android/test-verify-artifacts.sh
 
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -64,11 +72,16 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;35.0.0"
 
       - name: Synchronize Capacitor
         run: npx cap sync android
+
+      - name: Normalize generated Android toolchain
+        run: scripts/android/normalize-gradle-toolchain.sh
 
       - name: Build debug APK
         working-directory: android
@@ -94,6 +107,14 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Determine and validate smoke-test version code
+        run: |
+          VERSION_CODE="$(scripts/android/version-code.sh smoke)"
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          scripts/android/test-version-code.sh
 
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -111,18 +132,18 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;35.0.0" "platforms;android-35" "system-images;android-35;google_apis;x86_64"
 
       - name: Build debug APK for emulator
         run: |
           npm run build
           npx cap sync android
+          scripts/android/normalize-gradle-toolchain.sh
           chmod +x android/gradlew
-          VERSION_NAME="0.0.0-smoke.${{ github.run_number }}" VERSION_CODE="${{ github.run_number }}" android/gradlew --project-dir android --no-daemon assembleDebug
-
-      - name: Install emulator system image
-        run: sdkmanager "platform-tools" "platforms;android-35" "system-images;android-35;google_apis;x86_64"
+          VERSION_NAME="0.0.0-smoke.${GITHUB_RUN_ID}" VERSION_CODE="$VERSION_CODE" android/gradlew --project-dir android --no-daemon assembleDebug
 
       - name: Launch, install, and smoke test
         uses: reactivecircus/android-emulator-runner@1dcd0090116d15e7c562f8db72807de5e036a4ed # v2.34.0
