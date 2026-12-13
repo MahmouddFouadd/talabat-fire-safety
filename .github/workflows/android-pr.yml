@@ -99,6 +99,13 @@ jobs:
             --version-name "$VERSION_NAME" \
             --version-code "$VERSION_CODE"
 
+      # Real Gradle build against a loopback-only test repository that returns
+      # scripted HTTP 429 and 503 answers. Bounded and isolated; it runs only in
+      # this workflow.
+      - name: Gradle retry integration test (fault injection)
+        timeout-minutes: 8
+        run: scripts/android/test-gradle-retry-integration.sh
+
   emulator-smoke:
     name: Emulator smoke test
     needs: validate
