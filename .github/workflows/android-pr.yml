@@ -74,8 +74,7 @@ jobs:
 
       - name: Install Android SDK packages
         run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+          scripts/android/install-sdk.sh "platform-tools" "platforms;android-36" "build-tools;35.0.0"
 
       - name: Synchronize Capacitor
         run: npx cap sync android
@@ -134,8 +133,7 @@ jobs:
 
       - name: Install Android SDK packages
         run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platform-tools" "platforms;android-36" "build-tools;35.0.0" "platforms;android-35" "system-images;android-35;google_apis;x86_64"
+          scripts/android/install-sdk.sh "platform-tools" "platforms;android-36" "build-tools;35.0.0" "platforms;android-35" "system-images;android-35;google_apis;x86_64"
 
       - name: Build debug APK for emulator
         run: |

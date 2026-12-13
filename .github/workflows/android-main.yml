@@ -60,8 +60,7 @@ jobs:
 
       - name: Install Android SDK packages
         run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+          scripts/android/install-sdk.sh "platform-tools" "platforms;android-36" "build-tools;35.0.0"
 
       - name: Install npm dependencies
         run: npm ci
