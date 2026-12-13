@@ -97,8 +97,15 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           chmod 600 "$KEYSTORE_PATH"
           keytool -list -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
-          cert=$(keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | sed -n 's/^.*SHA256: *//p' | tr -d ':[:space:]' | head -1)
-          [[ -n "$cert" ]] || { echo "::error::Could not read the expected signing certificate"; exit 1; }
+          # Export the certificate from the exact keystore and alias Gradle uses
+          # and hash the DER bytes. Do not scrape keytool text output.
+          cert_der="$(mktemp)"
+          trap 'rm -f "$cert_der"' EXIT
+          keytool -exportcert -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+            -alias "$ANDROID_KEY_ALIAS" -file "$cert_der" >/dev/null
+          cert="$(sha256sum "$cert_der" | awk '{print $1}' | tr '[:lower:]' '[:upper:]')"
+          [[ "$cert" =~ ^[0-9A-F]{64}$ ]] || { echo "::error::Could not read the expected signing certificate"; exit 1; }
+          echo "Expected signing certificate SHA-256: $cert"
           echo "ANDROID_CERT_SHA256=$cert" >> "$GITHUB_ENV"
 
       - name: Build signed release APK and AAB
