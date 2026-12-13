@@ -1,0 +1,159 @@
+name: Android PR validation
+
+on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'capacitor.config.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'vite.config.ts'
+      - 'tsconfig.json'
+      - '.github/workflows/android-pr.yml'
+      - 'scripts/android/**'
+  workflow_dispatch:
+
+concurrency:
+  group: android-pr-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Build and validate debug APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      APPLICATION_ID: com.talabatmart.firesafety
+      VERSION_NAME: 0.0.0-pr.${{ github.event.pull_request.number || github.run_number }}
+      VERSION_CODE: ${{ github.run_id }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Production web build
+        run: npm run build
+
+      - name: Set up Java
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+
+      - name: Synchronize Capacitor
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x ./gradlew
+          VERSION_NAME="$VERSION_NAME" VERSION_CODE="$VERSION_CODE" ./gradlew --no-daemon --stacktrace assembleDebug
+
+      - name: Verify debug APK
+        run: |
+          scripts/android/verify-artifacts.sh \
+            --apk android/app/build/outputs/apk/debug/app-debug.apk \
+            --application-id "$APPLICATION_ID" \
+            --version-name "$VERSION_NAME" \
+            --version-code "$VERSION_CODE"
+
+  emulator-smoke:
+    name: Emulator smoke test
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Set up Java
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+
+      - name: Build debug APK for emulator
+        run: |
+          npm run build
+          npx cap sync android
+          chmod +x android/gradlew
+          VERSION_NAME="0.0.0-smoke.${{ github.run_number }}" VERSION_CODE="${{ github.run_number }}" android/gradlew --project-dir android --no-daemon assembleDebug
+
+      - name: Install emulator system image
+        run: sdkmanager "platform-tools" "platforms;android-35" "system-images;android-35;google_apis;x86_64"
+
+      - name: Launch, install, and smoke test
+        uses: reactivecircus/android-emulator-runner@1dcd0090116d15e7c562f8db72807de5e036a4ed # v2.34.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          script: |
+            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+            adb shell am start -W -n com.talabatmart.firesafety/.MainActivity | tee /tmp/activity-start.txt
+            grep -q 'Status: ok' /tmp/activity-start.txt
+            adb shell dumpsys activity activities | grep -q 'com.talabatmart.firesafety/.MainActivity'
+            sleep 5
+            if adb logcat -d -b crash | grep -q 'FATAL EXCEPTION'; then
+              adb logcat -d -b crash
+              exit 1
+            fi
+
+      - name: Capture emulator logs on failure
+        if: failure()
+        run: |
+          adb logcat -d -b main -b system -b crash > emulator-logcat.txt || true
+          adb shell dumpsys activity activities > emulator-activities.txt || true
+
+      - name: Upload emulator diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-emulator-diagnostics-${{ github.run_id }}
+          if-no-files-found: ignore
+          path: |
+            emulator-logcat.txt
+            emulator-activities.txt

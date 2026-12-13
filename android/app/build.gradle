@@ -17,21 +17,26 @@ android {
         }
     }
     // Release signing is read from environment variables set by CI (GitHub Secrets).
-    // Nothing secret is stored in this repository.
+    // Nothing secret is stored in this repository. Never allow a release task to
+    // silently produce an unsigned artifact.
+    def releaseTaskRequested = gradle.startParameter.taskNames.any { it.toLowerCase().contains('release') }
+    def releaseKeystorePath = System.getenv('ANDROID_KEYSTORE_PATH')
+    if (releaseTaskRequested && !releaseKeystorePath) {
+        throw new GradleException('Release tasks require ANDROID_KEYSTORE_PATH; refusing to build an unsigned release')
+    }
     signingConfigs {
         release {
-            def ks = System.getenv("ANDROID_KEYSTORE_PATH")
-            if (ks) {
-                storeFile file(ks)
-                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                keyAlias System.getenv("ANDROID_KEY_ALIAS")
-                keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+            if (releaseKeystorePath) {
+                storeFile file(releaseKeystorePath)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
             }
         }
     }
     buildTypes {
         release {
-            if (System.getenv("ANDROID_KEYSTORE_PATH")) { signingConfig signingConfigs.release }
+            signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

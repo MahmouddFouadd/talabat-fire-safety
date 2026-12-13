@@ -1,27 +1,129 @@
-# MOBILE_BUILD_GUIDE
+# Android mobile build guide
 
-## Android (Capacitor 6)
-App id `com.talabatmart.firesafety`, name **Fire Safety Management**, min SDK 22, target 34. The web build is bundled inside the APK, so the app opens without internet (drafts work offline; sending needs a connection).
+## Application identity and compatibility
 
-### Test APK (no setup)
-GitHub → Actions → **Android APK** → Run workflow → download artifact → `FireSafety-<version>-debug.apk`. Install it on the phone (allow "install unknown apps" once).
+This repository builds a Capacitor 6 Android application with:
 
-### Signed release APK + AAB (Google Play)
-1. Create a keystore once, on any computer with Java:
-   ```bash
-   keytool -genkeypair -v -keystore release.keystore -alias firesafety -keyalg RSA -keysize 2048 -validity 10000
-   base64 -w0 release.keystore > keystore.b64
-   ```
-2. Add GitHub Secrets: `ANDROID_KEYSTORE_BASE64` (content of keystore.b64), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (= firesafety), `ANDROID_KEY_PASSWORD`.
-3. Push a tag: `git tag v1.0.0 && git push --tags`. The workflow builds debug + signed release APK + AAB, writes SHA256SUMS and attaches them to the GitHub Release.
+- Application ID: `com.talabatmart.firesafety`
+- Display name: **Maintenance & Safety**
+- Minimum SDK: 22 (unchanged for compatibility with existing installs)
+- Compile/target SDK: 36, aligned with the current Google Play requirement for new apps and updates
+- Release version format: a tag such as `v1.2.0`
 
-Keep `release.keystore` and its passwords safe and **outside** the repository (`*.keystore` is git-ignored). Losing it means you cannot update the Play Store app.
+The web application is bundled inside the APK. Opening the app does not require a network connection, although sign-in and synchronization do. The manifest keeps backups and cleartext traffic disabled and declares only the `INTERNET` permission.
 
-### Local build (optional, needs Android Studio)
+## GitHub Actions pipelines
+
+The Android workflows are intentionally separate:
+
+1. **Android PR validation** (`android-pr.yml`) runs for relevant pull requests. It runs `npm ci`, lint, typecheck, unit tests, the production build, Capacitor synchronization, a debug APK build, package/version verification, and an emulator smoke test. It has read-only repository permissions and never reads release signing secrets.
+2. **Android main testing build** (`android-main.yml`) runs for relevant pushes to `main`. It produces an installable debug APK, records the commit SHA and build metadata, writes `SHA256SUMS`, and uploads an Actions artifact. It is not a GitHub Release.
+3. **Android official release** (`android-release.yml`) runs only for `v*` tags and rejects tags that do not exactly match `vMAJOR.MINOR.PATCH`. It is the only workflow with `contents: write`, and it publishes only after signing, package/version, APK/AAB integrity, and certificate checks succeed.
+
+Debug builds and official release assets are never mixed. Emulator tests are reported by the PR workflow; a successful Gradle compilation alone is not a device-test result.
+
+## Build a test APK locally
+
+From the repository root:
+
 ```bash
-npm ci && npm run build && npx cap sync android && npx cap open android
+npm ci
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npx cap sync android
+chmod +x android/gradlew
+VERSION_NAME=0.0.0-local VERSION_CODE=1 android/gradlew --project-dir android --no-daemon assembleDebug
 ```
 
-## iPhone
-- Supported now as an installable PWA (Safari → Share → Add to Home Screen): full screen, safe-area aware, works with the same login.
-- A native iOS build needs a Mac with Xcode and an Apple Developer account: `npm i @capacitor/ios@6.1.2 && npx cap add ios && npx cap open ios`. Not built or tested in this delivery.
+The APK is at `android/app/build/outputs/apk/debug/app-debug.apk`. Install it on a connected device with:
+
+```bash
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -W -n com.talabatmart.firesafety/.MainActivity
+```
+
+On a physical device, enable installation from the source used to transfer the APK. Confirm that the launcher opens and that the initial screen renders. Do not treat a successful Gradle build as evidence of device testing.
+
+## Configure production signing secrets
+
+Create one production keystore and preserve it permanently. Do not commit it, upload it to the repository, or paste passwords into logs:
+
+```bash
+keytool -genkeypair -v \
+  -keystore release.keystore \
+  -alias firesafety \
+  -keyalg RSA -keysize 2048 -validity 10000
+base64 -w0 release.keystore > keystore.b64
+```
+
+Add these four GitHub Actions secrets at repository or organization scope:
+
+- `ANDROID_KEYSTORE_BASE64`: the complete contents of `keystore.b64`
+- `ANDROID_KEYSTORE_PASSWORD`: keystore password
+- `ANDROID_KEY_ALIAS`: normally `firesafety` if using the command above
+- `ANDROID_KEY_PASSWORD`: private-key password
+
+The release workflow fails before Gradle if any secret is missing. It validates that the keystore is readable and that the configured alias exists. The keystore is written only to the runner temporary directory and is removed after the signing build, including on build failure.
+
+Back up the original keystore and both passwords in a protected password-management and backup system. Losing the keystore means the Play Store application cannot receive updates. Never replace it casually.
+
+## Create the first official release
+
+1. Merge the reviewed pipeline changes only after the required checks pass.
+2. Confirm the signing secrets are configured and the keystore backup is available.
+3. Confirm the intended commit is on `main` and contains the release workflow.
+4. Create and push an annotated or lightweight semantic version tag:
+
+   ```bash
+   git checkout main
+   git pull --ff-only origin main
+   git tag v1.0.0
+   git push origin v1.0.0
+   ```
+
+5. Monitor **Actions → Android official release**. It must validate the tag, source commit, signing key, APK, AAB, package ID, version, and certificate before publishing.
+6. The GitHub Release contains only the signed APK, signed AAB, `SHA256SUMS`, `build-info.json`, and release notes. There is no automatic Google Play upload.
+
+The workflow uses the repository-wide GitHub Actions run ID for `versionCode`; unlike a newly created workflow’s local run number, it does not reset when workflows are reorganized. It is positive and increases with repository workflow runs. Never reuse a Play Store version code. If a tag must be corrected, use a new patch version rather than deleting and reusing a published release tag.
+
+## Verify released artifacts
+
+The release job runs these checks automatically, and the same helper can be used locally:
+
+```bash
+scripts/android/verify-artifacts.sh \
+  --apk app-release.apk \
+  --aab app-release.aab \
+  --application-id com.talabatmart.firesafety \
+  --version-name v1.0.0 \
+  --version-code 1 \
+  --expected-cert-sha256 YOUR_CERTIFICATE_SHA256
+```
+
+For a local certificate fingerprint, use the keystore without exposing its password:
+
+```bash
+keytool -list -v -keystore release.keystore -alias firesafety | grep SHA256
+```
+
+The verifier checks that files are non-empty, the APK package/version are exact, the APK signature is valid, the AAB is signed, and both artifacts use the expected certificate. `SHA256SUMS` covers the published APK, AAB, and metadata.
+
+## Recover from a failed release
+
+- **Missing secret:** add the missing secret, then create a new patch tag. Do not publish from a partially configured run.
+- **Invalid tag or wrong source commit:** delete only an unconsumed local/remote tag if appropriate, correct `main`, and use a new tag. Never move a tag that has already been distributed.
+- **Keystore alias/password/certificate failure:** stop and verify the original keystore and secret values. Do not generate a new keystore for an existing Play application.
+- **Build or verification failure:** inspect the failed step and the non-secret logs. Correct the workflow or Android configuration in a pull request, rerun the normal PR/main checks, and issue a new patch tag.
+- **Existing GitHub Release:** the workflow intentionally refuses to overwrite it. Treat the tag as consumed and use a new version.
+
+## Identify official versus test builds
+
+- Official builds have a semantic version tag such as `v1.0.0`, a release build type, and are attached to a GitHub Release. Their `build-info.json` contains the source tag and signing certificate fingerprint.
+- Main testing builds have version names such as `0.0.0-main.123`, are debug-signed, and exist only as Actions artifacts.
+- Pull-request and local builds use `0.0.0-pr.*`, `0.0.0-smoke.*`, or `0.0.0-local` version names and are never official releases.
+
+## Maintenance
+
+Dependabot checks GitHub Actions, Gradle, and npm dependencies weekly. Review action updates for commit pinning and run the complete Android validation before merging. Do not change the application ID or minimum SDK without a documented compatibility review.
