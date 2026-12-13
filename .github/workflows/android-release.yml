@@ -1,0 +1,186 @@
+name: Android official release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: android-release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Build and publish signed release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    env:
+      APPLICATION_ID: com.talabatmart.firesafety
+      VERSION_NAME: ${{ github.ref_name }}
+      ANDROID_SDK_VERSION: android-36
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - name: Check out the tagged commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          ref: ${{ github.ref }}
+
+      - name: Validate tag and source commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Release tags must match vMAJOR.MINOR.PATCH"; exit 1; }
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]] || { echo "::error::Checked out commit does not match the tagged source commit"; exit 1; }
+          [[ "$(git rev-list -n1 "refs/tags/$GITHUB_REF_NAME^{commit}")" == "$GITHUB_SHA" ]] || { echo "::error::Tag does not point at the workflow source commit"; exit 1; }
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "::error::A GitHub Release already exists for $GITHUB_REF_NAME"; exit 1
+          fi
+          echo "Release source: $GITHUB_SHA"
+
+      - name: Determine and validate Android release version code
+        run: |
+          VERSION_CODE="$(scripts/android/version-code.sh release "$VERSION_NAME")"
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          scripts/android/test-version-code.sh
+
+      - name: Verify all release signing secrets
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Required GitHub secret $name is missing"
+              missing=1
+            fi
+          done
+          (( missing == 0 )) || exit 1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Set up Java
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install Android SDK packages
+        run: |
+          scripts/android/install-sdk.sh "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+
+      - name: Install npm dependencies and synchronize Capacitor
+        run: |
+          npm ci
+          npm run build
+          npx cap sync android
+          scripts/android/normalize-gradle-toolchain.sh
+
+      - name: Prepare and validate temporary release keystore
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
+        run: |
+          set -euo pipefail
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          # Export the certificate from the exact keystore and alias Gradle uses
+          # and hash the DER bytes. Do not scrape keytool text output.
+          cert_der="$(mktemp)"
+          trap 'rm -f "$cert_der"' EXIT
+          keytool -exportcert -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+            -alias "$ANDROID_KEY_ALIAS" -file "$cert_der" >/dev/null
+          cert="$(sha256sum "$cert_der" | awk '{print $1}' | tr '[:lower:]' '[:upper:]')"
+          [[ "$cert" =~ ^[0-9A-F]{64}$ ]] || { echo "::error::Could not read the expected signing certificate"; exit 1; }
+          echo "Expected signing certificate SHA-256: $cert"
+          echo "ANDROID_CERT_SHA256=$cert" >> "$GITHUB_ENV"
+
+      - name: Build signed release APK and AAB
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
+        run: |
+          set -euo pipefail
+          trap 'rm -f "$ANDROID_KEYSTORE_PATH"' EXIT
+          chmod +x ./gradlew
+          VERSION_NAME="$VERSION_NAME" VERSION_CODE="$VERSION_CODE" ./gradlew --no-daemon --stacktrace assembleRelease bundleRelease
+
+      - name: Download and verify bundletool
+        env:
+          BUNDLETOOL_PATH: ${{ runner.temp }}/bundletool-all-1.18.1.jar
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error \
+            https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar \
+            --output "$BUNDLETOOL_PATH"
+          echo "675786493983787ffa11550bdb7c0715679a44e1643f3ff980a529e9c822595c  $BUNDLETOOL_PATH" | sha256sum --check --strict
+          echo "BUNDLETOOL_PATH=$BUNDLETOOL_PATH" >> "$GITHUB_ENV"
+
+      - name: Verify signed release artifacts
+        run: |
+          scripts/android/verify-artifacts.sh \
+            --apk android/app/build/outputs/apk/release/app-release.apk \
+            --aab android/app/build/outputs/bundle/release/app-release.aab \
+            --application-id "$APPLICATION_ID" \
+            --version-name "$VERSION_NAME" \
+            --version-code "$VERSION_CODE" \
+            --bundletool "$BUNDLETOOL_PATH" \
+            --expected-cert-sha256 "$ANDROID_CERT_SHA256"
+
+      - name: Create official release files
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk "out/FireSafety-${VERSION_NAME}.apk"
+          cp android/app/build/outputs/bundle/release/app-release.aab "out/FireSafety-${VERSION_NAME}.aab"
+          cat > out/build-info.json <<EOF
+          {
+            "applicationId": "${APPLICATION_ID}",
+            "versionName": "${VERSION_NAME}",
+            "versionCode": ${VERSION_CODE},
+            "commitSha": "${GITHUB_SHA}",
+            "gitTag": "${GITHUB_REF_NAME}",
+            "buildTimestampUtc": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "javaVersion": "$(java -version 2>&1 | head -1 | sed 's/\\"/\\\\\"/g')",
+            "gradleVersion": "$(cd android && ./gradlew --version | sed -n 's/^Gradle \(.*\)$/\1/p' | head -1)",
+            "androidSdkVersion": "${ANDROID_SDK_VERSION}",
+            "buildType": "release",
+            "signingCertificateSha256": "${ANDROID_CERT_SHA256}"
+          }
+          EOF
+          (cd out && sha256sum *.apk *.aab build-info.json > SHA256SUMS)
+          cat > out/RELEASE_NOTES.md <<EOF
+          ## ${VERSION_NAME}
+
+          Official signed Android release built from commit ${GITHUB_SHA}.
+
+          - Application ID: ${APPLICATION_ID}
+          - Version code: ${VERSION_CODE}
+          - Signed APK and AAB verified against the configured certificate.
+          EOF
+
+      - name: Publish official GitHub Release
+        uses: softprops/action-gh-release@72f2c25fcb47643c292f7107632f7a47c1df5cd8 # v2.3.2
+        with:
+          tag_name: ${{ github.ref_name }}
+          body_path: out/RELEASE_NOTES.md
+          files: |
+            out/FireSafety-${{ github.ref_name }}.apk
+            out/FireSafety-${{ github.ref_name }}.aab
+            out/SHA256SUMS
+            out/build-info.json
+          fail_on_unmatched_files: true
+          token: ${{ github.token }}

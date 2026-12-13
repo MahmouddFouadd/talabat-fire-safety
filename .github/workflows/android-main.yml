@@ -1,0 +1,115 @@
+name: Android main testing build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'capacitor.config.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'vite.config.ts'
+      - 'tsconfig.json'
+      - '.github/workflows/android-main.yml'
+      - 'scripts/android/**'
+  workflow_dispatch:
+
+concurrency:
+  group: android-main
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-debug:
+    name: Build installable debug APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      APPLICATION_ID: com.talabatmart.firesafety
+      VERSION_NAME: 0.0.0-main.${{ github.run_number }}
+      ANDROID_SDK_VERSION: android-36
+    steps:
+      - name: Check out exact source commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Determine and validate Android version code
+        run: |
+          VERSION_CODE="$(scripts/android/version-code.sh main)"
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          scripts/android/test-version-code.sh
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Set up Java
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install Android SDK packages
+        run: |
+          scripts/android/install-sdk.sh "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Build web assets and synchronize Capacitor
+        run: |
+          npm run build
+          npx cap sync android
+          scripts/android/normalize-gradle-toolchain.sh
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x ./gradlew
+          VERSION_NAME="$VERSION_NAME" VERSION_CODE="$VERSION_CODE" ./gradlew --no-daemon --stacktrace assembleDebug
+
+      - name: Verify package and version
+        run: |
+          scripts/android/verify-artifacts.sh \
+            --apk android/app/build/outputs/apk/debug/app-debug.apk \
+            --application-id "$APPLICATION_ID" \
+            --version-name "$VERSION_NAME" \
+            --version-code "$VERSION_CODE"
+
+      - name: Create reproducibility metadata
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/debug/app-debug.apk "out/FireSafety-${VERSION_NAME}-debug.apk"
+          cat > out/build-info.json <<EOF
+          {
+            "applicationId": "${APPLICATION_ID}",
+            "versionName": "${VERSION_NAME}",
+            "versionCode": ${VERSION_CODE},
+            "commitSha": "${GITHUB_SHA}",
+            "gitTag": "",
+            "buildTimestampUtc": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "javaVersion": "$(java -version 2>&1 | head -1 | sed 's/\\"/\\\\\"/g')",
+            "gradleVersion": "$(cd android && ./gradlew --version | sed -n 's/^Gradle \(.*\)$/\1/p' | head -1)",
+            "androidSdkVersion": "${ANDROID_SDK_VERSION}",
+            "buildType": "debug"
+          }
+          EOF
+          (cd out && sha256sum *.apk > SHA256SUMS)
+          cat out/build-info.json
+          cat out/SHA256SUMS
+
+      - name: Upload debug Actions artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-debug-${{ github.sha }}
+          retention-days: 14
+          path: out/
