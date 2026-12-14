@@ -11,6 +11,13 @@
 # covers its three internal requests, and the next Gradle attempt is the one the
 # wrapper starts.
 #
+# Every scenario starts from a genuinely empty GRADLE_USER_HOME, so the first
+# Gradle invocation prints its cold-start welcome banner. That banner contains
+# the sentence "Java compilation errors at the end of the build output", which a
+# broad permanent-error pattern used to read as a compile failure. The test
+# asserts that the banner is present in the first attempt and that the 429 or
+# 503 is still retried, so this regression cannot return unnoticed.
+#
 # Bounded and isolated: each scenario has its own temporary GRADLE_USER_HOME,
 # every Gradle run has a hard timeout, the server binds 127.0.0.1 only, and all
 # processes and files are removed on success, failure, or timeout. No production
@@ -55,7 +62,7 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/gradle-retry-it.XXXXXX")"
 PIDS=()
 cleanup() {
   for pid in "${PIDS[@]:-}"; do
-    [[ -n "$pid" ]] && kill "$pid" 2>/dev/null || true
+    if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; fi
   done
   rm -rf "$TMP"
 }
@@ -232,7 +239,7 @@ start_server() {
 
 stop_server() {
   for pid in "${PIDS[@]:-}"; do
-    [[ -n "$pid" ]] && kill "$pid" 2>/dev/null || true
+    if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; fi
   done
   PIDS=()
   wait 2>/dev/null || true
@@ -243,10 +250,9 @@ run_wrapper() {
   LAST_HOME="$TMP/run-$name/home"
   LAST_OUT="$TMP/run-$name/gradle.log"
   mkdir -p "$LAST_HOME"
-  # Warm the isolated home: a cold home prints a Gradle welcome banner, which
-  # CI (warm cache) never sees and which is not part of the behavior under test.
-  GRADLE_USER_HOME="$LAST_HOME" JAVA_HOME="$JAVA_HOME" \
-    timeout 60 "$GRADLE_BIN" --version >/dev/null 2>&1 || true
+  # No warm-up: the home must be empty, so Gradle really is cold on this run.
+  [[ -z "$(ls -A "$LAST_HOME")" ]] || fail "[$name] GRADLE_USER_HOME is not empty: $LAST_HOME"
+  printf 'cold GRADLE_USER_HOME for %s: %s (0 entries)\n' "$name" "$LAST_HOME"
   local start end
   start="$(date +%s%3N)"
   set +e
@@ -297,8 +303,25 @@ want_attempts() {
   got="$(attempts)"
   [[ "$got" == "$2" ]] || fail "[$1] Gradle attempts: $got, expected $2"
 }
+# Prove the run really started cold: the welcome banner was printed, it holds
+# the sentence that used to be read as a compile failure, and it is part of the
+# first Gradle attempt only.
+want_cold_banner() {
+  local name="$1" banner_line end_line
+  grep -q 'Welcome to Gradle' "$LAST_OUT" \
+    || fail "[$name] first invocation printed no cold-start welcome banner"
+  grep -qi 'compilation errors at the end of the build output' "$LAST_OUT" \
+    || fail "[$name] cold-start banner lacks the text that used to trip the classifier"
+  banner_line="$(grep -n 'Welcome to Gradle' "$LAST_OUT" | head -1 | cut -d: -f1)"
+  end_line="$(grep -n '::endgroup::' "$LAST_OUT" | head -1 | cut -d: -f1)"
+  [[ -n "$banner_line" && -n "$end_line" && "$banner_line" -lt "$end_line" ]] \
+    || fail "[$name] welcome banner is not inside the first Gradle attempt"
+  ok "[$name] genuinely cold home: welcome banner (with the compile-error sentence) printed in attempt 1"
+}
+
 want_transient_recovery() {
   local name="$1" wait
+  want_cold_banner "$name"
   want_exit "$name" 0
   want_attempts "$name" 2
   grep -q 'Gradle succeeded on attempt 2/3' "$LAST_OUT" || fail "[$name] no second-attempt success"
@@ -340,6 +363,7 @@ start_server http-429-persistent 100000 429
 run_wrapper http-429-persistent "$TMP/project" resolveDep
 stop_server
 show http-429-persistent "$(head -1 "$LAST_TRACE" | cut -f3)"
+want_cold_banner http-429-persistent
 want_exit http-429-persistent 1
 want_attempts http-429-persistent 3
 grep -q 'No attempts left' "$LAST_OUT" || fail '[http-429-persistent] attempts not reported as exhausted'

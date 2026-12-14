@@ -2,9 +2,11 @@
 # Bounded retry around one Gradle build step for transient dependency download
 # failures: HTTP 429 (Too Many Requests), HTTP 5xx and connection/socket errors.
 #
-# Gradle retries connection-level I/O errors itself, but it fails the build at
-# once on an HTTP 429 or 5xx status from a repository (gradle/gradle#39083), so
-# this wrapper adds a small second layer around the dependency download.
+# Gradle 8.11.1 is not immediate here: it retries an HTTP 429 or 5xx answer from
+# a repository twice on its own before it fails the build. This wrapper is an
+# outer layer above that: when Gradle's own two retries are used up and the
+# failure is a repository status or a network error, the whole build step runs
+# again. One Gradle attempt here can therefore be three HTTP requests.
 #
 # Rules:
 #   - at most MAX_ATTEMPTS (3) attempts in total;
@@ -37,7 +39,13 @@ PROBE_URLS=(
 )
 
 # Failures that must never be retried.
-PERMANENT_RE='Compilation error|e: file://|Unresolved reference|error: cannot find symbol|cannot find symbol|There were failing tests|Tests? failed|> Task [^ ]*(compile|lint|test|package|sign|bundle)[^ ]* FAILED|Keystore was tampered|password was incorrect|Invalid certificate|jarsigner:|Failed to read key|SigningConfig|APK Signature Scheme|Could not find [^ ]+\.[a-zA-Z]'
+#
+# These are exact compiler, task and artifact diagnostics. Generic prose is
+# deliberately absent: Gradle's cold-start welcome banner contains the sentence
+# "Java compilation errors at the end of the build output", and a broad pattern
+# such as "Compilation error" matched it, so the first build in a fresh
+# GRADLE_USER_HOME classified a real HTTP 429 as permanent.
+PERMANENT_RE='Compilation failed|Compilation error\. See log|e: file://|Unresolved reference|error: cannot find symbol|cannot find symbol|There were failing tests|Tests? failed|> Task [^ ]*(compile|lint|test|package|sign|bundle)[^ ]* FAILED|Keystore was tampered|password was incorrect|Invalid certificate|jarsigner:|Failed to read key|SigningConfig|APK Signature Scheme|Could not find [^ ]+\.[a-zA-Z]'
 
 # Explicit rate-limit and server-error responses. These are transient by
 # definition, so they are retried without a repository probe.
