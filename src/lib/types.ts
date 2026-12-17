@@ -64,7 +64,7 @@ export interface AssetFault {
 }
 export interface FaultEventRow { id: number; fault_id: string; kind: "reported" | "status" | "note"; from_status: FaultStatus | null; to_status: FaultStatus | null; note: string | null; actor_name: string; actor_role: string; at: string; }
 export interface AssetPhoto { id: string; path: string; asset_id: string; record_kind: "fault" | "maintenance" | "audit"; record_id: string; slot: string; created_at: string; }
-export interface AppNotification { id: number; kind: "fault_new" | "fault_status" | "fault_close_request" | "audit_review" | "audit_returned" | "audit_approved"; title: string; body: string; fault_id: string | null; audit_id?: string | null; asset_id: string | null; store_code: string | null; created_at: string; read_at: string | null; }
+export interface AppNotification { id: number; kind: "fault_new" | "fault_status" | "fault_close_request" | "audit_review" | "audit_returned" | "audit_approved" | "issue_new" | "issue_status"; title: string; body: string; fault_id: string | null; audit_id?: string | null; issue_id?: string | null; asset_id: string | null; store_code: string | null; created_at: string; read_at: string | null; }
 export interface AssetHistory {
   asset: Asset;
   store: { store_code: string; name: string; zone_code: string | null; zone_ar: string | null; zone_en: string | null } | null;

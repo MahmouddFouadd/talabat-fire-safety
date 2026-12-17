@@ -1,5 +1,12 @@
 # خطة النشر النهائية — 17 ديسمبر 2026
 
+> **تحديث:** Migration 28 ودمج DS_CITYSTARS2 في DS72 **اتنفذوا** على الإنتاج. الجديد المتبقي: **Migration 29** (إشعارات قسم الحريق) — إضافة بس (عمود اختياري `notifications.issue_id` + قيد أنواع أوسع + 2 triggers)، مبيغيّرش أي صف. الرجوع: `drop trigger trg_notify_issue_new on issues; drop trigger trg_notify_issue_event on issue_events;`. التحقق:
+> ```sql
+> select exists (select 1 from supabase_migrations.schema_migrations where version = '20261217000029') as m29,
+>        (select count(*) from pg_trigger where tgname in ('trg_notify_issue_new', 'trg_notify_issue_event')) = 2 as triggers_ok;
+> ```
+
+
 > مفيش أي حاجة من دي اتنفذت على الإنتاج. كل خطوة فيها تغيير محتاجة **موافقتك النهائية**.
 > الحالة الحالية للإنتاج: الواجهة = PR #37 (اتدمج واتنشر). قاعدة البيانات = لحد Migration 27.
 

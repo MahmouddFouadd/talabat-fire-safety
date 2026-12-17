@@ -99,7 +99,7 @@ export default function App() {
           <Route path="/admin/maintenance-settings" element={<AdminOnly><MaintenanceSettings /></AdminOnly>} />
           <Route path="/due" element={<Only roles={["admin", "maintenance_manager"]}><Due /></Only>} />
           <Route path="/performance" element={<Only roles={["admin", "maintenance_manager"]}><Performance /></Only>} />
-          <Route path="/inbox" element={<MaintOrAdmin><Inbox /></MaintOrAdmin>} />
+          <Route path="/inbox" element={<Only roles={["admin", "technician", ...MAINT_ROLES]}><Inbox /></Only>} />
           <Route path="*" element={<Navigate to={home} replace />} />
         </Routes>
       </Suspense>

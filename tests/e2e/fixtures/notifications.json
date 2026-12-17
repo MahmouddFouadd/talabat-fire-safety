@@ -1,1 +1,51 @@
-[{"id": 1, "recipient_id": "c1000000-0000-4000-8000-000000000001", "kind": "fault_new", "title": "عطل تبريد جديد — Lebanon Square · RE-2", "body": "الفرع: Lebanon Square (DS5)\nالزون: Z1\nالمعدة: RE-2\nالمشكلة: التلاجة مش بتبرد\nالمُبلّغ: Hany (Lebanon Square)", "fault_id": "f0000001-0000-4000-8000-000000000000", "asset_id": "a0000002-0000-4000-8000-000000000000", "store_code": "DS5", "created_at": "2026-12-12T07:30:00+00:00", "read_at": null}, {"id": 2, "recipient_id": "b0363663-9676-4595-a92e-4696139c524a", "kind": "fault_new", "title": "عطل تبريد جديد — Lebanon Square · RE-2", "body": "الفرع: Lebanon Square (DS5)\nالزون: Z1\nالمعدة: RE-2\nالمشكلة: التلاجة مش بتبرد\nالمُبلّغ: Hany (Lebanon Square)", "fault_id": "f0000001-0000-4000-8000-000000000000", "asset_id": "a0000002-0000-4000-8000-000000000000", "store_code": "DS5", "created_at": "2026-12-12T07:30:00+00:00", "read_at": null}, {"id": 3, "recipient_id": "b1000000-0000-4000-8000-000000000001", "kind": "fault_status", "title": "تحديث عطل FR-1 — Lebanon Square", "body": "الحالة: اتحل\nبواسطة: Karim", "fault_id": "f0000002-0000-4000-8000-000000000000", "asset_id": "a0000004-0000-4000-8000-000000000000", "store_code": "DS5", "created_at": "2026-12-05T09:00:00+00:00", "read_at": "2026-12-05T16:00:00+00:00"}]
+[
+ {
+  "id": 1,
+  "recipient_id": "c1000000-0000-4000-8000-000000000001",
+  "kind": "fault_new",
+  "title": "عطل تبريد جديد — Lebanon Square · RE-2",
+  "body": "الفرع: Lebanon Square (DS5)\nالزون: Z1\nالمعدة: RE-2\nالمشكلة: التلاجة مش بتبرد\nالمُبلّغ: Hany (Lebanon Square)",
+  "fault_id": "f0000001-0000-4000-8000-000000000000",
+  "asset_id": "a0000002-0000-4000-8000-000000000000",
+  "store_code": "DS5",
+  "created_at": "2026-12-12T07:30:00+00:00",
+  "read_at": null
+ },
+ {
+  "id": 2,
+  "recipient_id": "b0363663-9676-4595-a92e-4696139c524a",
+  "kind": "fault_new",
+  "title": "عطل تبريد جديد — Lebanon Square · RE-2",
+  "body": "الفرع: Lebanon Square (DS5)\nالزون: Z1\nالمعدة: RE-2\nالمشكلة: التلاجة مش بتبرد\nالمُبلّغ: Hany (Lebanon Square)",
+  "fault_id": "f0000001-0000-4000-8000-000000000000",
+  "asset_id": "a0000002-0000-4000-8000-000000000000",
+  "store_code": "DS5",
+  "created_at": "2026-12-12T07:30:00+00:00",
+  "read_at": null
+ },
+ {
+  "id": 3,
+  "recipient_id": "b1000000-0000-4000-8000-000000000001",
+  "kind": "fault_status",
+  "title": "تحديث عطل FR-1 — Lebanon Square",
+  "body": "الحالة: اتحل\nبواسطة: Karim",
+  "fault_id": "f0000002-0000-4000-8000-000000000000",
+  "asset_id": "a0000004-0000-4000-8000-000000000000",
+  "store_code": "DS5",
+  "created_at": "2026-12-05T09:00:00+00:00",
+  "read_at": "2026-12-05T16:00:00+00:00"
+ },
+ {
+  "id": 4,
+  "recipient_id": "131d2d1e-4afc-48f8-8142-fc8394bf8f0e",
+  "kind": "issue_status",
+  "title": "تحديث ملاحظة ISS-0007 — Maadi",
+  "body": "الحالة: متعيّنة\nبواسطة: Admin\nروح الفرع بكرة",
+  "fault_id": null,
+  "asset_id": null,
+  "issue_id": "i0000007-0000-4000-8000-000000000000",
+  "store_code": "DS1",
+  "created_at": "2026-12-12T08:00:00+00:00",
+  "read_at": null
+ }
+]

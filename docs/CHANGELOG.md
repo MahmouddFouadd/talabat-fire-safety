@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 1.23.0 — 2026-12-17 (fire-safety notifications)
+- Migration 29: fire-safety issues now notify. A new issue (from the weekly inspection) → every admin + the fire technicians covering the branch; a status change / assignment → admins, the finder, the assignee and the branch's technicians. The actor is never notified of their own action. Additive (one nullable column `notifications.issue_id`, wider kind check, two triggers).
+- Fire technicians get the bell and the notifications page; an issue notification opens the branch (technician) or the branch's issues (admin).
+- docs/NOTIFICATIONS_AR.md: what each notification is, who receives it, and why nothing arrives (no events, no zone, no scope, no login, no push channel). Read-only diagnosis: supabase/diagnostics/30_notifications_readonly.sql.
+- Tests: SQL 99h (11 checks, total 593); e2e fire-technician inbox (320 passed).
+
 ## 1.22.0 — 2026-12-17 (manager team scope, branch merge script, interval sources)
 - Maintenance-manager scope gains a fourth kind, "specific technicians" (allow / deny; deny wins). It narrows the manager's team and the technician-performance report; which units, faults and audits the manager sees is unchanged (sections, zones, branches). Enforced in the database (migration 28: `_ms_guard`, `_mm_tech_ok`, `my_team`, `tech_performance`).
 - Migration 28 (not yet in production): performance report for maintenance managers inside their scope + the technician scope. Widens one check constraint, replaces functions, changes no rows.

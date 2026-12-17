@@ -88,6 +88,18 @@ for (const mode of ["password", "pin"]) test(`sign-in screen fits the screen wid
   expect(overflow, "no sign-in element may stick out of the screen").toBe(false);
 });
 
+test("fire technician: notifications inbox; an issue update opens the branch", async ({ page }) => {
+  await login(page, "tech");
+  await expect(page.getByTestId("bell")).toHaveAccessibleName(/\(1\)/);
+  await page.getByTestId("bell").click();
+  await expect(page).toHaveURL(/#\/inbox$/);
+  await expect(page.getByTestId("inbox")).toContainText("ISS-0007");
+  await expect(page.getByTestId("inbox")).toContainText("روح الفرع بكرة");
+  await page.getByTestId("inbox").getByRole("button").first().click();
+  await expect(page).toHaveURL(/#\/tech\/inspect\/DS1$/);
+  await noHorizontalOverflow(page);
+});
+
 test("custom equipment added by the admin appears as an inspection step", async ({ page }) => {
   await login(page, "tech");
   await page.getByRole("button", { name: /ابدأ الفحص|كمّل المسودة/ }).first().click();
@@ -558,7 +570,7 @@ test("admin notification monitor: who has unread notifications; the admin inbox 
   const ov = page.getByTestId("notif-overview");
   await expect(ov).toContainText("Karim");
   await expect(ov.getByRole("row", { name: /Karim/ })).toContainText("1");
-  await expect(page.getByTestId("notif-all").locator(".rowitem")).toHaveCount(3);              // the admin can review all of them
+  await expect(page.getByTestId("notif-all").locator(".rowitem")).toHaveCount(4);              // the admin can review all of them (incl. a fire-issue one)
   await ov.getByRole("row", { name: /Hany/ }).click();
   await expect(page).toHaveURL(/recipient=b1000000/);
   await expect(page.getByTestId("notif-all").locator(".rowitem")).toHaveCount(1);
