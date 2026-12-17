@@ -13,19 +13,28 @@ import { zoneRfLimit, type Asset, type AssetCategory, type AssetType } from "../
 import { catalogPath, catalogTree, useCatalog, useTypeName } from "../../lib/catalog";
 import { useDepartments } from "../../lib/filters";
 import { CatalogEditor } from "./Catalog";
+import { useCan } from "../../lib/access";
+import { useAuth } from "../../lib/auth";
 
 /** Admin: register refrigeration / AC units per branch, and assign technicians to zones. */
 export default function Assets() {
   const { t } = useI18n();
   const [params, setParams] = useSearchParams();
-  const tab = (["techs", "plans", "catalog"] as const).find((x) => x === params.get("tab")) ?? "equipment";
+  // tabs by permission: the main admin sees all; others what Settings → Users & access gave them (the database checks again)
+  const can = useCan(); const { staff } = useAuth(); const admin = staff?.role === "admin";
+  const allowed = {
+    equipment: admin || can("equipment.register") || can("equipment.edit") || can("equipment.activate"),
+    techs: admin, catalog: admin || can("equipment.catalog"), plans: admin,
+  };
+  const asked = (["equipment", "techs", "plans", "catalog"] as const).find((x) => x === (params.get("tab") ?? "equipment"));
+  const tab = asked && allowed[asked] ? asked : (["equipment", "catalog", "techs", "plans"] as const).find((x) => allowed[x]) ?? "equipment";
   return (
     <Shell title={t("maintEquipment")}>
       <div className="segpills" role="tablist" style={{ marginBottom: 12 }}>
-        <button role="tab" aria-selected={tab === "equipment"} aria-pressed={tab === "equipment"} onClick={() => setParams({ store: params.get("store") ?? "" })}><Icon name="fridge" size={18} />{t("maintEquipment")}</button>
-        <button role="tab" aria-selected={tab === "techs"} aria-pressed={tab === "techs"} onClick={() => setParams({ tab: "techs" })}><Icon name="staff" size={18} />{t("zoneTechs")}</button>
-        <button role="tab" aria-selected={tab === "catalog"} aria-pressed={tab === "catalog"} onClick={() => setParams({ tab: "catalog" })} data-testid="tab-catalog"><Icon name="settings" size={18} />{t("cat_tab")}</button>
-        <button role="tab" aria-selected={tab === "plans"} aria-pressed={tab === "plans"} onClick={() => setParams({ tab: "plans" })}><Icon name="timeline" size={18} />{t("plans")}</button>
+        {allowed.equipment && <button role="tab" aria-selected={tab === "equipment"} aria-pressed={tab === "equipment"} onClick={() => setParams({ store: params.get("store") ?? "" })}><Icon name="fridge" size={18} />{t("maintEquipment")}</button>}
+        {allowed.techs && <button role="tab" aria-selected={tab === "techs"} aria-pressed={tab === "techs"} onClick={() => setParams({ tab: "techs" })}><Icon name="staff" size={18} />{t("zoneTechs")}</button>}
+        {allowed.catalog && <button role="tab" aria-selected={tab === "catalog"} aria-pressed={tab === "catalog"} onClick={() => setParams({ tab: "catalog" })} data-testid="tab-catalog"><Icon name="settings" size={18} />{t("cat_tab")}</button>}
+        {allowed.plans && <button role="tab" aria-selected={tab === "plans"} aria-pressed={tab === "plans"} onClick={() => setParams({ tab: "plans" })}><Icon name="timeline" size={18} />{t("plans")}</button>}
       </div>
       {tab === "equipment" ? <Registry /> : tab === "techs" ? <ZoneTechs /> : tab === "catalog" ? <CatalogEditor /> : <Plans />}
     </Shell>
@@ -33,6 +42,7 @@ export default function Assets() {
 }
 
 function Registry() {
+  const can = useCan(); const { staff: me } = useAuth(); const canRegister = me?.role === "admin" || can("equipment.register");
   const { t, nf } = useI18n();
   const [params, setParams] = useSearchParams();
   const stores = useStores(); const store = params.get("store") ?? "";
@@ -114,7 +124,7 @@ function Registry() {
                         );
                       }) : units.map((u) => <button key={u.id} type="button" className={`chip num ${u.active ? "" : "c-warn"}`} aria-pressed onClick={() => setOpen(u)}>{u.label}{u.name ? ` · ${u.name}` : ""}</button>)}
                       {!grid && ty.active && next && (
-                        <button type="button" className="chip" disabled={m.create.isPending} onClick={() => add(ty.code, next)} data-testid={`reg-add-${ty.code}`}>
+                        <button type="button" className="chip" disabled={m.create.isPending || !canRegister} onClick={() => add(ty.code, next)} data-testid={`reg-add-${ty.code}`}>
                           <Icon name="plus" size={14} /> {ty.code === "AC" ? t("addAc") : t("u_addUnit")}</button>
                       )}
                     </div>
@@ -131,6 +141,7 @@ function Registry() {
 }
 
 function AssetForm({ a, onClose }: { a: Asset; onClose: () => void }) {
+  const { staff } = useAuth(); const isAdmin = staff?.role === "admin";
   const { t } = useI18n(); const stores = useStores(); const m = useAssetMutations(); const typeName = useTypeName();
   const toast = useToast(); const toastErr = useErrorToast(); const { ask, node } = useConfirm();
   const [f, setF] = useState({ store_code: a.store_code, active: a.active, notes: a.notes ?? "", name: a.name ?? "", brand: a.brand ?? "", model: a.model ?? "",
@@ -155,7 +166,7 @@ function AssetForm({ a, onClose }: { a: Asset; onClose: () => void }) {
   return (
     <Modal title={`${a.label} — ${typeName(a.type_code)}`} onClose={onClose}
       footer={<>
-        <button className="btn danger" style={{ marginInlineEnd: "auto" }} onClick={remove}>{t("delete")}</button>
+        {isAdmin && <button className="btn danger" style={{ marginInlineEnd: "auto" }} onClick={remove}>{t("delete")}</button>}
         <button className="btn" onClick={onClose}>{t("cancel")}</button>
         <button className="btn pri" disabled={m.update.isPending} onClick={save} data-testid="asset-save">{t("save")}</button></>}>
       <div style={{ display: "grid", gap: 12 }}>

@@ -61,6 +61,7 @@ export default function Staff() {
                 <td><div className="flow">
                   <button className="btn" onClick={() => setEdit(s)}>{t("edit")}</button>
                   <Link className="btn" to={`/admin/audit?actor=${s.id}`} aria-label={`${t("activity")} — ${s.full_name}`}>{t("activity")}</Link>
+                  {s.role !== "admin" && <Link className="btn" to={`/admin/access?tab=users&staff=${s.id}`} data-testid={`staff-access-${s.id}`}>{t("ac_permissions")}</Link>}
                   <button className="btn" onClick={() => setLogin({ s, mode: s.auth_user_id ? "reset" : "create" })}>{t(s.auth_user_id ? "resetPassword" : "createLogin")}</button>
                   {s.auth_user_id && <button className="btn" onClick={() => setPinFor(s)}>{t("pin")}</button>}
                   {s.auth_user_id && <button className="btn" onClick={() => signOutEverywhere(s)}>{t("signOutAll")}</button>}

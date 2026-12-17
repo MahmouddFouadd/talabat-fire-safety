@@ -120,7 +120,7 @@ function SettingsSection({ title, keys, children, extra, testId }: { title: stri
 }
 
 /* ── plans per unit type ── */
-function PlansCard() {
+export function PlansCard() {
   const { t, lang } = useI18n(); const plans = usePlans(); const cat = useCatalog(); const depts = useDepartments();
   if (plans.isLoading) return <section className="card glass"><Loading /></section>;
   if (plans.error) return <section className="card glass"><ErrorBox error={plans.error} onRetry={() => plans.refetch()} /></section>;
@@ -483,4 +483,11 @@ function DepartmentsCard() {
       {node}
     </section>
   );
+}
+
+/** Maintenance plans on their own, for someone given "maintenance.plans" (Settings → Users & access); the rest of the
+    maintenance settings stays with the main admin. The database checks each plan's type against their scope. */
+export function PlansPage() {
+  const { t } = useI18n();
+  return <Shell title={t("secPlans")}><div style={{ maxWidth: 980 }}><PlansCard /></div></Shell>;
 }

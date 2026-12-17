@@ -1,0 +1,42 @@
+[
+ {
+  "role_id": "r00000e1-0000-4000-8000-000000000000",
+  "permission": "equipment.view",
+  "effect": "allow"
+ },
+ {
+  "role_id": "r00000e1-0000-4000-8000-000000000000",
+  "permission": "equipment.history",
+  "effect": "allow"
+ },
+ {
+  "role_id": "r00000e1-0000-4000-8000-000000000000",
+  "permission": "faults.view",
+  "effect": "allow"
+ },
+ {
+  "role_id": "r00000e1-0000-4000-8000-000000000000",
+  "permission": "faults.receive",
+  "effect": "allow"
+ },
+ {
+  "role_id": "r00000e1-0000-4000-8000-000000000000",
+  "permission": "faults.update",
+  "effect": "allow"
+ },
+ {
+  "role_id": "r00000e1-0000-4000-8000-000000000000",
+  "permission": "faults.repair",
+  "effect": "allow"
+ },
+ {
+  "role_id": "r00000e1-0000-4000-8000-000000000000",
+  "permission": "photos.view",
+  "effect": "allow"
+ },
+ {
+  "role_id": "r00000e1-0000-4000-8000-000000000000",
+  "permission": "photos.upload",
+  "effect": "allow"
+ }
+]

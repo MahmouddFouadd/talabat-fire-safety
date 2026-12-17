@@ -1,0 +1,14 @@
+[
+ {
+  "id": "a00000e1-0000-4000-8000-000000000000",
+  "store_code": "DS5",
+  "category": "electrical",
+  "type_code": "DB",
+  "number": 1,
+  "label": "DB-1",
+  "active": true,
+  "notes": null,
+  "created_at": "2026-12-17T08:00:00+00:00",
+  "name": "اللوحة الرئيسية"
+ }
+]

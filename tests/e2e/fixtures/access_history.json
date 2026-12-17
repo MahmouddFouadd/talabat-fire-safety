@@ -1,0 +1,29 @@
+[
+ {
+  "id": 901,
+  "at": "2026-12-17T08:00:00+00:00",
+  "actor": "Admin",
+  "action": "insert",
+  "entity": "staff_roles",
+  "entity_id": "e9000000-0000-4000-8000-0000000000f1",
+  "detail": {
+   "staff_id": "e9000000-0000-4000-8000-0000000000f1",
+   "role_id": "r00000e1-0000-4000-8000-000000000000",
+   "reason": "فريق الكهرباء الجديد"
+  }
+ },
+ {
+  "id": 900,
+  "at": "2026-12-17T07:59:00+00:00",
+  "actor": "Admin",
+  "action": "insert",
+  "entity": "role_permissions",
+  "entity_id": "r00000e1-0000-4000-8000-000000000000",
+  "detail": {
+   "role_id": "r00000e1-0000-4000-8000-000000000000",
+   "permission": "faults.repair",
+   "effect": "allow",
+   "reason": "فريق الكهرباء الجديد"
+  }
+ }
+]

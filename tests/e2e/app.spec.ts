@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import jsQR from "jsqr";
-import { dashViews, login, missingColumns, missingRpc, mockSupabase, removed, resetDashViews, rpcCalls, uploads, writes } from "./mock";
+import { dashViews, login, missingColumns, missingRpc, mockSupabase, permsOverride, removed, resetDashViews, rpcCalls, slowTables, uploads, withElectrical, writes } from "./mock";
 
 async function noHorizontalOverflow(page: Page) {
   const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
@@ -1302,4 +1302,191 @@ test("maintenance manager: own overview, scope only, no admin pages", async ({ p
   await expect(page).toHaveURL(/#\/m$/);                                                  // admin pages send the manager home
   await page.goto("./#/admin/staff");
   await expect(page).toHaveURL(/#\/m$/);
+});
+
+test("roles & permissions: the admin creates an electrical technician role from the app (no code change)", async ({ page }, info) => {
+  withElectrical();
+  await login(page, "admin");
+  await page.goto("./#/admin/access");
+  await expect(page.locator("main h1")).toHaveText("المستخدمين والصلاحيات");
+  await expect(page.getByTestId("role-branch_manager")).toContainText("أساسي");                 // built-in roles are listed, not editable
+  await expect(page.getByTestId("role-edit-branch_manager")).toHaveCount(0);
+  await page.getByTestId("role-members-electrical_tech").click();
+  await expect(page.getByTestId("role-member-list")).toContainText("Electrician Hossam");
+  rpcCalls.length = 0;
+  await page.getByTestId("role-new").click();
+  await page.getByTestId("role-name-ar").fill("فني مولدات");
+  await page.getByTestId("role-name-en").fill("Generator technician");
+  await page.getByTestId("role-code").fill("Generator_Tech");
+  await expect(page.getByTestId("role-code")).toHaveValue("generator_tech");                     // codes are lower-case
+  await page.getByTestId("perm-faults.repair-allow").click();
+  // turning on "repair" turns on what it needs
+  for (const p of ["faults.view", "faults.update", "photos.upload", "photos.view", "equipment.view"]) await expect(page.getByTestId(`perm-${p}-allow`)).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("perm-admin.users-allow")).toBeDisabled();                       // not grantable yet
+  await page.getByTestId("role-scope-dept-electrical").click();
+  await page.getByTestId("role-scope-zone-*").click();
+  await page.getByTestId("role-scope-mode-assigned_only").click();
+  await expect(page.getByTestId("role-save")).toBeDisabled();                                    // a reason is required
+  await page.getByTestId("role-reason").fill("فريق المولدات الجديد");
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-access-role-editor.png` });
+  await page.getByTestId("role-save").click();
+  await expect.poll(() => rpcCalls.find((c) => c.fn === "save_access_role")?.body.p).toEqual(expect.objectContaining({
+    code: "generator_tech", name_ar: "فني مولدات", active: true, reason: "فريق المولدات الجديد",
+    scopes: expect.arrayContaining([{ kind: "dept", value: "electrical", effect: "allow" }, { kind: "zone", value: "*", effect: "allow" }, { kind: "mode", value: "assigned_only", effect: "allow" }]),
+    permissions: expect.arrayContaining([{ code: "faults.repair", effect: "allow" }, { code: "faults.view", effect: "allow" }]) }));
+});
+
+test("roles & permissions: a user's roles, a DENY with a reason, the effective preview and the history", async ({ page }, info) => {
+  withElectrical();
+  await login(page, "admin");
+  await page.goto("./#/admin/access?tab=users&staff=e9000000-0000-4000-8000-0000000000f1");
+  await expect(page.getByTestId("user-access")).toContainText("Electrician Hossam");
+  await expect(page.getByTestId("access-preview").locator('tr[data-code="faults.repair"]')).toHaveAttribute("data-effective", "allow");
+  await expect(page.getByTestId("access-preview").locator('tr[data-code="faults.close"]')).toHaveAttribute("data-effective", "none");
+  await page.getByTestId("check-run").click();
+  await expect(page.getByTestId("check-result")).toContainText("من دور");
+  rpcCalls.length = 0;
+  await page.getByTestId("user-edit").click();
+  await expect(page.getByTestId("user-role-electrical_tech")).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("user-perm-faults.repair-deny").click();
+  await page.getByTestId("user-reason").fill("تدريب أسبوع");
+  await page.getByTestId("user-save").click();
+  await expect.poll(() => rpcCalls.find((c) => c.fn === "set_staff_access")?.body.p).toEqual(expect.objectContaining({
+    staff_id: "e9000000-0000-4000-8000-0000000000f1", roles: ["r00000e1-0000-4000-8000-000000000000"],
+    permissions: [{ code: "faults.repair", effect: "deny" }], reason: "تدريب أسبوع" }));
+  await page.getByTestId("tab-history").click();
+  await expect(page.getByTestId("access-history")).toContainText("فريق الكهرباء الجديد");
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-access-history.png` });
+});
+
+test("a user on a custom role sees only their assigned work and the screens their permissions open", async ({ page }, info) => {
+  await login(page, "el");
+  await expect(page.locator("main h1")).toHaveText("شغلي");
+  await expect(page.getByTestId("my-assigned")).toContainText("DB-1");
+  await expect(page.getByTestId("my-assigned")).not.toContainText("RE-");                        // no refrigeration faults
+  const nav = page.locator("nav").first();
+  await expect(page.getByRole("link", { name: "بلّغ عن عطل" })).toHaveCount(0);              // no faults.report
+  await page.goto("./#/admin/staff");                                                            // admin pages send them home
+  await expect(page.locator("main h1")).toHaveText("شغلي");
+  await page.goto("./#/faults/f00000e1-0000-4000-8000-000000000000");
+  await expect(page.getByTestId("assigned-to")).toContainText("العطل ده متعيّن لك");
+  await expect(page.getByTestId("fault-actions")).toContainText("تسجيل إصلاح");
+  await expect(page.getByTestId("assign-open")).toHaveCount(0);                                  // no faults.assign
+  await expect(page.getByTestId("approve-close")).toHaveCount(0);
+  await expect(page.getByTestId("fault-log")).toContainText("تعيين");
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-custom-fault.png` });
+  void nav;
+});
+
+test("the admin assigns a fault to someone who can receive it", async ({ page }) => {
+  withElectrical();
+  await login(page, "admin");
+  await page.goto("./#/faults/f00000e1-0000-4000-8000-000000000000");
+  rpcCalls.length = 0;
+  await page.getByTestId("assign-open").click();
+  await expect(page.getByTestId("assignee").locator("option")).toHaveCount(2);                   // "not assigned" + the one eligible electrician
+  await page.getByTestId("assignee").selectOption("");
+  await page.getByTestId("assign-note").fill("هيتعيّن تاني بكرة");
+  await page.getByTestId("assign-save").click();
+  await expect.poll(() => rpcCalls.find((c) => c.fn === "assign_fault")?.body).toEqual({ p_fault: "f00000e1-0000-4000-8000-000000000000", p_staff: null, p_note: "هيتعيّن تاني بكرة" });
+});
+
+test("before migration 33 the app keeps the built-in screens", async ({ page }) => {
+  missingRpc.add("my_access");
+  try {
+    await login(page, "bm");
+    await expect(page.getByRole("link", { name: "بلّغ عن عطل" }).first()).toBeVisible();
+  } finally { missingRpc.delete("my_access"); }
+});
+
+test("role editor waits for the saved permissions and scope: a slow network never saves an empty role", async ({ page }) => {
+  slowTables.role_permissions = 2500; slowTables.role_scopes = 5000;
+  try {
+    withElectrical();
+    await login(page, "admin");
+    await page.goto("./#/admin/access");
+    await expect(page.getByTestId("role-edit-electrical_tech")).toBeDisabled();                  // permissions still loading
+    await expect(page.getByTestId("role-edit-electrical_tech")).toBeEnabled({ timeout: 10_000 });
+    await page.getByTestId("role-edit-electrical_tech").click();
+    await expect(page.getByTestId("role-loading")).toBeVisible();                                // scope still loading: no form, no save button
+    await expect(page.getByTestId("role-save")).toHaveCount(0);
+    await expect(page.getByTestId("role-scope-dept-electrical")).toHaveAttribute("data-state", "allow", { timeout: 10_000 });
+    await expect(page.getByTestId("perm-faults.repair-allow")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("role-scope-mode-assigned_only")).toHaveAttribute("data-state", "allow");
+    // close and reopen: still the saved values
+    await page.keyboard.press("Escape");
+    await page.getByTestId("role-edit-electrical_tech").click();
+    await expect(page.getByTestId("perm-faults.repair-allow")).toHaveAttribute("aria-pressed", "true");
+    rpcCalls.length = 0;
+    await page.getByTestId("role-reason").fill("تعديل الوصف");
+    await page.getByTestId("role-save").click();
+    await expect.poll(() => rpcCalls.find((c) => c.fn === "save_access_role")?.body.p).toEqual(expect.objectContaining({
+      id: "r00000e1-0000-4000-8000-000000000000",
+      permissions: expect.arrayContaining([{ code: "faults.repair", effect: "allow" }, { code: "equipment.view", effect: "allow" }]),
+      scopes: expect.arrayContaining([{ kind: "dept", value: "electrical", effect: "allow" }, { kind: "mode", value: "assigned_only", effect: "allow" }]) }));
+    const sent = rpcCalls.find((c) => c.fn === "save_access_role")!.body.p as { permissions: unknown[]; scopes: unknown[] };
+    expect(sent.permissions).toHaveLength(8);                                                      // all 8 saved permissions, none lost
+    expect(sent.scopes).toHaveLength(3);
+  } finally { delete slowTables.role_permissions; delete slowTables.role_scopes; }
+});
+
+test("scope editor shows every saved DENY (department, zone, type, unit) and can change or remove it", async ({ page }) => {
+  withElectrical();
+  await login(page, "admin");
+  await page.goto("./#/admin/access");
+  await page.getByTestId("role-edit-cold_block").click();
+  await expect(page.getByTestId("role-scope-dept-refrigeration")).toHaveAttribute("data-state", "deny");
+  await expect(page.getByTestId("role-scope-dept-refrigeration")).toContainText("✕");
+  await expect(page.getByTestId("role-scope-zone-*")).toHaveAttribute("data-state", "deny");
+  await expect(page.getByTestId("role-scope-type-RE")).toHaveAttribute("data-state", "deny");    // a type of a department not allowed: still shown
+  await expect(page.getByTestId("role-scope-asset-a0000001-0000-4000-8000-000000000000")).toHaveAttribute("data-state", "deny");   // a single unit: shown, editable
+  await expect(page.getByTestId("role-scope-dept-electrical")).toHaveAttribute("data-state", "none");
+  // cycle: none → allow → deny → none
+  await page.getByTestId("role-scope-dept-electrical").click();
+  await expect(page.getByTestId("role-scope-dept-electrical")).toHaveAttribute("data-state", "allow");
+  await page.getByTestId("role-scope-dept-electrical").click();
+  await expect(page.getByTestId("role-scope-dept-electrical")).toHaveAttribute("data-state", "deny");
+  await page.getByTestId("role-scope-dept-refrigeration").click();                                // deny → none
+  await page.getByTestId("role-scope-asset-a0000001-0000-4000-8000-000000000000").click();                          // deny → none
+  rpcCalls.length = 0;
+  await page.getByTestId("role-reason").fill("مراجعة القيود");
+  await page.getByTestId("role-save").click();
+  await expect.poll(() => (rpcCalls.find((c) => c.fn === "save_access_role")?.body.p as { scopes?: unknown[] } | undefined)?.scopes).toEqual(expect.arrayContaining([
+    { kind: "zone", value: "*", effect: "deny" }, { kind: "type", value: "RE", effect: "deny" }, { kind: "dept", value: "electrical", effect: "deny" }]));
+  const scopes = (rpcCalls.find((c) => c.fn === "save_access_role")!.body.p as { scopes: { kind: string; value: string }[] }).scopes;
+  expect(scopes).toHaveLength(3);                                                                 // refrigeration and the unit were removed on purpose
+  await noHorizontalOverflow(page);
+});
+
+test("routes follow permissions: a DENY closes a built-in screen, a grant opens a screen, nothing opens without one", async ({ page }) => {
+  // a refrigeration technician whose "faults.view" the admin denied (my_access no longer lists it)
+  permsOverride.rf = ["equipment.view", "equipment.history", "faults.receive", "faults.update", "faults.repair", "maintenance.view", "audits.view", "audits.perform", "photos.view", "photos.upload"];
+  try {
+    await login(page, "rf");
+    const home = (await page.locator("main h1").innerText()).trim();
+    await page.goto("./#/faults");
+    await expect(page.locator("main h1")).toHaveText(home);                                     // sent home: DENY wins over the built-in role
+    await page.goto("./#/audits");
+    await expect(page.locator("main h1")).not.toHaveText(home);                                 // other built-in screens stay
+  } finally { delete permsOverride.rf; }
+});
+
+test("a custom user gets exactly the screens of their permissions (plans, templates, catalog, audits, units)", async ({ page }) => {
+  permsOverride.el = ["maintenance.plans", "audits.templates", "equipment.catalog", "audits.view"];
+  try {
+    await login(page, "el");
+    for (const [hash, testid] of [["#/plans", "sec-plans"], ["#/admin/audit-templates", null], ["#/admin/assets", "catalog"], ["#/audits", null]] as const) {
+      await page.goto(`./${hash}`);
+      await expect(page.locator("main h1")).not.toHaveText("شغلي");
+      if (testid) await expect(page.getByTestId(testid)).toBeVisible();
+    }
+    await expect(page.getByRole("tab", { name: "المعدات", exact: false })).toHaveCount(0);       // no unit registry without equipment.register / edit / activate
+    for (const hash of ["#/admin/staff", "#/admin/maintenance-settings", "#/asset/a0000001-0000-4000-8000-000000000000", "#/due"]) {
+      await page.goto(`./${hash}`);
+      await expect(page.locator("main h1")).toHaveText("شغلي");                                 // not granted: home
+    }
+  } finally { delete permsOverride.el; }
 });

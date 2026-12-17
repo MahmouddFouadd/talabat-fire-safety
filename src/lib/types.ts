@@ -1,7 +1,8 @@
 /** technician = Fire Safety Technician. The other three roles work on refrigeration / AC maintenance. */
-export type Role = "admin" | "technician" | "branch_manager" | "refrigeration_tech" | "ac_tech" | "maintenance_manager";
-export const ROLES: Role[] = ["admin", "maintenance_manager", "technician", "branch_manager", "refrigeration_tech", "ac_tech"];
-export const MAINT_ROLES: Role[] = ["branch_manager", "refrigeration_tech", "ac_tech", "maintenance_manager"];
+export type Role = "admin" | "technician" | "branch_manager" | "refrigeration_tech" | "ac_tech" | "maintenance_manager" | "custom";
+/** "custom": no built-in access — everything comes from the roles / permissions the admin gives (migration 33) */
+export const ROLES: Role[] = ["admin", "maintenance_manager", "technician", "branch_manager", "refrigeration_tech", "ac_tech", "custom"];
+export const MAINT_ROLES: Role[] = ["branch_manager", "refrigeration_tech", "ac_tech", "maintenance_manager", "custom"];
 /** A unit department (refrigeration, ac, or any added in Settings → Departments) and an equipment type from the
     admin-managed catalog (migration 31). Built-in ones are listed below; any other code is valid. */
 export type AssetCategory = string;
@@ -62,12 +63,14 @@ export interface AssetFault {
   id: string; fault_code: string; asset_id: string; store_code: string; zone_id: string | null; asset_label: string; type_code: AssetType;
   description: string; status: FaultStatus; reported_by: string | null; reporter_name: string; reported_at: string;
   resolved_at: string | null; resolved_by: string | null; resolution_notes: string | null; updated_at: string;
+  /** migration 33: who the fault is assigned to */
+  assigned_to?: string | null; assigned_at?: string | null;
   /** closing approval (migration 27) */
   close_requested_by?: string | null; close_requested_at?: string | null; approved_by?: string | null; approver_name?: string | null; approved_at?: string | null;
 }
-export interface FaultEventRow { id: number; fault_id: string; kind: "reported" | "status" | "note"; from_status: FaultStatus | null; to_status: FaultStatus | null; note: string | null; actor_name: string; actor_role: string; at: string; }
+export interface FaultEventRow { id: number; fault_id: string; kind: "reported" | "status" | "note" | "assigned"; from_status: FaultStatus | null; to_status: FaultStatus | null; note: string | null; actor_name: string; actor_role: string; at: string; }
 export interface AssetPhoto { id: string; path: string; asset_id: string; record_kind: "fault" | "maintenance" | "audit"; record_id: string; slot: string; created_at: string; }
-export interface AppNotification { id: number; kind: "fault_new" | "fault_status" | "fault_close_request" | "audit_review" | "audit_returned" | "audit_approved" | "issue_new" | "issue_status"; title: string; body: string; fault_id: string | null; audit_id?: string | null; issue_id?: string | null; asset_id: string | null; store_code: string | null; created_at: string; read_at: string | null; }
+export interface AppNotification { id: number; kind: "fault_new" | "fault_status" | "fault_close_request" | "audit_review" | "audit_returned" | "audit_approved" | "issue_new" | "issue_status" | "fault_assigned"; title: string; body: string; fault_id: string | null; audit_id?: string | null; issue_id?: string | null; asset_id: string | null; store_code: string | null; created_at: string; read_at: string | null; }
 export interface AssetHistory {
   asset: Asset;
   store: { store_code: string; name: string; zone_code: string | null; zone_ar: string | null; zone_en: string | null } | null;
