@@ -1141,6 +1141,20 @@ test("admin: maintenance settings — closing policy, branch reactivation with i
   await page.screenshot({ path: `test-results/shots/${info.project.name}-maint-settings.png`, fullPage: true });
 });
 
+test("admin: maintenance manager scope by section, zone, branch and specific technicians", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("./#/admin/maintenance-settings");
+  await page.getByTestId("scope-manager").selectOption("e1000000-0000-4000-8000-000000000001");
+  const techs = page.getByTestId("scope-techs");
+  await expect(techs).toContainText("Karim");
+  await expect(techs).toContainText("Walid");
+  writes.length = 0;
+  await techs.getByRole("radiogroup", { name: /Mostafa/ }).getByRole("radio", { name: "منع" }).click();
+  await expect.poll(() => writes.find((w) => w.table === "manager_scopes")?.body).toEqual(expect.objectContaining({
+    staff_id: "e1000000-0000-4000-8000-000000000001", kind: "tech", value: "c1000000-0000-4000-8000-000000000002", effect: "deny" }));
+  await noHorizontalOverflow(page);
+});
+
 test("admin approves or returns a closing request", async ({ page }) => {
   await login(page, "admin");
   await page.goto("./#/faults/f000000a-0000-4000-8000-000000000000");

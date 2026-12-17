@@ -310,6 +310,7 @@ function ManagerScopeEditor() {
   const { t, lang } = useI18n(); const staff = useStaff(); const zones = useZones(); const stores = useStores(); const scopes = useManagerScopes();
   const { addScope, removeScope } = usePolicyMutations(); const toastErr = useErrorToast();
   const managers = (staff.data ?? []).filter((s) => s.role === "maintenance_manager");
+  const techs = (staff.data ?? []).filter((s) => s.role === "refrigeration_tech" || s.role === "ac_tech");
   const [who, setWho] = useState(""); const [storePick, setStorePick] = useState("");
   const mine = (scopes.data ?? []).filter((x) => x.staff_id === who);
   const rule = (kind: ManagerScope["kind"], value: string) => mine.find((x) => x.kind === kind && x.value === value);
@@ -360,6 +361,12 @@ function ManagerScopeEditor() {
               <div className="q" style={{ margin: 0 }}>{t("scopeStores")}</div>
               <div className="rowlist">
                 {mine.filter((x) => x.kind === "store").map((x) => <Tri key={x.id} kind="store" value={x.value} label={`${stores.data?.find((s) => s.store_code === x.value)?.name ?? x.value} (${x.value})`} />)}
+              </div>
+              <div className="q" style={{ margin: 0 }}>{t("scopeTechs")}</div>
+              <p className="code" style={{ margin: 0 }}>{t("scopeTechsHint")}</p>
+              <div className="rowlist" data-testid="scope-techs">
+                {techs.length === 0 ? <Empty text={t("noScopeTechs")} /> : techs.map((s) => <Tri key={s.id} kind="tech" value={s.id}
+                  label={`${s.full_name} · ${s.role === "ac_tech" ? t("acEquipment") : t("fridgeEquipment")}${s.active ? "" : ` (${t("inactive")})`}`} />)}
               </div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <select className="input" style={{ flex: 1, minWidth: 180 }} value={storePick} onChange={(e) => setStorePick(e.target.value)} aria-label={t("addStoreRule")}>

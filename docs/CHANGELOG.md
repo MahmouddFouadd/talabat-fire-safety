@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 1.22.0 — 2026-12-17 (manager team scope, branch merge script, interval sources)
+- Maintenance-manager scope gains a fourth kind, "specific technicians" (allow / deny; deny wins). It narrows the manager's team and the technician-performance report; which units, faults and audits the manager sees is unchanged (sections, zones, branches). Enforced in the database (migration 28: `_ms_guard`, `_mm_tech_ok`, `my_team`, `tech_performance`).
+- Migration 28 (not yet in production): performance report for maintenance managers inside their scope + the technician scope. Widens one check constraint, replaces functions, changes no rows.
+- One-off scripts `supabase/ops/29_merge_citystars2_preflight.sql` (read-only) and `29_merge_citystars2_into_ds72.sql` (all-or-nothing, re-runnable, audit-logged; moves units and their records from DS_CITYSTARS2 to DS72 and deactivates DS_CITYSTARS2, deletes nothing). Not run.
+- Interval recommendations now separate manufacturer sources (True, Daikin) from trade guides. No interval is applied.
+- Docs: admin and manager guides updated for the technician scope and the manager's performance report; deployment plan docs/DEPLOYMENT_PLAN_AR.md.
+- Tests: SQL 99f +7 checks (technician scope), 99g 11 checks (branch merge); e2e scope editor test.
+
 ## 1.21.0 — 2026-12-17 (maintenance & facilities policies)
 - New admin page "إعدادات الصيانة والمرافق / Maintenance & Facilities Settings": plan intervals per unit type in days / weeks / months, approval, next-due basis (last service | fixed schedule), change effect (now | next cycle), own interval for one unit, inactive branches (impact + reason before reactivating), fault closing policy, audits counting as service, maintenance-manager capabilities and scope, notifications. All stored in the database, enforced by the server, validated, audit-logged, with "restore defaults" per section.
 - Existing plans are marked "needs approval" and give no due dates until approved (their values are kept).

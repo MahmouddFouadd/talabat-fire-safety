@@ -6,8 +6,52 @@
 --   • every figure (resolved, started, notes, repairs, service, open now, zones, weeks) counts only faults,
 --     repairs, audits and maintenance on units the manager may access (can_access_assets — deny rows win)
 --   • everyone else: NOT_AUTHORIZED (unchanged)
--- Replaces one read-only function; no table or row is changed. Safe to run again.
+-- Also adds a fourth scope kind, 'tech' (specific technicians), next to section / zone / branch:
+--   • no 'tech' allow rows → the team is every technician working inside the manager's areas (as before)
+--   • any 'tech' allow rows → the team is only those technicians (still only inside the manager's areas)
+--   • a 'tech' deny row removes that technician from the team; deny always wins
+--   The team limits who appears in the performance report; which units, faults and audits a manager may see
+--   is still decided by section / zone / branch (can_access_assets).
+-- Changes: one check constraint widened (no existing row affected), three functions replaced. No data row is
+-- changed. Safe to run again.
 -- ═══════════════════════════════════════════════════════════════════
+-- ── scope kind 'tech' ────────────────────────────────────────────────
+alter table public.manager_scopes drop constraint if exists manager_scopes_kind_check;
+alter table public.manager_scopes add constraint manager_scopes_kind_check check (kind in ('discipline', 'zone', 'store', 'tech'));
+
+create or replace function public._ms_guard() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.staff where id = new.staff_id and role::text = 'maintenance_manager') then raise exception 'ROLE_MISMATCH'; end if;
+  if new.kind = 'discipline' and new.value not in ('refrigeration', 'ac') then raise exception 'INVALID_SETTING: discipline'; end if;
+  if new.kind = 'zone' and new.value <> '*' and not exists (select 1 from public.zones where id::text = new.value) then raise exception 'INVALID_SETTING: zone'; end if;
+  if new.kind = 'store' and not exists (select 1 from public.stores where store_code = new.value) then raise exception 'STORE_NOT_FOUND'; end if;
+  if new.kind = 'tech' and not exists (select 1 from public.staff where id::text = new.value and role::text in ('refrigeration_tech', 'ac_tech')) then
+    raise exception 'INVALID_SETTING: tech';
+  end if;
+  new.created_by := coalesce(new.created_by, public.current_staff_id());
+  return new;
+end $$;
+
+-- is this technician in this manager's team list? (areas are checked separately) — deny wins
+create or replace function public._mm_tech_ok(p_mgr uuid, p_tech uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select not exists (select 1 from public.manager_scopes where staff_id = p_mgr and kind = 'tech' and effect = 'deny' and value = p_tech::text)
+     and (not exists (select 1 from public.manager_scopes where staff_id = p_mgr and kind = 'tech' and effect = 'allow')
+          or exists (select 1 from public.manager_scopes where staff_id = p_mgr and kind = 'tech' and effect = 'allow' and value = p_tech::text))
+$$;
+
+-- the technicians a manager follows: refrigeration / AC technicians with a zone in the manager's scope and section,
+-- narrowed by 'tech' rows
+create or replace function public.my_team() returns table (staff_id uuid, full_name text, role text, active boolean, zones text[])
+language sql stable security definer set search_path = public as $$
+  select s.id, s.full_name, s.role::text, s.active, array_agg(distinct z.code order by z.code)
+    from public.staff s join public.zone_technicians zt on zt.staff_id = s.id join public.zones z on z.id = zt.zone_id
+   where s.role::text in ('refrigeration_tech', 'ac_tech')
+     and (public.is_admin() or (public.is_manager() and public._mm_tech_ok(public.current_staff_id(), s.id) and exists (
+          select 1 from public.stores st where st.zone_id = zt.zone_id and public.can_access_assets(st.store_code, zt.discipline))))
+   group by s.id, s.full_name, s.role, s.active
+$$;
+
 create or replace function public.tech_performance(p_from date, p_to date, p_category text default null) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare t0 timestamptz; t1 timestamptz; w_last date; w_first date; res jsonb;
@@ -79,3 +123,5 @@ end $$;
 
 revoke execute on function public.tech_performance(date, date, text) from public, anon;
 grant execute on function public.tech_performance(date, date, text) to authenticated;
+grant execute on function public.my_team() to authenticated;
+revoke execute on function public._mm_tech_ok(uuid, uuid), public._ms_guard() from public, anon, authenticated;
