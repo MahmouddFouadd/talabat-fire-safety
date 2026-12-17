@@ -1,0 +1,26 @@
+[
+ {
+  "id": 2,
+  "fault_id": "f00000e1-0000-4000-8000-000000000000",
+  "kind": "reported",
+  "from_status": null,
+  "to_status": "open",
+  "note": "اللوحة بتفصل كل شوية",
+  "actor_id": null,
+  "actor_name": "Hany (Lebanon Square)",
+  "actor_role": "branch_manager",
+  "at": "2026-12-17T07:30:00+00:00"
+ },
+ {
+  "id": 3,
+  "fault_id": "f00000e1-0000-4000-8000-000000000000",
+  "kind": "assigned",
+  "from_status": null,
+  "to_status": null,
+  "note": "تعيين: Electrician Hossam — عاجل",
+  "actor_id": null,
+  "actor_name": "Admin",
+  "actor_role": "admin",
+  "at": "2026-12-17T08:00:00+00:00"
+ }
+]

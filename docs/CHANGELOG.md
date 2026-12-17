@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## Unreleased — roles, permissions and scopes managed by the admin (PR #46, needs migrations 32–33)
+- Migration 32: role value `custom` (a user whose access comes only from the roles / permissions the admin gives).
+- Migration 33: permission catalog (33, by area), roles with permissions (allow / deny) and scope (departments, zones, branches incl. exclusions, equipment types incl. catalog groups, units, "assigned to me only", "my own only"), per-user roles, ALLOW / DENY and limits. Every existing check keeps its built-in rule and goes through one gate: built-in OR role/ALLOW, and no DENY; a user with nothing configured gets exactly the old result. Writes only through admin functions that require a reason; every change in the audit log. Administration permissions are listed but stay with the main admin. Nobody gains access from the migration.
+- Fault assignment: assign / reassign / unassign to people who can receive the fault, history event, notification to the assignee.
+- App: Settings → Users & access (roles with members, editor with permission matrix and scope, duplicate, users with roles / exceptions / limits, effective-access preview with reasons, permission check on a branch, history). Users on a custom role get "My work" (assigned faults first) and only the screens their permissions open. Route guards and buttons follow permissions; the database enforces them.
+- Tests: SQL 99l (69 checks: no access from the migration, scope by department / zone / type group, assigned-only, DENY beats ALLOW, limits narrow built-in access, disabled role / user, no direct writes, reason + audit, assignment eligibility); the 648 existing checks pass unchanged. E2E: role editor, user exceptions and preview, custom-role home and fault page, assignment, pre-migration fallback.
+
 ## 1.26.0 — 2026-12-17 (admin-managed equipment catalog and plans)
 - Migration 31: `asset_types` catalog per department — categories / systems / sub-categories (any depth) and equipment types, managed by the admin (Units → Equipment catalog). Built-in RE/FR/WC/WF/FRESH/AC kept. Guards: same-department parents, no loops, fixed codes, built-ins kept, used types switched off instead of deleted, fire safety excluded. Audit-logged.
 - Units: the fixed type / category / number lists are replaced by the catalog (number 1…type maximum); new unit data: name, brand, model, serial number, install date, free specs. The first type of a department (e.g. electrical) gives it data, so it appears in registration, filters, faults, audits and plans.

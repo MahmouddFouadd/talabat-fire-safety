@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { TypeName } from "../../components/TypeName";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Field, Loading, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
@@ -44,6 +44,19 @@ export default function ReportFault() {
   const branch = stores.data?.find((s) => s.store_code === store);
 
   const title = t("reportFault");
+  // someone who reports for several branches (a role from Settings → Users & access) picks the branch first
+  if (!store && staff?.role !== "branch_manager") return (
+    <Shell title={title}>
+      {stores.isLoading ? <Loading /> : !(stores.data ?? []).length ? <Empty /> : (
+        <div className="rowlist" data-testid="report-pick-store">
+          <p className="muted" style={{ margin: 0 }}>{t("ac_pickBranch")}</p>
+          {(stores.data ?? []).filter((s) => s.active).map((s) => (
+            <Link key={s.store_code} className="rowitem" to={`/faults/new?store=${encodeURIComponent(s.store_code)}`}><b>{s.name}</b><span className="code num">{s.store_code}</span></Link>
+          ))}
+        </div>
+      )}
+    </Shell>
+  );
   if (!store) return <Shell title={title}><div className="banner warn">{t("noBranch")}</div></Shell>;
   if (assets.isLoading || stores.isLoading) return <Shell title={title}><Loading /></Shell>;
   if (assets.error) return <Shell title={title}><ErrorBox error={assets.error} /></Shell>;

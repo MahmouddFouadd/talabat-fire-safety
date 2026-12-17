@@ -1,0 +1,15 @@
+[
+ {
+  "id": "e9000000-0000-4000-8000-0000000000f1",
+  "legacy_code": null,
+  "full_name": "Electrician Hossam",
+  "username": "et1",
+  "role": "custom",
+  "zone_id": null,
+  "phone": null,
+  "auth_user_id": "00000000-0000-0000-0000-0000000000f1",
+  "active": true,
+  "created_at": "2026-12-17T08:00:00+00:00",
+  "updated_at": "2026-12-17T08:00:00+00:00"
+ }
+]

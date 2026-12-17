@@ -5,7 +5,16 @@ import path from "node:path";
 /* Deterministic Supabase stand-in for UI tests. Fixtures are exported from a database
    built with the real migrations (see docs/TEST_REPORT.md). RLS itself is tested in tests/sql. */
 const dir = path.join(path.dirname(new URL(import.meta.url).pathname), "fixtures");
-const fx = (n: string) => JSON.parse(fs.readFileSync(path.join(dir, `${n}.json`), "utf8"));
+/** the electrical example (a custom-role electrician, a board, its assigned fault) is added only where a test asks for it,
+    so the figures of every other test stay the same: login(page, "el"), or withElectrical() before login */
+let electrical = false;
+export function withElectrical() { pendingElectrical = true; }
+let pendingElectrical = false;
+const fx = (n: string) => {
+  const rows = JSON.parse(fs.readFileSync(path.join(dir, `${n}.json`), "utf8"));
+  const extra = path.join(dir, `${n}_el.json`);
+  return electrical && Array.isArray(rows) && fs.existsSync(extra) ? [...rows, ...JSON.parse(fs.readFileSync(extra, "utf8"))] : rows;
+};
 
 export const USERS = {
   admin: "00000000-0000-0000-0000-00000000000a",
@@ -14,8 +23,10 @@ export const USERS = {
   rf: "00000000-0000-0000-0000-0000000000c1",
   ac: "00000000-0000-0000-0000-0000000000d1",
   mm: "00000000-0000-0000-0000-0000000000e1",
+  /** "custom" role: an electrician on the admin-built role electrical_tech (zone 1, electrical, assigned faults only) */
+  el: "00000000-0000-0000-0000-0000000000f1",
 };
-const LOGIN: Record<keyof typeof USERS, string> = { admin: "admin01", tech: "tech002", bm: "bm1", rf: "rf1", ac: "ac1", mm: "mm1" };
+const LOGIN: Record<keyof typeof USERS, string> = { admin: "admin01", tech: "tech002", bm: "bm1", rf: "rf1", ac: "ac1", mm: "mm1", el: "et1" };
 type Row = Record<string, unknown>;
 
 /** dashboard views "stored on the server": shared by every page / browser context of a test worker,
@@ -27,11 +38,20 @@ export const missingColumns: Record<string, string[]> = {};
 /** RPCs to answer as missing (PGRST202), to emulate a database where a migration is not applied yet */
 export const missingRpc = new Set<string>();
 const me_ = (uid: string) => (fx("staff") as Row[]).find((x) => x.auth_user_id === uid);
+/** department of a catalog type (faults carry the type, not the department) */
+const deptOfType = (code: string) => String((fx("asset_types") as Row[]).find((x) => x.code === code)?.department ?? "refrigeration");
+/** same list as public._legacy_perms */
+const BUILTIN: Record<string, string[]> = {
+  branch_manager: ["equipment.view", "equipment.history", "faults.view", "faults.report", "photos.view", "photos.upload"],
+  refrigeration_tech: ["equipment.view", "equipment.history", "faults.view", "faults.receive", "faults.update", "faults.repair", "maintenance.view", "audits.view", "audits.perform", "photos.view", "photos.upload"],
+  ac_tech: ["equipment.view", "equipment.history", "faults.view", "faults.receive", "faults.update", "faults.repair", "maintenance.view", "maintenance.perform", "audits.view", "audits.perform", "photos.view", "photos.upload"],
+  maintenance_manager: ["equipment.view", "equipment.history", "faults.view", "faults.update", "faults.assign", "faults.close", "faults.reopen", "maintenance.view", "audits.view", "audits.approve", "photos.view", "photos.upload", "reports.performance", "team.view"],
+};
 
 /** maint_dashboard computed from the fault / due fixtures with the server's rules (zone filter included) */
 function maintDashboard(zone: string | null, category: string | null = null) {
   const zones = fx("zones") as Row[]; const now = Date.now(); const day = 86400_000;
-  const catOf = (x: Row) => (x.type_code === "AC" ? "ac" : "refrigeration");   // a fault belongs to its unit's category
+  const catOf = (x: Row) => deptOfType(String(x.type_code));   // a fault belongs to its unit's department
   const f = (fx("asset_faults") as Row[]).filter((x) => (!zone || x.zone_id === zone) && (!category || catOf(x) === category));
   const d = (fx("maintenance_due") as Row[]).filter((x) => (!zone || x.zone_id === zone) && (!category || x.category === category));
   // this week's completion: active units (each once); asset_week_done.json = units audited / serviced this week
@@ -82,6 +102,10 @@ function maintScope(uid: string): { stores: Set<string>; category: string | null
   if (!me || me.role === "admin" || me.role === "technician") return null;
   if (me.role === "branch_manager") return { stores: new Set(me.branch_code ? [String(me.branch_code)] : []), category: null };
   if (me.role === "maintenance_manager") return { stores: new Set((fx("stores") as Row[]).map((s) => String(s.store_code))), category: null };   // fixture scope: all zones
+  if (me.role === "custom") {   // role electrical_tech (role_scopes.json): electrical, zone 1
+    const z = (fx("role_scopes") as Row[]).filter((x) => x.kind === "zone").map((x) => x.value);
+    return { stores: new Set((fx("stores") as Row[]).filter((s) => z.includes(s.zone_id)).map((s) => String(s.store_code))), category: "electrical" };
+  }
   const d = me.role === "ac_tech" ? "ac" : "refrigeration";
   const zones = new Set((fx("zone_technicians") as Row[]).filter((z) => z.staff_id === me.id && z.discipline === d).map((z) => z.zone_id));
   return { stores: new Set((fx("stores") as Row[]).filter((s) => zones.has(s.zone_id)).map((s) => String(s.store_code))), category: d };
@@ -104,10 +128,12 @@ function applyFilters(rows: Record<string, unknown>[], params: URLSearchParams, 
     else if (table === "staff") out = out.filter((r) => r.auth_user_id === uid);
     else if (table === "zone_technicians") out = out.filter((r) => r.staff_id === me.id);
     else if (["assets", "asset_faults", "asset_maintenance", "asset_audits", "checklist_audits"].includes(table))
-      // faults carry no category column: they belong to their unit's (AC units → AC technicians, the rest → refrigeration)
+      // faults carry no category column: they belong to their unit's type's department (catalog)
       out = out.filter((r) => scope.stores.has(String(r.store_code)) && (!scope.category
-        || (table === "asset_faults" ? (r.type_code === "AC" ? "ac" : "refrigeration") === scope.category : r.category === undefined || r.category === scope.category)));
-    else if (!["zones", "departments", "asset_types", "app_settings", "equipment_types", "notifications", "asset_fault_events", "asset_photos", "maintenance_plans", "dashboard_layouts",
+        || (table === "asset_faults" ? deptOfType(String(r.type_code)) === scope.category : r.category === undefined || r.category === scope.category))
+        // "assigned to them only": a custom user sees the faults assigned to them
+        && (table !== "asset_faults" || me.role !== "custom" || r.assigned_to === me.id));
+    else if (!["zones", "departments", "asset_types", "permissions", "access_roles", "app_settings", "equipment_types", "notifications", "asset_fault_events", "asset_photos", "maintenance_plans", "dashboard_layouts",
       "audit_templates", "checklist_audit_events"].includes(table)) out = [];
   }
   if (table === "notifications") {
@@ -150,6 +176,7 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 
 export async function mockSupabase(page: Page, who: keyof typeof USERS) {
   const uid = USERS[who];
+  electrical = who === "el" || pendingElectrical; pendingElectrical = false;
   await page.route(/supabase\.co\//, async (route: Route) => {
     const req = route.request(); const url = new URL(req.url());
     const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -220,6 +247,37 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
           .map((x) => ({ staff_id: x.id, full_name: x.full_name, role: x.role, active: x.active, zones: ["Zone 1"] })));
       }
       if (fn === "admin_reset_settings") return json(4);
+      // roles, permissions and scopes (migration 33)
+      if (fn === "my_access") {
+        if (missingRpc.has(fn)) return json({ code: "PGRST202", message: "Could not find the function public.my_access" }, 404);
+        const me = me_(uid)!;
+        const all = (fx("permissions") as Row[]).map((p) => String(p.code));
+        const mine = me.role === "custom" ? (fx("role_permissions") as Row[]).map((x) => String(x.permission)) : me.role === "admin" ? all : BUILTIN[String(me.role)] ?? [];
+        return json({ role: me.role, perms: mine, dynamic: me.role === "custom" });
+      }
+      if (["save_access_role", "set_staff_access", "access_preview", "access_check", "assign_fault", "eligible_assignees", "access_history"].includes(fn)) {
+        const me = me_(uid)!; const b = rpcCalls[rpcCalls.length - 1].body as Record<string, unknown>;
+        const adminOnly = ["save_access_role", "set_staff_access", "access_check", "access_history"].includes(fn);
+        if (adminOnly && me.role !== "admin") return json({ code: "P0001", message: "NOT_AUTHORIZED" }, 400);
+        if ((fn === "save_access_role" || fn === "set_staff_access") && String((b.p as Row)?.reason ?? "").trim().length < 3) return json({ code: "P0001", message: "REASON_REQUIRED" }, 400);
+        if (fn === "save_access_role") return json({ id: (b.p as Row).id ?? "r00000e9-0000-4000-8000-000000000000", code: (b.p as Row).code });
+        if (fn === "set_staff_access") return json({ staff_id: (b.p as Row).staff_id });
+        if (fn === "assign_fault") return me.role === "admin" || me.role === "maintenance_manager" ? json({ id: b.p_fault, changed: true }) : json({ code: "P0001", message: "NOT_AUTHORIZED" }, 400);
+        if (fn === "eligible_assignees") return json((fx("staff") as Row[]).filter((x) => x.role === "custom").map((x) => ({ staff_id: x.id, full_name: x.full_name, role: x.role })));
+        if (fn === "access_check") return json({ allowed: true, reason: "role", role: "فني كهرباء" });
+        if (fn === "access_preview") {
+          const who = (fx("staff") as Row[]).find((x) => x.id === b.p_staff)!;
+          const rp = new Set((fx("role_permissions") as Row[]).map((x) => String(x.permission)));
+          return json({ staff: { id: who.id, full_name: who.full_name, role: who.role, active: who.active }, limits: [],
+            roles: who.role === "custom" ? [{ id: "r00000e1-0000-4000-8000-000000000000", code: "electrical_tech", name_ar: "فني كهرباء", name_en: "Electrical technician", active: true }] : [],
+            permissions: (fx("permissions") as Row[]).map((p) => {
+              const builtin = (BUILTIN[String(who.role)] ?? []).includes(String(p.code)); const viaRole = who.role === "custom" && rp.has(String(p.code));
+              return { ...p, builtin, user: null, user_scope: [], roles: viaRole ? [{ name_ar: "فني كهرباء", name_en: "Electrical technician", active: true, effect: "allow", scope: [] }] : [],
+                effective: builtin || viaRole ? "allow" : "none" };
+            }) });
+        }
+        return json(fx(fn));
+      }
       if (fn === "report_fault") {
         const b = rpcCalls[rpcCalls.length - 1].body as { p?: { asset_id?: string } };
         const ac = (fx("assets") as Row[]).find((a) => a.id === b.p?.asset_id)?.type_code === "AC";

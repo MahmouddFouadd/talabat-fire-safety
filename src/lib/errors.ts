@@ -112,6 +112,18 @@ const MSG: Record<string, [string, string]> = {
   UPDATE_FAILED: ["مقدرناش نحفظ التغيير.", "Could not save the change."],
   DELETE_FAILED: ["مقدرناش نمسح.", "Could not delete."],
   SERVER_ERROR: ["حصل خطأ في السيرفر. حاول تاني.", "Server error. Try again."],
+  // roles, permissions and scopes (migration 33)
+  SCOPE_REQUIRED: ["حدد الأقسام ومكان (مناطق أو فروع أو «كل المناطق») للصلاحيات المسموحة.", "Choose departments and a place (zones, branches or \"all zones\") for the allowed permissions."],
+  INVALID_PERMISSION: ["فيه صلاحية مش معروفة أو مش متاحة للتعيين.", "A permission is unknown or cannot be granted."],
+  INVALID_SCOPE: ["فيه قيمة في النطاق مش موجودة (قسم أو منطقة أو فرع أو نوع).", "A scope value does not exist (department, zone, branch or type)."],
+  INVALID_ROLE_CODE: ["كود الدور: حروف إنجليزية صغيرة وأرقام و _ ويبدأ بحرف.", "Role code: lower-case letters, digits and _, starting with a letter."],
+  ROLE_CODE_TAKEN: ["الكود ده مستخدم لدور تاني.", "This code is used by another role."],
+  ROLE_CODE_FIXED: ["كود الدور مبيتغيّرش بعد الحفظ.", "A role's code cannot change."],
+  ROLE_SYSTEM: ["الأدوار الأساسية مبتتعدّلش من هنا.", "Built-in roles are not edited here."],
+  ROLE_NOT_FOUND: ["الدور مش موجود.", "Role not found."],
+  ROLE_NAME_REQUIRED: ["اكتب اسم الدور بالعربي والإنجليزي.", "Enter the role's Arabic and English names."],
+  TARGET_IS_ADMIN: ["مدير النظام عنده كل الصلاحيات بالفعل.", "The administrator already has every permission."],
+  ASSIGNEE_NOT_ELIGIBLE: ["الشخص ده مينفعش يستلم العطل ده.", "This person cannot receive this fault."],
 };
 
 export function errorCode(e: unknown): string {

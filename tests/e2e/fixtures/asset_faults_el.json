@@ -1,0 +1,23 @@
+[
+ {
+  "id": "f00000e1-0000-4000-8000-000000000000",
+  "fault_code": "EL-261217-00001",
+  "asset_id": "a00000e1-0000-4000-8000-000000000000",
+  "store_code": "DS5",
+  "zone_id": "716574a7-a41d-48c0-8de4-a7515c5f4ccc",
+  "asset_label": "DB-1",
+  "type_code": "DB",
+  "description": "اللوحة بتفصل كل شوية",
+  "status": "open",
+  "reported_by": "b1000000-0000-4000-8000-000000000001",
+  "reporter_name": "Hany (Lebanon Square)",
+  "reported_at": "2026-12-17T07:30:00+00:00",
+  "resolved_at": null,
+  "resolved_by": null,
+  "resolution_notes": null,
+  "updated_at": "2026-12-17T08:00:00+00:00",
+  "assigned_to": "e9000000-0000-4000-8000-0000000000f1",
+  "assigned_at": "2026-12-17T08:00:00+00:00",
+  "assigned_by": null
+ }
+]

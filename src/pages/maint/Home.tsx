@@ -13,6 +13,8 @@ import { FaultStatusPill, useWhen } from "./Faults";
 import { Progress } from "../admin/Weekly";
 import { useI18n, type TKey } from "../../lib/i18n";
 import type { Asset } from "../../lib/types";
+import { useCan } from "../../lib/access";
+import { TypeName } from "../../components/TypeName";
 
 const cairoDaysAgo = (n: number) => new Date(Date.now() - n * 86400_000).toLocaleDateString("en-CA", { timeZone: "Africa/Cairo" });
 
@@ -54,7 +56,65 @@ function FaultKpis({ manager }: { manager: boolean }) {
     and the registered equipment there. ?due=overdue|due narrows the units to those needing preventive maintenance. */
 export default function MaintHome() {
   const { staff } = useAuth();
-  return staff?.role === "maintenance_manager" ? <ManagerHome /> : <RoleHome />;
+  return staff?.role === "maintenance_manager" ? <ManagerHome /> : staff?.role === "custom" ? <CustomHome /> : <RoleHome />;
+}
+
+/** A user on a role the admin built (Settings → Users & access): the work assigned to them first, then what their
+    permissions open. Every list is what the database returns for their scope. */
+function CustomHome() {
+  const { t, nf } = useI18n(); const nav = useNavigate(); const when = useWhen();
+  const { staff } = useAuth(); const can = useCan();
+  const faults = useFaults({ status: "active" }); const stores = useStores(); const assets = useAssets(null);
+  const title = t("ac_myWork");
+  if (can.loading || faults.isLoading) return <Shell title={title}><Loading /></Shell>;
+  const nothing = !["faults.view", "faults.report", "equipment.view", "audits.view", "audits.perform", "maintenance.view"].some(can);
+  if (nothing) return <Shell title={title}><div className="banner warn" data-testid="no-perms">{t("ac_noPerms")}</div></Shell>;
+  const f = faults.data ?? [];
+  const mine = f.filter((x) => x.assigned_to === staff?.id);
+  const byStore = new Map<string, Asset[]>();
+  (assets.data ?? []).filter((a) => a.active).forEach((a) => byStore.set(a.store_code, [...(byStore.get(a.store_code) ?? []), a]));
+  return (
+    <Shell title={title} actions={can("faults.report") ? <Link className="btn pri" to="/faults/new" data-testid="home-report"><Icon name="bell" size={16} />{t("reportFault")}</Link> : undefined}>
+      {can("faults.view") && (
+        <>
+          <div className="grid g4" data-testid="custom-kpis" style={{ marginBottom: 12 }}>
+            <Kpi dot="info" label={t("ac_assignedToMe")} value={mine.length} />
+            <Kpi dot="bad" label={t("is_open")} value={f.filter((x) => x.status === "open").length} onClick={() => nav("/faults?status=open")} />
+            <Kpi dot="info" label={t("is_in_progress")} value={f.filter((x) => x.status === "in_progress").length} onClick={() => nav("/faults?status=in_progress")} />
+          </div>
+          <section className="card glass" style={{ padding: 14, marginBottom: 12 }}>
+            <h3 style={{ marginTop: 0 }}>{t("ac_assignedToMe")}</h3>
+            {faults.error ? <ErrorBox error={faults.error} /> : !mine.length ? <Empty text={t("ac_noAssigned")} /> : (
+              <div className="rowlist" data-testid="my-assigned">
+                {mine.map((x) => (
+                  <Link key={x.id} to={`/faults/${x.id}`} className="rowitem">
+                    <span style={{ minWidth: 0 }}><b className="num">{x.asset_label}</b> · <TypeName code={x.type_code} /> · {x.description.slice(0, 60)}<br />
+                      <span className="code">{x.store_code} · {when(x.reported_at)}</span></span>
+                    <FaultStatusPill s={x.status} />
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+        </>
+      )}
+      {can("equipment.view") && (stores.data ?? []).some((s) => byStore.has(s.store_code)) && (
+        <div className="storelist" data-testid="custom-units">
+          {(stores.data ?? []).filter((s) => s.active && byStore.has(s.store_code)).map((s) => (
+            <article key={s.store_code} className="sc">
+              <h3 style={{ margin: 0 }}>{s.name}</h3>
+              <div className="code num">{s.store_code} · {nf(byStore.get(s.store_code)!.length)} {t("unitsCount")}</div>
+              <div className="chips">
+                {byStore.get(s.store_code)!.map((a) => (
+                  <Link key={a.id} to={`/asset/${a.id}`} className="chip num" style={{ textDecoration: "none" }}>{a.label}</Link>
+                ))}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </Shell>
+  );
 }
 
 /** Maintenance manager: what needs a decision now, inside their scope (RLS returns only that scope). */

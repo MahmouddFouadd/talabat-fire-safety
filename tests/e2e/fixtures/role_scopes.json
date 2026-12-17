@@ -1,0 +1,23 @@
+[
+ {
+  "id": 1,
+  "role_id": "r00000e1-0000-4000-8000-000000000000",
+  "kind": "dept",
+  "value": "electrical",
+  "effect": "allow"
+ },
+ {
+  "id": 2,
+  "role_id": "r00000e1-0000-4000-8000-000000000000",
+  "kind": "zone",
+  "value": "716574a7-a41d-48c0-8de4-a7515c5f4ccc",
+  "effect": "allow"
+ },
+ {
+  "id": 3,
+  "role_id": "r00000e1-0000-4000-8000-000000000000",
+  "kind": "mode",
+  "value": "assigned_only",
+  "effect": "allow"
+ }
+]

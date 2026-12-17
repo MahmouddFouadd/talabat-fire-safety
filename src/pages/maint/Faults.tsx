@@ -16,6 +16,7 @@ import { repeatFaults } from "../../lib/rules";
 import { discardPhotos, newId, uploadPhotos } from "../../lib/photos";
 import { useI18n, type TKey } from "../../lib/i18n";
 import type { AssetFault, FaultStatus } from "../../lib/types";
+import { useAssignFault, useCan, useEligibleAssignees } from "../../lib/access";
 
 const PILL: Record<FaultStatus, string> = { open: "p-bad", in_progress: "p-warn", pending_close: "p-info", resolved: "p-ok" };
 export function FaultStatusPill({ s }: { s: FaultStatus }) {
@@ -49,8 +50,10 @@ export default function Faults() {
   const name = useMemo(() => new Map((stores.data ?? []).map((s) => [s.store_code, s.name])), [stores.data]);
   const when = useWhen();
   const isAdmin = staff?.role === "admin";
-  const canReport = staff?.role === "branch_manager";
-  const title = staff?.role === "branch_manager" ? t("myReports") : staff?.role === "refrigeration_tech" ? t("rfFaults") : staff?.role === "ac_tech" ? t("acFaults") : t("fridgeFaults");
+  const can = useCan();
+  const canReport = staff?.role === "branch_manager" || (staff?.role !== "admin" && can("faults.report"));
+  const title = staff?.role === "branch_manager" ? t("myReports") : staff?.role === "refrigeration_tech" ? t("rfFaults") : staff?.role === "ac_tech" ? t("acFaults")
+    : staff?.role === "custom" ? t("ac_faults") : t("fridgeFaults");
   const exportCsv = () => {
     const head = ["code", "status", "store_code", "store", "unit", "description", "reporter", "reported_at", "resolved_at", "resolution"];
     const csvRows = rows.map((x) => [x.fault_code, x.status, x.store_code, name.get(x.store_code) ?? "", x.asset_label, x.description, x.reporter_name,
@@ -61,7 +64,7 @@ export default function Faults() {
   return (
     <Shell title={title} actions={<>
       {canReport && <button className="btn pri" onClick={() => nav("/faults/new")} data-testid="new-fault"><Icon name="bell" size={16} />{t("reportFault")}</button>}
-      {isAdmin && !!rows.length && <button className="btn" onClick={exportCsv} data-testid="faults-export"><Icon name="download" size={16} />{t("export")}</button>}
+      {(isAdmin || can("reports.export")) && !!rows.length && <button className="btn" onClick={exportCsv} data-testid="faults-export"><Icon name="download" size={16} />{t("export")}</button>}
     </>}>
       {isAdmin && <Crumbs items={[{ to: "/admin", label: t("dashboard") }, { label: t("fridgeFaults") }]} />}
       <div className="segpills" role="group" aria-label={t("status")} style={{ marginBottom: 10 }}>
@@ -103,21 +106,26 @@ export function FaultPage() {
   const q = useFault(id);
   const stores = useStores();
   const when = useWhen();
-  const [act, setAct] = useState<null | "note" | "in_progress" | "resolved" | "open" | "repair" | "approve" | "return">(null);
+  const [act, setAct] = useState<null | "note" | "in_progress" | "resolved" | "open" | "repair" | "approve" | "return" | "assign">(null);
   const settings = useSettings();
+  const can = useCan();
   const title = t("faultTitle");
   if (q.isLoading) return <Shell title={title}><Loading /></Shell>;
   if (q.error || !q.data) return <Shell title={title}><ErrorBox error={q.error ?? new Error("FAULT_NOT_FOUND")} /></Shell>;
   const { fault: f, events, photos } = q.data;
   const st = stores.data?.find((s) => s.store_code === f.store_code);
-  const worker = staff?.role === "admin" || staff?.role === "refrigeration_tech" || staff?.role === "ac_tech";   // the database checks the unit's section
+  // built-in roles, or the permissions the admin gave (Settings → Users & access); the database checks the unit's section and scope
+  const worker = staff?.role === "admin" || staff?.role === "refrigeration_tech" || staff?.role === "ac_tech" || can("faults.update") || can("faults.repair");
+  const repairer = staff?.role === "admin" || staff?.role === "refrigeration_tech" || staff?.role === "ac_tech" || can("faults.repair");
   const isAdmin = staff?.role === "admin";
   const isManager = staff?.role === "maintenance_manager";
+  const canAssign = isAdmin || isManager || can("faults.assign");
+  const lastAssign = [...events].reverse().find((e) => e.kind === "assigned");
   // the server decides; these only choose which buttons to show (Settings → fault closing policy)
   const policy = String(settings.data?.fault_close_policy ?? "manager");
   const approver = f.status === "pending_close" && f.close_requested_by !== staff?.id
-    && (isAdmin || (isManager && policy === "manager" && settings.data?.mm_can_approve_fault_close !== false));
-  const canReopen = isAdmin || (isManager && settings.data?.mm_can_reopen_faults === true);
+    && (isAdmin || (policy === "manager" && ((isManager && settings.data?.mm_can_approve_fault_close !== false) || can("faults.close"))));
+  const canReopen = isAdmin || (isManager && settings.data?.mm_can_reopen_faults === true) || can("faults.reopen");
 
   return (
     <Shell title={`${title} ${f.asset_label}`}>
@@ -135,20 +143,24 @@ export function FaultPage() {
             {f.approver_name && <span className="code"> · {t("approvedClose")}: {f.approver_name} ({when(f.approved_at)})</span>}</div>}
           {f.status === "pending_close" && <div className="banner info" style={{ margin: 0 }} data-testid="close-pending">{t("closePending")} — {f.resolution_notes}
             <span className="code"> · {when(f.close_requested_at)}</span></div>}
+          {f.assigned_to && <div className="banner info" style={{ margin: 0 }} data-testid="assigned-to">
+            {f.assigned_to === staff?.id ? t("ac_assignedYou") : `${t("ac_assignedTo")}: ${lastAssign?.note?.replace(/^تعيين: /, "").split(" — ")[0] ?? "—"}`}
+            {f.assigned_at && <span className="code"> · {when(f.assigned_at)}</span>}</div>}
           <Link to={`/asset/${f.asset_id}`} className="btn" style={{ justifySelf: "start" }}><Icon name="timeline" size={16} />{t("unitHistory")}</Link>
         </section>
 
-        {(worker || isManager) && (
+        {(worker || isManager || canAssign || approver || (f.status === "resolved" && canReopen)) && (
           <section className="card glass" style={{ padding: 14 }}>
             <div className="chips" data-testid="fault-actions">
               {worker && f.status === "open" && <button className="chip" onClick={() => setAct("in_progress")}>{t("startWork")}</button>}
-              {worker && (f.status === "open" || f.status === "in_progress") && <button className="chip" onClick={() => setAct("repair")}><Icon name="wrench" size={16} /> {t("addRepair")}</button>}
+              {canAssign && f.status !== "resolved" && <button className="chip" onClick={() => setAct("assign")} data-testid="assign-open"><Icon name="staff" size={16} /> {t(f.assigned_to ? "ac_reassign" : "ac_assign")}</button>}
+              {repairer && (f.status === "open" || f.status === "in_progress") && <button className="chip" onClick={() => setAct("repair")}><Icon name="wrench" size={16} /> {t("addRepair")}</button>}
               {worker && (f.status === "open" || f.status === "in_progress") && <button className="chip" onClick={() => setAct("resolved")} data-testid="resolve">
                 <Icon name="check" size={16} /> {t(policy === "direct" ? "markResolved" : "requestClose")}</button>}
               {approver && <button className="chip c-ok" onClick={() => setAct("approve")} data-testid="approve-close"><Icon name="check" size={16} /> {t("approveClose")}</button>}
               {approver && <button className="chip c-bad" onClick={() => setAct("return")} data-testid="return-close">{t("returnClose")}</button>}
               {f.status === "resolved" && canReopen && <button className="chip" onClick={() => setAct("open")}>{t("reopen")}</button>}
-              <button className="chip" onClick={() => setAct("note")}>{t("addNote")}</button>
+              {(worker || isManager) && <button className="chip" onClick={() => setAct("note")}>{t("addNote")}</button>}
             </div>
           </section>
         )}
@@ -158,7 +170,7 @@ export function FaultPage() {
           <ol className="tl" data-testid="fault-log">
             {events.map((e) => (
               <li key={e.id} className={`t-${e.to_status ?? ""}`}>
-                <b>{e.kind === "reported" ? t("evReported") : e.kind === "note" ? t("evNote") : `${t(`is_${e.from_status}` as TKey)} ${lang === "ar" ? "←" : "→"} ${t(`is_${e.to_status}` as TKey)}`}</b>
+                <b>{e.kind === "reported" ? t("evReported") : e.kind === "note" ? t("evNote") : e.kind === "assigned" ? t("ac_evAssigned") : `${t(`is_${e.from_status}` as TKey)} ${lang === "ar" ? "←" : "→"} ${t(`is_${e.to_status}` as TKey)}`}</b>
                 {e.note && <div style={{ whiteSpace: "pre-wrap" }}>{e.note}</div>}
                 <div className="code">{e.actor_name} · {t(`role_${e.actor_role}` as TKey)} · {when(e.at)}</div>
               </li>
@@ -167,8 +179,9 @@ export function FaultPage() {
         </section>
       </div>
       {act === "repair" && <RepairDialog fault={f} onClose={() => setAct(null)} />}
+      {act === "assign" && <AssignDialog fault={f} onClose={() => setAct(null)} />}
       {(act === "approve" || act === "return") && <CloseReviewDialog fault={f} decision={act} onClose={() => setAct(null)} />}
-      {act && act !== "repair" && act !== "approve" && act !== "return" && <StatusDialog fault={f} to={act === "note" ? null : act} onClose={() => setAct(null)} />}
+      {act && act !== "repair" && act !== "approve" && act !== "return" && act !== "assign" && <StatusDialog fault={f} to={act === "note" ? null : act} onClose={() => setAct(null)} />}
     </Shell>
   );
 }
@@ -248,6 +261,38 @@ function CloseReviewDialog({ fault, decision, onClose }: { fault: AssetFault; de
       <Field label={needs ? t("returnReason") : t("notes")} hint={needs ? t("required") : t("optional")}>
         <textarea className="input" maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} data-testid="close-review-note" />
       </Field>
+    </Modal>
+  );
+}
+
+/** Assign / reassign / unassign: only people who may receive this fault (built-in technicians of the section in the
+    branch's zone, or a role / ALLOW with faults.receive covering it) are listed; the database checks again. */
+function AssignDialog({ fault, onClose }: { fault: AssetFault; onClose: () => void }) {
+  const { t } = useI18n();
+  const who = useEligibleAssignees(fault.id);
+  const assign = useAssignFault();
+  const toast = useToast(); const err = useErrorToast();
+  const [sel, setSel] = useState<string>(fault.assigned_to ?? ""); const [note, setNote] = useState("");
+  const save = async () => {
+    try { await assign.mutateAsync({ fault: fault.id, staff: sel || null, note: note.trim() || null }); toast(t("saved"), "ok"); onClose(); } catch (e) { err(e); }
+  };
+  return (
+    <Modal title={`${t(fault.assigned_to ? "ac_reassign" : "ac_assign")} — ${fault.asset_label}`} onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>{t("cancel")}</button>
+        <button className="btn pri" disabled={assign.isPending || sel === (fault.assigned_to ?? "")} onClick={save} data-testid="assign-save">{t("save")}</button></>}>
+      {who.isLoading ? <Loading /> : who.error ? <ErrorBox error={who.error} /> : (
+        <div style={{ display: "grid", gap: 10 }}>
+          <Field label={t("ac_assignee")} hint={!who.data?.length ? t("ac_noEligible") : t("ac_eligibleHint")}>
+            <select className="input" value={sel} onChange={(e) => setSel(e.target.value)} data-testid="assignee">
+              <option value="">{t("ac_unassigned")}</option>
+              {(who.data ?? []).map((p) => <option key={p.staff_id} value={p.staff_id}>{p.full_name} · {t(`role_${p.role}` as TKey)}</option>)}
+            </select>
+          </Field>
+          <Field label={t("notes")} hint={t("optional")}>
+            <textarea className="input" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} data-testid="assign-note" />
+          </Field>
+        </div>
+      )}
     </Modal>
   );
 }

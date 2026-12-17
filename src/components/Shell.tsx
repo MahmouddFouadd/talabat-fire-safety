@@ -10,6 +10,7 @@ import { Modal } from "./ui";
 import { PinDialog } from "./PinDialog";
 import type { Role } from "../lib/types";
 import { DISC_ICON, DISC_LABEL, roleDiscipline } from "../lib/discipline";
+import { useCan } from "../lib/access";
 
 type Item = { to: string; key: TKey; icon: string; sec?: TKey };
 /** admin navigation, grouped by area so no single discipline owns the menu */
@@ -31,6 +32,7 @@ const ADMIN: Item[] = [
   { to: "/admin/labels", key: "labels", icon: "qr", sec: "sec_cold" },
   { to: "/admin/settings", key: "settings", icon: "settings", sec: "sec_admin" },
   { to: "/admin/maintenance-settings", key: "maintSettings", icon: "settings", sec: "sec_admin" },
+  { to: "/admin/access", key: "ac_title", icon: "staff", sec: "sec_admin" },
   { to: "/admin/notifications", key: "notifMonitor", icon: "bell", sec: "sec_admin" },
   { to: "/admin/audit", key: "audit", icon: "audit", sec: "sec_admin" },
 ];
@@ -41,8 +43,17 @@ const TECH: Item[] = [
   { to: "/tech/history", key: "history", icon: "history" },
   { to: "/inbox", key: "notifications", icon: "bell" },
 ];
-/** navigation of the maintenance roles */
-function maintNav(role: Role): Item[] {
+/** navigation of the maintenance roles; a "custom" user gets the screens of the permissions the admin gave them */
+function maintNav(role: Role, can: (p: string) => boolean): Item[] {
+  if (role === "custom") return ([
+    { to: "/m", key: "ac_myWork", icon: "dashboard" },
+    can("faults.report") && { to: "/faults/new", key: "reportFault", icon: "issues" },
+    can("faults.view") && { to: "/faults", key: "ac_faults", icon: "wrench" },
+    (can("audits.view") || can("audits.perform")) && { to: "/audits", key: "checklistAudits", icon: "inspections" },
+    can("maintenance.view") && { to: "/due", key: "w_maintDue", icon: "timeline" },
+    can("reports.performance") && { to: "/performance", key: "techPerformance", icon: "reports" },
+    { to: "/inbox", key: "notifications", icon: "bell" },
+  ] as (Item | false)[]).filter((x): x is Item => !!x);
   if (role === "branch_manager") return [
     { to: "/m", key: "myBranch", icon: "stores" }, { to: "/faults/new", key: "reportFault", icon: "issues" },
     { to: "/faults", key: "myReports", icon: "report" }, { to: "/audits", key: "branchAudits", icon: "inspections" }, { to: "/inbox", key: "notifications", icon: "bell" },
@@ -86,7 +97,8 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
   const { t } = useI18n();
   const { staff, signOut } = useAuth();
   const isAdmin = staff?.role === "admin";
-  const items = isAdmin ? ADMIN : staff?.role === "technician" || !staff ? TECH : maintNav(staff.role);
+  const can = useCan();
+  const items = isAdmin ? ADMIN : staff?.role === "technician" || !staff ? TECH : maintNav(staff.role, can);
   const { data: dash } = useDashboard(null, isAdmin);
   const openIssues = isAdmin ? dash?.open_issues ?? 0 : 0;
   const loc = useLocation();
