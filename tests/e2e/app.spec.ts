@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { dashViews, login, missingColumns, missingRpc, mockSupabase, permsOverride, removed, resetDashViews, rpcCalls, slowTables, uploads, withElectrical, writes } from "./mock";
+import { dashViews, login, missingColumns, missingRpc, mockSupabase, permsOverride, removed, resetDashViews, rpcCalls, slowTables, uploads, withDeptSettings, withElectrical, writes } from "./mock";
 
 async function noHorizontalOverflow(page: Page) {
   const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
@@ -1450,6 +1450,78 @@ test("admin manages departments; built-in ones cannot be deleted", async ({ page
   writes.length = 0;
   await page.getByTestId("dept-add").click();
   await expect.poll(() => writes.find((w) => w.table === "departments")?.body).toEqual(expect.objectContaining({ code: "plumbing", name_ar: "السباكة" }));
+});
+
+test("department settings (migration 34): the admin sets how a department works; invalid values are blocked", async ({ page }) => {
+  withDeptSettings();
+  await login(page, "admin");
+  await page.goto("./#/admin/maintenance-settings");
+  const sec = page.getByTestId("sec-departments");
+  await expect(sec.getByTestId("dept-settings-fire")).toHaveCount(0);                    // fire safety has its own module
+  // refrigeration shows the previous behaviour and its fixed built-in role
+  await sec.getByTestId("dept-settings-refrigeration").click();
+  const rf = sec.getByTestId("dept-form-refrigeration");
+  await expect(rf.getByTestId("dept-unit-check")).toHaveValue("weekly_audit");
+  await expect(rf.getByTestId("dept-prefix")).toHaveValue("RF");
+  await expect(rf.getByTestId("dept-weekly")).toBeChecked();
+  await expect(rf).toContainText("فني تبريد");
+  await sec.getByTestId("dept-settings-refrigeration").click();
+  // electrical: a new behaviour from the screen, no code change
+  await sec.getByTestId("dept-settings-electrical").click();
+  const el = sec.getByTestId("dept-form-electrical");
+  await expect(el.getByTestId("dept-unit-check")).toHaveValue("periodic");
+  await expect(el).toContainText("مفيش — فنيين القسم بأدوار مخصّصة");
+  await el.getByTestId("dept-prefix").fill("e1");
+  await expect(el.getByTestId("dept-save")).toBeDisabled();                              // 2–5 capital letters only
+  await el.getByTestId("dept-prefix").fill("el");
+  await expect(el.getByTestId("dept-prefix")).toHaveValue("EL");
+  await expect(el.getByTestId("dept-zone-limit")).toBeDisabled();                         // limit only with zone technicians
+  await el.getByTestId("dept-zone-techs").check();
+  await el.getByTestId("dept-zone-limit").fill("0");
+  await expect(el.getByTestId("dept-save")).toBeDisabled();
+  await el.getByTestId("dept-zone-limit").fill("3");
+  await el.getByTestId("dept-unit-check").selectOption("both");
+  await el.getByTestId("dept-weekly").check();
+  await el.getByTestId("dept-notify").fill("كهرباء");
+  writes.length = 0;
+  await el.getByTestId("dept-save").click();
+  await expect.poll(() => writes.find((w) => w.table === "departments" && w.method === "PATCH")?.body).toEqual({
+    unit_check: "both", weekly_target: true, fault_prefix: "EL", zone_techs: true, zone_tech_limit: 3, notify_name_ar: "كهرباء" });
+  expect(writes.find((w) => w.table === "departments")!.query).toContain("code=eq.electrical");
+  expect(JSON.stringify(writes)).not.toContain("builtin_role");                           // the built-in role is never sent
+  await noHorizontalOverflow(page);
+});
+
+test("before migration 34 the department settings say what is missing and the dashboard keeps refrigeration / AC only", async ({ page }) => {
+  withElectrical();
+  await login(page, "admin");
+  await expect(page.getByTestId("section-refrigeration")).toBeVisible();
+  await expect(page.getByTestId("section-electrical")).toHaveCount(0);
+  await page.goto("./#/admin/maintenance-settings");
+  await page.getByTestId("dept-settings-electrical").click();
+  await expect(page.getByTestId("dept-form-electrical")).toContainText("migration 34");
+  await expect(page.getByTestId("dept-save")).toHaveCount(0);
+});
+
+test("a configured department appears on the dashboard, and its units open the service its settings choose", async ({ page }) => {
+  withDeptSettings(); withElectrical();
+  rpcCalls.length = 0;
+  await login(page, "admin");
+  await page.getByTestId("section-electrical").click();
+  await expect(page).toHaveURL(/dept=electrical/);
+  await expect.poll(() => rpcCalls.some((c) => c.fn === "maint_dashboard" && c.body.p_category === "electrical")).toBe(true);
+  await expect(page.getByTestId("w-faults_kpis")).toBeVisible();
+  await expect(page.getByTestId("w-fire_kpis")).toHaveCount(0);
+  // electrical = periodic maintenance (default): the unit opens the periodic form, not the refrigerator audit
+  await page.goto("./#/service/a00000e1-0000-4000-8000-000000000000");
+  await expect(page.locator("main h1")).toContainText("صيانة دورية — DB-1");
+  // a refrigeration unit still opens the refrigerator audit (seeded: weekly audit)
+  await page.goto("./#/service/a0000004-0000-4000-8000-000000000000");
+  await expect(page.locator("main h1")).toContainText("مراجعة التلاجة");
+  // the due list's department filter offers electrical
+  await page.goto("./#/admin/due?dept=electrical");
+  await expect(page).toHaveURL(/dept=electrical/);
+  await expect.poll(() => rpcCalls.some((c) => c.fn === "maintenance_due" && c.body.p_category === "electrical")).toBe(true);
 });
 
 test("equipment catalog: the admin adds a system and a type for electrical without code changes", async ({ page }) => {

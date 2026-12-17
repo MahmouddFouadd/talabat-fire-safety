@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useDepartments, useScope } from "../../lib/filters";
+import { unitDepts, useDepartments, useScope } from "../../lib/filters";
 import { Shell } from "../../components/Shell";
 import { Field, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
@@ -9,8 +9,7 @@ import { useWeekly } from "../../lib/maint";
 import { cleanLayout, useDashViewMutations, useDashViews, useMaintDashboard, type DashView, type Size, type Slot } from "../../lib/dashboard";
 import { useI18n, type TKey } from "../../lib/i18n";
 import { addDays } from "../../lib/week";
-import { DEFAULT_LAYOUT, GROUPS, SECTIONS, WIDGETS, sectionLayout, type Ctx, type Section } from "./dashboard/widgets";
-import { DISC_ICON } from "../../lib/discipline";
+import { DEFAULT_LAYOUT, GROUPS, WIDGETS, sectionLayout, type Ctx, type Section } from "./dashboard/widgets";
 
 const KNOWN = new Set(Object.keys(WIDGETS));
 const SIZES: Size[] = ["s", "m", "l"];
@@ -24,10 +23,15 @@ export default function Dashboard() {
   const zones = useZones();
   const zoneId = sp.get("zone");
   const zone = zones.data?.find((z) => z.id === zoneId) ?? null;
-  const scope = useScope(SECTIONS); const depts = useDepartments();
+  const depts = useDepartments();
+  // sections: fire safety + every equipment department (before migration 34 only refrigeration / AC, which the database accepts then)
+  const units = unitDepts(depts.data).filter((d) => d.configurable !== false || d.code === "refrigeration" || d.code === "ac");
+  const sections: Section[] = ["fire", ...units.map((d) => d.code)];
+  const scope = useScope(sections);
   const section = scope.dept as Section | null;
   const deptName = (c: string) => { const d = depts.data?.find((x) => x.code === c); return d ? (lang === "ar" ? d.name_ar : d.name_en) : t(`tab_${c}` as TKey); };
-  const fire = useDashboard(zoneId); const maint = useMaintDashboard(zoneId, true, section === "refrigeration" || section === "ac" ? section : null); const stores = useStoreStatus(); const weekly = useWeekly(null);
+  const deptIcon = (c: string) => (c === "fire" ? "flame" : units.find((d) => d.code === c)?.icon ?? "wrench");
+  const fire = useDashboard(zoneId); const maint = useMaintDashboard(zoneId, true, section && section !== "fire" ? section : null); const stores = useStoreStatus(); const weekly = useWeekly(null);
   const views = useDashViews(); const mut = useDashViewMutations();
   const toast = useToast(); const toastErr = useErrorToast(); const { ask, node: confirmNode } = useConfirm();
 
@@ -45,7 +49,7 @@ export default function Dashboard() {
   const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
 
   const setParam = (k: string, v: string | null) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n, { replace: true }); };
-  const ctx: Ctx = { zone, fire, maint, stores, zones: zones.data ?? [], weekly, disc: draft ? null : section };
+  const ctx: Ctx = { zone, fire, maint, stores, zones: zones.data ?? [], weekly, disc: draft ? null : section, units };
   // a section shows only its own widgets; customizing always works on the whole view
   const shown = section && !draft ? sectionLayout(layout, section) : layout;
 
@@ -109,9 +113,9 @@ export default function Dashboard() {
       {confirmNode}
       {!draft && (
         <div className="segpills dash-sections" role="tablist" aria-label={t("dashSection")} style={{ marginBottom: 12 }} data-testid="dash-sections">
-          {([null, ...SECTIONS] as (Section | null)[]).map((s) => (
+          {([null, ...sections] as (Section | null)[]).map((s) => (
             <button key={s ?? "all"} role="tab" aria-selected={section === s} aria-pressed={section === s} onClick={() => scope.set("dept", s)} data-testid={`section-${s ?? "all"}`}>
-              <Icon name={s ? DISC_ICON[s] : "dashboard"} size={16} />{s ? deptName(s) : t("allDepts")}
+              <Icon name={s ? deptIcon(s) : "dashboard"} size={16} />{s ? deptName(s) : t("allDepts")}
             </button>
           ))}
         </div>

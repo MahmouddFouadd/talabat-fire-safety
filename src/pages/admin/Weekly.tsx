@@ -7,8 +7,8 @@ import { useCaptureWeeks, useWeekly } from "../../lib/maint";
 import { addDays, cairoToday, weekStartOf } from "../../lib/week";
 import { useI18n, type TKey } from "../../lib/i18n";
 import type { WeekRow } from "../../lib/types";
+import { useDepartments } from "../../lib/filters";
 
-const ORDER = ["fire", "refrigeration", "ac"] as const;
 export function pct(r: Pick<WeekRow, "done" | "total">) { return r.total ? Math.round((100 * Math.min(r.done, r.total)) / r.total) : null; }
 
 export function Progress({ r, mine }: { r: WeekRow; mine?: boolean }) {
@@ -36,8 +36,17 @@ export default function Weekly() {
   const w = useWeekly(week);
   const capture = useCaptureWeeks();
   useEffect(() => { capture.mutate(); }, []);   // archive any finished week once per visit
-  const disc = (ORDER as readonly string[]).includes(params.get("disc") ?? "") ? (params.get("disc") as (typeof ORDER)[number]) : null;
-  const groups = useMemo(() => ORDER.filter((d) => !disc || d === disc).map((d) => ({ d, rows: (w.data?.rows ?? []).filter((r) => r.discipline === d) })).filter((g) => g.rows.length), [w.data, disc]);
+  const depts = useDepartments();
+  // fire safety, then the departments in the weekly achievement (Settings → Departments), then any other department found in the week's rows (archive)
+  const ORDER = useMemo(() => {
+    const o = ["fire", ...(depts.data ?? []).filter((x) => x.weekly_target && x.code !== "fire").map((x) => x.code)];
+    for (const r of w.data?.rows ?? []) if (!o.includes(r.discipline)) o.push(r.discipline);
+    return o;
+  }, [depts.data, w.data]);
+  const dept = (c: string) => depts.data?.find((x) => x.code === c);
+  const label = (c: string, short: boolean) => { const x = dept(c); return c === "fire" || !x ? t(`${short ? "tab" : "disc"}_${c}` as TKey) : lang === "ar" ? x.name_ar : x.name_en; };
+  const disc = ORDER.includes(params.get("disc") ?? "") ? params.get("disc") : null;
+  const groups = useMemo(() => ORDER.filter((d) => !disc || d === disc).map((d) => ({ d, rows: (w.data?.rows ?? []).filter((r) => r.discipline === d) })).filter((g) => g.rows.length), [w.data, disc, ORDER]);
   const title = t("weeklyAchievement");
   if (w.isLoading) return <Shell title={title}><Loading /></Shell>;
   if (w.error || !w.data) return <Shell title={title}><ErrorBox error={w.error} onRetry={() => w.refetch()} /></Shell>;
@@ -60,16 +69,16 @@ export default function Weekly() {
         )}
       </div>
       <div className="segpills" role="group" aria-label={t("dashSection")} style={{ marginBottom: 12 }} data-testid="weekly-sections">
-        {([null, ...ORDER] as ((typeof ORDER)[number] | null)[]).map((x) => (
-          <button key={x ?? "all"} aria-pressed={disc === x} onClick={() => setDisc(x)} data-testid={`wsec-${x ?? "all"}`}>{t(`tab_${x ?? "all"}` as TKey)}</button>
+        {([null, ...ORDER] as (string | null)[]).map((x) => (
+          <button key={x ?? "all"} aria-pressed={disc === x} onClick={() => setDisc(x)} data-testid={`wsec-${x ?? "all"}`}>{x ? label(x, true) : t("tab_all")}</button>
         ))}
       </div>
       {d.rows.some((r) => r.late) && <div className="banner warn">{t("lateCapture")}</div>}
       {groups.length === 0 ? <Empty /> : groups.map((g) => (
         <section key={g.d} className="card glass" style={{ padding: 14, marginBottom: 12 }} data-testid={`weekly-${g.d}`}>
           <h3 style={{ margin: "0 0 10px", display: "flex", gap: 8, alignItems: "center" }}>
-            <Icon name={g.d === "fire" ? "flame" : g.d === "ac" ? "ac" : "fridge"} size={18} />{t(`disc_${g.d}` as TKey)}
-            {g.d !== "fire" && <Link className="btn" style={{ marginInlineStart: "auto", fontSize: 13 }} to={`/admin/performance?disc=${g.d}`} data-testid={`perf-link-${g.d}`}>{t("techPerformance")}</Link>}
+            <Icon name={g.d === "fire" ? "flame" : dept(g.d)?.icon ?? "wrench"} size={18} />{label(g.d, false)}
+            {g.d !== "fire" && dept(g.d)?.builtin_role && <Link className="btn" style={{ marginInlineStart: "auto", fontSize: 13 }} to={`/admin/performance?disc=${g.d}`} data-testid={`perf-link-${g.d}`}>{t("techPerformance")}</Link>}
             {g.d === "fire" && /* fire stores belong to one technician each; zone units are shared, so no sum there */
               <span className="code num">{nf(g.rows.reduce((n, r) => n + Math.min(r.done, r.total), 0))}/{nf(g.rows.reduce((n, r) => n + r.total, 0))}</span>}
           </h3>
