@@ -1,6 +1,7 @@
 /* Widget library for the customizable admin dashboard. Every widget reads real records (dashboard_summary,
    maint_dashboard, weekly_achievement, v_store_status) and every number / bar / row opens a filtered list.
    When a value cannot be computed the widget says so instead of showing 0. */
+import { TypeName } from "../../../components/TypeName";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ErrorBox, Kpi, Loading } from "../../../components/ui";
@@ -226,7 +227,7 @@ function FaultsByType({ c }: { c: Ctx }) {
         <div className="r muted code"><span>{t("type")}</span><span>{t("activeFaults")} · {t("last90")}</span></div>
         {m.by_type.map((x) => (
           <Link className="r drill" key={x.type_code} to={link("/faults", { type: x.type_code, status: "all", from: daysAgo(90) }, c.zone)}>
-            <span><Icon name={x.type_code === "AC" ? "ac" : "fridge"} size={16} /> {t(`t_${x.type_code}` as TKey)}</span>
+            <span><Icon name={x.type_code === "AC" ? "ac" : "fridge"} size={16} /> <TypeName code={x.type_code} /></span>
             <span className="num"><b>{nf(x.active)}</b> · {nf(x.last_90d)}</span>
           </Link>
         ))}

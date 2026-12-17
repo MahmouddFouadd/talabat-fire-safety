@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 1.26.0 — 2026-12-17 (admin-managed equipment catalog and plans)
+- Migration 31: `asset_types` catalog per department — categories / systems / sub-categories (any depth) and equipment types, managed by the admin (Units → Equipment catalog). Built-in RE/FR/WC/WF/FRESH/AC kept. Guards: same-department parents, no loops, fixed codes, built-ins kept, used types switched off instead of deleted, fire safety excluded. Audit-logged.
+- Units: the fixed type / category / number lists are replaced by the catalog (number 1…type maximum); new unit data: name, brand, model, serial number, install date, free specs. The first type of a department (e.g. electrical) gives it data, so it appears in registration, filters, faults, audits and plans.
+- Faults, repairs, periodic maintenance, checklist audits, templates, manager scopes and the due list work for any unit department; fault codes / titles use the department (ELE-…, "عطل الكهرباء جديد"); refrigeration / AC unchanged.
+- Maintenance plans for every catalog type: days / weeks / months, fixed schedule with a start weekday (one tap for Saturday), per-plan change history (audit log now identifies plans by type), delete (logged). Changes apply to future due dates automatically.
+- Error messages for the catalog rules; "database update" messages point to migration 31. Unit edits only send the new data fields when changed, so they work before migration 31 is applied.
+- Tests: SQL 99k (electrical end-to-end: tree → unit with data → fault → repair → periodic service → Saturday plan → due → change/delete logged → permissions) — 648 checks; e2e catalog, registry, unit data, plans (345 passed).
+
 ## 1.25.0 — 2026-12-17 (one department filter everywhere)
 - Migration 30: `departments` registry (fire safety, refrigeration, AC, electrical + any the admin adds), admin-managed in Maintenance & Facilities Settings; built-in ones cannot be deleted or re-sourced; every change audit-logged.
 - One shared FilterBar (department → zone → branch, unit chip, active filters, Clear filters) on: Dashboard, Faults, Audits, Due maintenance, Technician performance, Fire issues, Units registry. Values live in the URL (`dept`, `zone`, `store`, `asset`; old `category` / `disc` / `section` links still work), so drill-down links keep the filter. Zone / branch lists come from RLS-limited queries and the filter is applied in the server query.

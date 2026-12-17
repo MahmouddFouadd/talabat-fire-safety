@@ -34,7 +34,8 @@ export function useAssetMutations() {
       onSuccess: done,
     }),
     update: useMutation({
-      mutationFn: async ({ id, ...patch }: { id: string; store_code?: string; number?: number; active?: boolean; notes?: string | null }) => {
+      mutationFn: async ({ id, ...patch }: { id: string; store_code?: string; number?: number; active?: boolean; notes?: string | null; name?: string | null;
+        brand?: string | null; model?: string | null; serial_no?: string | null; install_date?: string | null; specs?: Record<string, string> }) => {
         await q(supabase.from("assets").update(patch).eq("id", id));
       },
       onSuccess: done,
@@ -50,11 +51,11 @@ export function useZoneTechMutations() {
   const inv = useInvalidate();
   return {
     add: useMutation({
-      mutationFn: async (r: { zone_id: string; staff_id: string; discipline: "refrigeration" | "ac" }) => { await q(supabase.from("zone_technicians").insert(r)); },
+      mutationFn: async (r: { zone_id: string; staff_id: string; discipline: string }) => { await q(supabase.from("zone_technicians").insert(r)); },
       onSuccess: () => inv("zone-techs"),
     }),
     remove: useMutation({
-      mutationFn: async (r: { zone_id: string; staff_id: string; discipline: "refrigeration" | "ac" }) => {
+      mutationFn: async (r: { zone_id: string; staff_id: string; discipline: string }) => {
         await q(supabase.from("zone_technicians").delete().eq("zone_id", r.zone_id).eq("staff_id", r.staff_id).eq("discipline", r.discipline));
       },
       onSuccess: () => inv("zone-techs"),

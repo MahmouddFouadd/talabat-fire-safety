@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { TypeName } from "../../components/TypeName";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { FilterBar } from "../../components/FilterBar";
 import { useScope } from "../../lib/filters";
@@ -174,7 +175,7 @@ function AuditHead({ asset, storeName }: { asset: Pick<Asset, "id" | "store_code
   const { t } = useI18n();
   return (
     <p className="muted" style={{ marginTop: 0, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-      {storeName ?? asset.store_code} <span className="code num">{asset.store_code}</span> · {t(`t_${asset.type_code}` as TKey)}
+      {storeName ?? asset.store_code} <span className="code num">{asset.store_code}</span> · <TypeName code={asset.type_code} />
       <Link to={`/asset/${asset.id}`} className="btn" style={{ marginInlineStart: "auto", minHeight: 34, padding: "4px 12px" }}><Icon name="timeline" size={14} />{t("unitHistory")}</Link>
     </p>
   );

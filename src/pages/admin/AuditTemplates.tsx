@@ -1,10 +1,13 @@
 import { useState } from "react";
+import { TypeName } from "../../components/TypeName";
+import { useCatalog, useTypeName } from "../../lib/catalog";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Field, Loading, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { useI18n, type TKey } from "../../lib/i18n";
 import { TEMPLATE_KINDS, useAuditTemplates, useTemplateMutations, type AnswerType, type AuditTemplate, type PhotoRule, type TemplateItem } from "../../lib/audits";
-import { FRIDGE_TYPES, type AssetCategory, type AssetType } from "../../lib/types";
+import { type AssetCategory, type AssetType } from "../../lib/types";
+import { useDepartments } from "../../lib/filters";
 
 const ANSWERS: AnswerType[] = ["pass_fail", "number", "text", "choice"];
 const PHOTOS: PhotoRule[] = ["none", "optional", "required", "on_fail"];
@@ -21,6 +24,8 @@ export default function AuditTemplates() {
       toast(t("saved"), "ok");
     } catch (e) { toastErr(e); }
   }
+  const typeName = useTypeName(); const depts = useDepartments();
+  const deptName = (c: string) => { const d = depts.data?.find((x) => x.code === c); return d ? (lang === "ar" ? d.name_ar : d.name_en) : t(c === "ac" ? "acEquipment" : "fridgeEquipment"); };
   async function del(x: AuditTemplate) {
     if (!(await ask(`${t("deleteConfirm")} ${lang === "ar" ? x.name_ar : x.name_en}؟`, true))) return;
     try { await remove.mutateAsync(x.id); toast(t("deleted"), "ok"); } catch (e) { toastErr(e); }
@@ -34,8 +39,8 @@ export default function AuditTemplates() {
             <div key={x.id} className="rowitem" style={{ opacity: x.active ? 1 : 0.6 }}>
               <span style={{ minWidth: 0 }}>
                 <b>{lang === "ar" ? x.name_ar : x.name_en}</b> {!x.active && <span className="pill p-none">{t("tplInactive")}</span>}
-                <br /><span className="code">{t(`tk_${x.kind}` as TKey)} · {x.discipline ? t(x.discipline === "ac" ? "acEquipment" : "fridgeEquipment") : t("tplAnySection")}
-                  {x.type_codes?.length ? ` · ${x.type_codes.map((c) => t(`t_${c}` as TKey)).join("، ")}` : ""} · {t("itemsCount")}: {x.audit_template_items?.length ?? 0}
+                <br /><span className="code">{t(`tk_${x.kind}` as TKey)} · {x.discipline ? deptName(x.discipline) : t("tplAnySection")}
+                  {x.type_codes?.length ? ` · ${x.type_codes.map((c) => typeName(c)).join("، ")}` : ""} · {t("itemsCount")}: {x.audit_template_items?.length ?? 0}
                   {x.requires_review ? ` · ${t("tplReview")}` : ""}</span>
               </span>
               <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -64,7 +69,10 @@ function TemplateEditor({ tpl, onClose }: { tpl: AuditTemplate | null; onClose: 
   const [tried, setTried] = useState(false);
   const upd = (i: number, p: Partial<TemplateItem>) => setItems(items.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const move = (i: number, d: -1 | 1) => { const j = i + d; if (j < 0 || j >= items.length) return; const n = [...items]; [n[i], n[j]] = [n[j], n[i]]; setItems(n); };
-  const types: AssetType[] = f.discipline === "ac" ? ["AC"] : f.discipline === "refrigeration" ? [...FRIDGE_TYPES] : [...FRIDGE_TYPES, "AC"];
+  const cat = useCatalog(); const depts = useDepartments(); const { lang } = useI18n();
+  const unitDepts = (depts.data ?? []).filter((d) => d.active && d.source === "assets");
+  // the equipment types of the chosen department (or of every unit department), from the admin-managed catalog
+  const types: AssetType[] = (cat.data ?? []).filter((n) => n.kind === "type" && n.active && (f.discipline ? n.department === f.discipline : unitDepts.some((d) => d.code === n.department))).map((n) => n.code);
   const itemBad = (x: TemplateItem) => !x.label_ar.trim() || !x.label_en.trim() || (x.answer === "choice" && (x.choices ?? []).filter((c) => c.trim()).length < 2)
     || (x.min_value != null && x.max_value != null && x.min_value > x.max_value);
   const bad = !f.name_ar.trim() || !f.name_en.trim() || items.length === 0 || items.some(itemBad);
@@ -95,8 +103,7 @@ function TemplateEditor({ tpl, onClose }: { tpl: AuditTemplate | null; onClose: 
           <Field label={t("tplSection")}>
             <select className="input" value={f.discipline} onChange={(e) => setF({ ...f, discipline: e.target.value as typeof f.discipline, type_codes: [] })}>
               <option value="">{t("tplAnySection")}</option>
-              <option value="refrigeration">{t("fridgeEquipment")}</option>
-              <option value="ac">{t("acEquipment")}</option>
+              {unitDepts.map((d) => <option key={d.code} value={d.code}>{lang === "ar" ? d.name_ar : d.name_en}</option>)}
             </select>
           </Field>
         </div>
@@ -104,7 +111,7 @@ function TemplateEditor({ tpl, onClose }: { tpl: AuditTemplate | null; onClose: 
         <div className="chips">
           {types.map((c) => (
             <button key={c} type="button" className="chip" aria-pressed={f.type_codes.includes(c)}
-              onClick={() => setF({ ...f, type_codes: f.type_codes.includes(c) ? f.type_codes.filter((x) => x !== c) : [...f.type_codes, c] })}>{t(`t_${c}` as TKey)}</button>
+              onClick={() => setF({ ...f, type_codes: f.type_codes.includes(c) ? f.type_codes.filter((x) => x !== c) : [...f.type_codes, c] })}><TypeName code={c} /></button>
           ))}
         </div>
         <label className="check"><input type="checkbox" checked={f.requires_review} onChange={(e) => setF({ ...f, requires_review: e.target.checked })} />{t("tplReview")}</label>

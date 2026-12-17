@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { TypeName } from "../../components/TypeName";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Field, Loading, useErrorToast, useToast } from "../../components/ui";
@@ -8,8 +9,9 @@ import { useStores } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useAssets, useFaultMutations } from "../../lib/maint";
 import { discardPhotos, newId, uploadPhotos } from "../../lib/photos";
-import { useI18n, type TKey } from "../../lib/i18n";
-import { FRIDGE_TYPES, type AssetType } from "../../lib/types";
+import { useI18n } from "../../lib/i18n";
+import { FRIDGE_TYPES as FRIDGE, type AssetType } from "../../lib/types";
+import { useCatalog } from "../../lib/catalog";
 
 /** Branch manager: type → number → comment → photo → send. Refrigeration and AC units alike (migration 22);
     the report goes to the zone's technicians of that section and the admins. */
@@ -30,10 +32,13 @@ export default function ReportFault() {
   const [tried, setTried] = useState(false);
   const clientId = useRef(newId());
 
-  const units = useMemo(() => (assets.data ?? []).filter((a) => a.active && (a.category === "refrigeration" || a.category === "ac")), [assets.data]);
+  const units = useMemo(() => (assets.data ?? []).filter((a) => a.active), [assets.data]);
+  const cat = useCatalog();
   const pre = units.find((a) => a.id === assetId);
   const curType = type ?? pre?.type_code ?? null;
-  const types = ([...FRIDGE_TYPES, "AC"] as AssetType[]).filter((ty) => units.some((a) => a.type_code === ty));
+  // every type that has units at this branch, in catalog order (any department the admin added)
+  const order = (c: string) => { const i = (cat.data ?? []).findIndex((n) => n.code === c); return i < 0 ? 999 : i; };
+  const types = [...new Set(units.map((a) => a.type_code))].sort((a, b) => order(a) - order(b));
   const numbers = units.filter((a) => a.type_code === curType);
   const unit = units.find((a) => a.id === assetId && a.type_code === curType);
   const branch = stores.data?.find((s) => s.store_code === store);
@@ -72,7 +77,7 @@ export default function ReportFault() {
             <div className="chips" role="group" aria-label={t("chooseFridgeType")} data-testid="fault-type">
               {types.map((ty) => (
                 <button key={ty} type="button" className="chip" aria-pressed={curType === ty} onClick={() => { setType(ty); setAssetId(null); }}>
-                  <Icon name={ty === "AC" ? "ac" : "fridge"} size={16} /> {t(`t_${ty}` as TKey)} <span className="code">{ty === "FRESH" ? "Fresh" : ty}</span>
+                  <Icon name={ty === "AC" ? "ac" : FRIDGE.includes(ty) ? "fridge" : "wrench"} size={16} /> <TypeName code={ty} /> <span className="code">{ty === "FRESH" ? "Fresh" : ty}</span>
                 </button>
               ))}
             </div>

@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { TypeName } from "../../components/TypeName";
 import { Link, useParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
 import { Crumbs } from "../../components/Crumbs";
@@ -6,7 +7,7 @@ import { Empty, ErrorBox, Loading, StatusPill } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { useStaff, useStoreStatus, useZones } from "../../lib/api";
 import { useAssets, useDue, useFaults, useZoneTechs } from "../../lib/maint";
-import { useI18n, type TKey } from "../../lib/i18n";
+import { useI18n } from "../../lib/i18n";
 import { DuePill } from "../maint/AssetHistory";
 import { FaultStatusPill, useWhen } from "../maint/Faults";
 
@@ -48,7 +49,7 @@ export function BranchPage() {
                 const d = dueOf.get(a.id); const open = (faults.data ?? []).filter((f) => f.asset_id === a.id).length;
                 return (
                   <Link key={a.id} to={`/asset/${a.id}`} className="rowitem" style={{ alignItems: "center" }}>
-                    <span><Icon name={a.category === "ac" ? "ac" : "fridge"} size={14} /> <b className="num">{a.label}</b> <span className="muted">{t(`t_${a.type_code}` as TKey)}</span></span>
+                    <span><Icon name={a.category === "ac" ? "ac" : "fridge"} size={14} /> <b className="num">{a.label}</b> <span className="muted"><TypeName code={a.type_code} /></span></span>
                     <span style={{ display: "flex", gap: 6 }}>{open > 0 && <span className="pill p-bad num">{nf(open)} {t("is_open")}</span>}{d && <DuePill s={d.status} />}</span>
                   </Link>
                 );

@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { TypeName } from "../../components/TypeName";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
 import { ErrorBox, Field, Loading, useErrorToast, useToast } from "../../components/ui";
@@ -21,7 +22,7 @@ export default function Service() {
   const st = stores.data?.find((s) => s.store_code === a.data.store_code);
   const head = (
     <p className="muted" style={{ marginTop: 0, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-      {st?.name ?? a.data.store_code} <span className="code num">{a.data.store_code}</span> · {t(`t_${a.data.type_code}` as TKey)}
+      {st?.name ?? a.data.store_code} <span className="code num">{a.data.store_code}</span> · <TypeName code={a.data.type_code} />
       <Link to={`/asset/${a.data.id}`} className="btn" style={{ marginInlineStart: "auto", minHeight: 34, padding: "4px 12px" }}><Icon name="timeline" size={14} />{t("unitHistory")}</Link>
     </p>
   );

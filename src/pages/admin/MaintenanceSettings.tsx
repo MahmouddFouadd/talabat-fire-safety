@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { TypeName } from "../../components/TypeName";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Field, Loading, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
@@ -6,13 +7,13 @@ import { useInvalidate, useSettings, useStaff, useStores, useZones } from "../..
 import { supabase } from "../../lib/supabase";
 import { useAssets, usePlans } from "../../lib/maint";
 import { useResetSettings } from "../../lib/audits";
-import { UNIT_MAX, useManagerScopes, usePlanOverrides, usePolicyMutations, useStoreImpact, validInterval, type PlanInput } from "../../lib/policies";
+import { UNIT_MAX, nextWeekday, useManagerScopes, usePlanHistory, usePlanOverrides, usePolicyMutations, useStoreImpact, validInterval, weekdayOf, type PlanInput } from "../../lib/policies";
 import { useI18n, type TKey } from "../../lib/i18n";
-import { FRIDGE_TYPES, type AssetType, type DueBasis, type IntervalUnit, type ManagerScope, type MaintenancePlan, type Store } from "../../lib/types";
+import { type AssetType, type DueBasis, type IntervalUnit, type ManagerScope, type MaintenancePlan, type Store } from "../../lib/types";
 import { AuditSettingsCard } from "./Settings";
 import { useDepartments, type Department } from "../../lib/filters";
+import { catalogTree, useCatalog, useTypeName } from "../../lib/catalog";
 
-const TYPES: AssetType[] = [...FRIDGE_TYPES, "AC"];
 const UNITS: IntervalUnit[] = ["day", "week", "month"];
 
 /** Admin: every maintenance & facilities policy in one place. Values are stored in the database and enforced by the server. */
@@ -120,24 +121,36 @@ function SettingsSection({ title, keys, children, extra, testId }: { title: stri
 
 /* ── plans per unit type ── */
 function PlansCard() {
-  const { t } = useI18n(); const plans = usePlans();
+  const { t, lang } = useI18n(); const plans = usePlans(); const cat = useCatalog(); const depts = useDepartments();
   if (plans.isLoading) return <section className="card glass"><Loading /></section>;
   if (plans.error) return <section className="card glass"><ErrorBox error={plans.error} onRetry={() => plans.refetch()} /></section>;
   const list = plans.data ?? [];
   const unapproved = list.some((p) => p.active && !p.approved);
+  // every equipment type in the catalog, per department; a type without a plan shows "no plan" and can get one here
+  const groups = (depts.data ?? []).filter((d) => d.active && d.source === "assets").map((d) => ({
+    d, types: catalogTree(cat.data ?? [], d.code).map((x) => x.node).filter((n) => n.kind === "type" && (n.active || list.some((p) => p.type_code === n.code))),
+  })).filter((g) => g.types.length);
   return (
     <section className="card glass" data-testid="sec-plans">
       <h3 className="ttl">{t("secPlans")}</h3>
       {unapproved && <div className="banner warn" data-testid="plans-unapproved">{t("plansReviewBanner")}</div>}
-      <div style={{ display: "grid", gap: 10 }}>
-        {TYPES.map((tc) => <PlanRow key={tc} type={tc} plan={list.find((p) => p.type_code === tc)} />)}
+      <p className="code" style={{ marginTop: 0 }}>{t("plan_futureHint")}</p>
+      <div style={{ display: "grid", gap: 14 }}>
+        {groups.map(({ d, types }) => (
+          <div key={d.code} style={{ display: "grid", gap: 10 }} data-testid={`plans-dept-${d.code}`}>
+            <h4 style={{ margin: 0, display: "flex", gap: 8, alignItems: "center" }}><Icon name={d.icon} size={16} />{lang === "ar" ? d.name_ar : d.name_en}</h4>
+            {types.map((n) => <PlanRow key={n.code} type={n.code} plan={list.find((p) => p.type_code === n.code)} />)}
+          </div>
+        ))}
       </div>
     </section>
   );
 }
 
 function PlanRow({ type, plan }: { type: AssetType; plan?: MaintenancePlan }) {
-  const { t, df } = useI18n(); const { savePlan } = usePolicyMutations(); const toast = useToast(); const toastErr = useErrorToast();
+  const { t, df } = useI18n(); const { savePlan, deletePlan } = usePolicyMutations(); const toast = useToast(); const toastErr = useErrorToast();
+  const { ask, node: confirmNode } = useConfirm(); const typeName = useTypeName(); const [showHist, setShowHist] = useState(false);
+  const hist = usePlanHistory(type, showHist); const staff = useStaff();
   const init = (): PlanInput => ({ type_code: type, interval_value: plan?.interval_value ?? plan?.interval_days ?? 0, interval_unit: plan?.interval_unit ?? "day",
     active: plan?.active ?? true, approved: plan?.approved ?? false, due_basis: plan?.due_basis ?? "last_service", change_effect: plan?.change_effect ?? "immediate",
     anchor_date: plan?.anchor_date ?? null });
@@ -148,10 +161,15 @@ function PlanRow({ type, plan }: { type: AssetType; plan?: MaintenancePlan }) {
     if (!ok) return toastErr(new Error("INVALID_SETTING"));
     try { await savePlan.mutateAsync(f); toast(t("saved"), "ok"); } catch (e) { toastErr(e); }
   }
+  async function del() {
+    if (!(await ask(`${t("plan_deleteConfirm")} ${typeName(type)}؟`, true))) return;
+    try { await deletePlan.mutateAsync(type); toast(t("deleted"), "ok"); } catch (e) { toastErr(e); }
+  }
+  const wd = weekdayOf(f.anchor_date);
   return (
     <div className="card" style={{ padding: 12, display: "grid", gap: 8 }} data-testid={`plan-${type}`}>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-        <b>{t(`t_${type}` as TKey)}</b> <span className="code">{type}</span>
+        <b><TypeName code={type} /></b> <span className="code">{type}</span>
         {!plan ? <span className="pill p-none">{t("noPlanForType")}</span>
           : plan.approved ? <span className="pill p-ok">{t("planApproved")} · {df(plan.approved_at)}</span>
           : <span className="pill p-warn" data-testid={`plan-${type}-needs`}>{t("planNeedsApproval")}</span>}
@@ -180,15 +198,54 @@ function PlanRow({ type, plan }: { type: AssetType; plan?: MaintenancePlan }) {
         </Field>
       </div>
       {f.due_basis === "schedule" && (
-        <Field label={t("anchorDate")}><input className="input num" type="date" value={f.anchor_date ?? ""} onChange={(e) => setF({ ...f, anchor_date: e.target.value || null })} /></Field>
+        <div className="grid g2">
+          <Field label={t("anchorDate")} hint={wd !== null ? t(`wd_${wd}` as TKey) : undefined}>
+            <input className="input num" type="date" value={f.anchor_date ?? ""} onChange={(e) => setF({ ...f, anchor_date: e.target.value || null })} data-testid={`plan-${type}-anchor`} />
+          </Field>
+          <Field label={t("plan_weekday")}>
+            <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              <select className="input" style={{ flex: 1, minWidth: 120 }} value={wd ?? ""} aria-label={`${t("plan_weekday")} ${type}`}
+                onChange={(e) => e.target.value !== "" && setF({ ...f, anchor_date: nextWeekday(Number(e.target.value)) })} data-testid={`plan-${type}-weekday`}>
+                <option value="">—</option>
+                {[6, 0, 1, 2, 3, 4, 5].map((d) => <option key={d} value={d}>{t(`wd_${d}` as TKey)}</option>)}
+              </select>
+              <button type="button" className="btn sm" onClick={() => setF({ ...f, anchor_date: nextWeekday(6) })} data-testid={`plan-${type}-sat`}>{t("plan_nextSat")}</button>
+            </span>
+          </Field>
+        </div>
       )}
       <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center" }}>
         <label className="check"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} />{t("planActive")}</label>
         <label className="check"><input type="checkbox" checked={f.approved} onChange={(e) => setF({ ...f, approved: e.target.checked })} data-testid={`plan-${type}-approved`} />{t("planApproved")}</label>
-        <button className="btn pri" style={{ marginInlineStart: "auto" }} disabled={savePlan.isPending || !ok} onClick={save} data-testid={`plan-${type}-save`}>{t("savePlan")}</button>
+        <span style={{ marginInlineStart: "auto", display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <button type="button" className="btn sm" aria-expanded={showHist} onClick={() => setShowHist(!showHist)} data-testid={`plan-${type}-history`}>{t("plan_history")}</button>
+          {plan && <button type="button" className="btn sm danger" disabled={deletePlan.isPending} onClick={del} data-testid={`plan-${type}-delete`}>{t("plan_delete")}</button>}
+          <button className="btn pri" disabled={savePlan.isPending || !ok} onClick={save} data-testid={`plan-${type}-save`}>{t("savePlan")}</button>
+        </span>
       </div>
+      {showHist && (
+        <div className="rowlist" data-testid={`plan-${type}-hist`}>
+          {hist.isLoading ? <Loading /> : !hist.data?.length ? <span className="muted">{t("plan_noHistory")}</span> : hist.data.map((h) => (
+            <div key={h.id} className="rowitem" style={{ padding: "6px 10px", alignItems: "flex-start" }}>
+              <span style={{ minWidth: 0 }}><b>{h.action}</b> · {df(h.at)} · {staff.data?.find((s) => s.id === h.actor_staff)?.full_name ?? "—"}
+                <br /><span className="code" style={{ wordBreak: "break-word" }}>{planChange(h.detail)}</span></span>
+            </div>
+          ))}
+        </div>
+      )}
+      {confirmNode}
     </div>
   );
+}
+
+/** "interval_value: 1 → 2 · interval_unit: day → week" from an audit row's detail. */
+function planChange(d: Record<string, unknown> | null) {
+  if (!d) return "";
+  const keys = ["interval_value", "interval_unit", "approved", "active", "due_basis", "anchor_date", "change_effect"];
+  return Object.entries(d).filter(([k]) => keys.includes(k)).map(([k, v]) => {
+    const x = v as { from?: unknown; to?: unknown } | unknown;
+    return x && typeof x === "object" && "to" in (x as object) ? `${k}: ${String((x as { from: unknown }).from)} → ${String((x as { to: unknown }).to)}` : `${k}: ${String(v)}`;
+  }).join(" · ");
 }
 
 /* ── own interval for one unit ── */
