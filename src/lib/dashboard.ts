@@ -39,15 +39,15 @@ export interface MaintDashboard {
   faults: { open: number; in_progress: number; resolved_30d: number; reported_30d: number; repeat_30d: number; avg_resolution_hours: number | null; resolved_90d: number };
   by_zone: { id: string; code: string; name_ar: string; name_en: string; active: number }[];
   by_type: { type_code: AssetType; active: number; last_90d: number }[];
-  due: Partial<Record<"refrigeration" | "ac", { units: number; ok: number; due: number; overdue: number; no_plan: number }>>;
-  overdue_units: { asset_id: string; label: string; store_code: string; store_name: string; category: "refrigeration" | "ac"; days_overdue: number | null; status: DueStatus }[];
+  due: Partial<Record<string, { units: number; ok: number; due: number; overdue: number; no_plan: number }>>;
+  overdue_units: { asset_id: string; label: string; store_code: string; store_name: string; category: string; days_overdue: number | null; status: DueStatus }[];
   recent: { id: string; fault_code: string; asset_label: string; store_code: string; status: FaultStatus; reported_at: string; description: string }[];
   notifications: { unread_24h: number; recipients_24h: number; sent_7d: number };
-  /** migration 21: the discipline the figures are for (null = refrigeration and AC together) and this week's completion */
-  category?: "refrigeration" | "ac" | null;
-  week?: { week_start: string; week_end: string; by_category: Partial<Record<"refrigeration" | "ac", { units: number; done: number }>> };
+  /** migration 21: the department the figures are for (null = all equipment departments) and this week's completion */
+  category?: string | null;
+  week?: { week_start: string; week_end: string; by_category: Partial<Record<string, { units: number; done: number }>> };
 }
-export const useMaintDashboard = (zone: string | null, enabled = true, category: "refrigeration" | "ac" | null = null) => useQuery({
+export const useMaintDashboard = (zone: string | null, enabled = true, category: string | null = null) => useQuery({
   enabled, queryKey: ["maint-dashboard", zone, category],
   // p_category is sent only when a discipline is chosen, so the whole-company view keeps working before migration 21 is applied
   queryFn: () => q<MaintDashboard>(supabase.rpc("maint_dashboard", category ? { p_zone: zone, p_category: category } : { p_zone: zone })),

@@ -66,7 +66,7 @@ export function useZoneTechMutations() {
 /* ── refrigeration faults ── */
 export interface FaultFilter { status?: FaultStatus | "active" | null; store?: string | null; zone?: string | null; asset?: string | null; type?: string | null;
   /** the equipment types of one department (from the catalog); an empty list matches nothing */
-  types?: string[] | null; category?: "refrigeration" | "ac" | null; from?: string | null; to?: string | null;
+  types?: string[] | null; from?: string | null; to?: string | null;
   /** resolved by this technician, closed between rfrom and rto (Cairo days) — the performance page links here */
   by?: string | null; rfrom?: string | null; rto?: string | null }
 export const useFaults = (f: FaultFilter = {}) => useQuery({
@@ -79,7 +79,6 @@ export const useFaults = (f: FaultFilter = {}) => useQuery({
     if (f.asset) b = b.eq("asset_id", f.asset);
     if (f.type) b = b.eq("type_code", f.type);
     if (f.types) b = b.in("type_code", f.types.length ? f.types : ["-"]);
-    else if (f.category === "ac") b = b.eq("type_code", "AC"); else if (f.category === "refrigeration") b = b.neq("type_code", "AC");
     if (f.from) b = b.gte("reported_at", `${f.from}T00:00:00+02:00`);
     if (f.to) b = b.lte("reported_at", `${f.to}T23:59:59+02:00`);
     if (f.by) b = b.eq("resolved_by", f.by);
@@ -158,7 +157,7 @@ export function useMarkRead() {
 }
 
 /* ── audits, AC periodic maintenance, preventive plans ── */
-export const useDue = (category: "refrigeration" | "ac" | null) => useQuery({
+export const useDue = (category: string | null) => useQuery({
   queryKey: ["maint-due", category ?? "*"], queryFn: () => q<DueRow[]>(supabase.rpc("maintenance_due", { p_category: category })),
 });
 export const usePlans = () => useQuery({ queryKey: ["maint-plans"], queryFn: () => q<MaintenancePlan[]>(supabase.from("maintenance_plans").select("*")) });

@@ -10,7 +10,8 @@ import { useAuth } from "../../lib/auth";
 import { useAssets, useFaultMutations } from "../../lib/maint";
 import { discardPhotos, newId, uploadPhotos } from "../../lib/photos";
 import { useI18n } from "../../lib/i18n";
-import { FRIDGE_TYPES as FRIDGE, type AssetType } from "../../lib/types";
+import { type AssetType } from "../../lib/types";
+import { useDeptInfo } from "../../lib/filters";
 import { useCatalog } from "../../lib/catalog";
 
 /** Branch manager: type → number → comment → photo → send. Refrigeration and AC units alike (migration 22);
@@ -33,7 +34,7 @@ export default function ReportFault() {
   const clientId = useRef(newId());
 
   const units = useMemo(() => (assets.data ?? []).filter((a) => a.active), [assets.data]);
-  const cat = useCatalog();
+  const cat = useCatalog(); const dinfo = useDeptInfo();
   const pre = units.find((a) => a.id === assetId);
   const curType = type ?? pre?.type_code ?? null;
   // every type that has units at this branch, in catalog order (any department the admin added)
@@ -90,7 +91,7 @@ export default function ReportFault() {
             <div className="chips" role="group" aria-label={t("chooseFridgeType")} data-testid="fault-type">
               {types.map((ty) => (
                 <button key={ty} type="button" className="chip" aria-pressed={curType === ty} onClick={() => { setType(ty); setAssetId(null); }}>
-                  <Icon name={ty === "AC" ? "ac" : FRIDGE.includes(ty) ? "fridge" : "wrench"} size={16} /> <TypeName code={ty} /> <span className="code">{ty === "FRESH" ? "Fresh" : ty}</span>
+                  <Icon name={dinfo.icon(cat.data?.find((x) => x.code === ty)?.department)} size={16} /> <TypeName code={ty} /> <span className="code">{ty === "FRESH" ? "Fresh" : ty}</span>
                 </button>
               ))}
             </div>
