@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isFail, templateFits, validateAnswers, type AuditTemplate, type SnapItem } from "./audits";
+import { isFail, templateFits, validateAnswers, type AuditTemplate, type SnapItem } from "./auditRules";
 
 const item = (p: Partial<SnapItem>): SnapItem => ({ id: "i1", label_ar: "x", label_en: "x", answer: "pass_fail", choices: null, unit: null, min: null, max: null,
   required: true, photo: "optional", note_on_fail: true, ...p });
