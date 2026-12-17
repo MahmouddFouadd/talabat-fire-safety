@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 1.20.1 — 2026-12-17 (production history and fire-safety zone access)
+- The hand-applied production migration 20261212212748 (fire_safety_multi_zone_assignments: table fire_staff_zones, can_access_store reads it) is now in the repo, unchanged, so the repo matches production.
+- Fix (migration 25): since that change, a fire-safety technician moved to a zone from the Users screen got no zone access, and technicians stopped seeing their own past inspections. The zone saved in the app is now mirrored into fire_staff_zones (old zone switched off, extra zones kept); own inspections are readable again; zone assignment changes are audit-logged. SQL file 99e (8 checks).
+
 ## 1.20.0 — 2026-12-17 (flexible audits, audit templates, audit settings)
 - Technicians (refrigeration / AC) start an audit at any time on any unit in their scope: branch → unit → template → checklist. Answers: OK / problem / N/A, readings (with optional limits — outside = problem), text, choices; per-item note and photos. Save as draft and continue later, or send.
 - Sent audits wait for an admin's review (per template, or always / never from Settings): approve, or return with a reason; the technician fixes and resends. Nobody approves their own audit (optional setting). Every step is in an append-only audit history.
