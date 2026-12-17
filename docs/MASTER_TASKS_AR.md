@@ -2,22 +2,27 @@
 
 > مجمّعة من **كل** رسايلك في المحادثة دي، من أول المهمة الأصلية لحد آخر رسالة: المصفوفة، الأدوار الديناميكية، مراجعات PR #46، التوجيه الشامل، المراجعة والإصلاح الشامل، QR والملصقات، وتعليمات الاستمرارية.
 > كل رسالة جديدة **بتضيف** على القائمة دي ومبتلغيش حاجة منها. الحالة متحقق منها من الكود الفعلي (main عند `3d51b2f`) ونتائج CI الفعلية، مش من كلام سابق أو وصف PR.
-> التفاصيل والأدلة لكل بند في `docs/REQUIREMENTS_MATRIX_AR.md`. آخر تحديث: 17 ديسمبر 2026 (بعد دمج #46، وتطبيق Migration 33 حسب سجل DEPLOY — التحقق النهائي pending).
+> التفاصيل والأدلة لكل بند في `docs/REQUIREMENTS_MATRIX_AR.md`. آخر تحديث: 17 ديسمبر 2026 (بعد دمج #46، وتطبيق Migration 33 والتحقق منها على Production).
 
 ## 0. حالة الإصدار — كل عمود لوحده (مفيش عمود بيتستنتج من التاني)
 | PR / Migration | الفرع وآخر SHA | Implemented | Tests passed (محليًا) | CI passed | Merged | Production applied | Production verified |
 |---|---|---|---|---|---|---|---|
-| #46 / Migration 33 | `main` عند `3d51b2f` | ✅ | ✅ SQL 790 | ✅ | ✅ | ✅ حسب سجل DEPLOY run `50097539559` (`Applying migration 20261217000033_dynamic_access.sql... Finished supabase db push.`) | ⏳ **Verification pending**: نتيجة فحوصك رجعت كلها `true` (m33, perms_ok, builtin_roles_ok, nobody_gained_access, custom_role_ok)، بس **نتيجة استعلام سجل الـ migrations لسه موصلتنيش** — الاستعلام تحت |
+| #46 / Migration 33 | `main` عند `3d51b2f` | ✅ | ✅ SQL 790 | ✅ | ✅ | ✅ حسب سجل DEPLOY run `50097539559` (`Applying migration 20261217000033_dynamic_access.sql... Finished supabase db push.`) | ✅ **Production verified** (17 ديسمبر: سجل DEPLOY run `50097539559` + فحوصك كلها `true` + سجل الـ migrations: آخر واحدة `20261217000033 dynamic_access`، ومفيش 34–36) |
 | #47 / Migration 34 | `claude/dynamic-departments` عند `569853d` | ✅ | ✅ SQL 868، E2E 405 (5 أجهزة)، unit 20 | ✅ run `50118382048` (web: unit 20 + E2E 567 من غير skip؛ database: SQL 868 + rollback rehearsal 34) + Android run `50118381875` + Workers Build | ❌ | ❌ | ❌ |
 | #48 / Migration 35 (مبني على #47) | `claude/team-scope` عند `2e480d0` | ✅ | ✅ SQL 928، unit 24 | ✅ run `50118995898` (web: unit 24 + E2E 581؛ database: SQL 928 + rollback rehearsal 34 و35) + Android run `50118995214` + Workers Build | ❌ | ❌ | ❌ |
 | #49 / Migration 36 | `claude/qr-labels` عند `966d208` | ✅ | ✅ SQL 853، unit 44، E2E 425 (5 أجهزة، 0 skipped) — `docs/prs/PR3_QR_LABELS_AR.md` § 10 | ⏳ آخر نتيجة في التقرير النهائي (اللي قبلها `d394146` فشل على Safari — اتصلّح) | ❌ | ❌ | ❌ |
 | #50 (التوثيق ده) | `claude/tracker-m33-applied` | ✅ | — | ⏳ | ❌ | — | — |
 
-**استعلام التحقق المطلوب منك على Production (قراءة بس):**
-```sql
-select version, name from supabase_migrations.schema_migrations order by version desc limit 5;
-```
-المتوقع: أول صف `20261217000033` (`dynamic_access`)، ومفيش 34 أو 35 أو 36. Migration 33 بتتحسب **Production verified** بس بعد النتيجة دي.
+**سجل الـ migrations على Production (نتيجة الاستعلام اللي شغّلته، 17 ديسمبر):**
+| version | name |
+|---|---|
+| 20261217000033 | dynamic_access |
+| 20261217000031 | equipment_catalog |
+| 20261217000030 | departments |
+| 20261217000029 | fire_safety_notifications |
+| 20261217000028 | manager_tech_performance |
+
+مفيش 32 لأنها اتدمجت في 33 جوه نفس الـ PR (الملف مش موجود في `supabase/migrations`). ومفيش 34 أو 35 أو 36، يعني محدش طبّق حاجة من #47–#49.
 
 **الاختبارات المتخطاة (skipped):** اختبار واحد بس، وهو «PDF بالمقاس الحقيقي» على WebKit (iPhone/iPad). السبب إن `page.pdf()` في Playwright شغّال على Chromium بس (قيد في الأداة، مش إخفاء لفشل). نفس الـ PDF بيتختبر على كل أجهزة Chromium. في CI ده = 2 skipped لكل تشغيل على فرع #49.
 
@@ -38,7 +43,7 @@ select version, name from supabase_migrations.schema_migrations order by version
 | 10 | RLS + SECURITY DEFINER + search_path + grants + سجل تدقيق غير قابل للتعديل | m2–m9، sql:10, 20 |
 | 11 | مستخدم anon مبيقراش ولا بيكتب بيانات تشغيلية | sql:20 |
 | 12 | **الأدوار والصلاحيات الديناميكية** (كتالوج، أدوار، نطاقات، سماح/منع، حدود، معاينة، سجل) + إصلاحات المراجعات التلاتة (المنع بـ «*»، منع نطاق الدور، سباق المحرّر، عرض المنع، Migration واحدة، حماية المسارات) + تعيين الأعطال | PR #46 اتدمج (`3d51b2f`)؛ Migration 33 متطبّقة على Production واستعلام التحقق رجّع كله `true`؛ SQL 790، E2E 390، 6 فحوص GitHub ناجحة |
-| 13 | إصلاح «منع كل المناطق» لمدير الصيانة (كان مش متطبّق على Production) | ضمن Migration 33 — **متطبّق حسب سجل DEPLOY**؛ التحقق النهائي pending (§ 0) |
+| 13 | إصلاح «منع كل المناطق» لمدير الصيانة (كان مش متطبّق على Production) | ضمن Migration 33 — **متطبّق ومتحقق منه على Production** (§ 0) |
 
 ## 2. متنفّذ بس مستني التحقق
 | # | البند | الحالة |
@@ -78,7 +83,7 @@ select version, name from supabase_migrations.schema_migrations order by version
 | # | البند | المطلوب منك |
 |---|---|---|
 | A | ~~Merge PR #46~~ | ✅ اتعمل |
-| B | ~~تطبيق Migration 33 على Production~~ | ✅ اتطبّقت (سجل DEPLOY) — **ناقص**: نتيجة استعلام سجل الـ migrations (§ 0) |
+| B | ~~تطبيق Migration 33 على Production~~ | ✅ اتطبّقت واتحقق منها (سجل DEPLOY + فحوصك + سجل الـ migrations، § 0) |
 | B2 | ~~تأكيد نطاق #47 و#48 و#49~~ | ✅ اتأكد واتنفّذ |
 | B3 | دمج #47 ثم #48 (بعد تحويله لـ main) ثم #49 — وبعدها DEPLOY لكل Migration | موافقتك الصريحة لكل خطوة |
 | C | Tag `v1.26.0` لـ APK الكتالوج | إنشاء التاج |

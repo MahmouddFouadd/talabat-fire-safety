@@ -6,9 +6,9 @@
 ## حرجة
 | # | المشكلة | الملفات | الحالة |
 |---|---|---|---|
-| C1 | المنع بـ «*» (كل الأقسام / كل المناطق) بيتحفظ ومبيتطبّقش | `supabase/migrations/20261217000033_dynamic_access.sql` (`_scope_ok`) | **اتصلّحت** (PR #46 متدمج) و**متطبّقة على Production حسب سجل DEPLOY** — التحقق النهائي: Verification pending (`87fdb1f`)، sql:99m |
-| C2 | منع النطاق في دور كان ممكن يتعدّى بالصلاحيات الأساسية أو بسماح من دور تاني | نفس الملف (`_denied`) | **اتصلّحت** (PR #46 متدمج) و**متطبّقة على Production حسب سجل DEPLOY** — التحقق النهائي: Verification pending (`42ad042`)، sql:99n |
-| C3 | **على Production دلوقتي:** «منع كل المناطق» لمدير الصيانة (شاشة إعدادات الصيانة) بيتحفظ ومبيتطبّقش | `supabase/migrations/20261217000028_manager_tech_performance.sql` (`_mm_allows`)، `src/pages/admin/MaintenanceSettings.tsx` | **الإصلاح متطبّق على Production حسب سجل DEPLOY** (Migration 33، 17 ديسمبر، run `50097539559`) — التحقق النهائي: Verification pending؛ sql:99m |
+| C1 | المنع بـ «*» (كل الأقسام / كل المناطق) بيتحفظ ومبيتطبّقش | `supabase/migrations/20261217000033_dynamic_access.sql` (`_scope_ok`) | **اتصلّحت** (PR #46 متدمج) و**متطبّقة ومتحقق منها على Production** (`87fdb1f`)، sql:99m |
+| C2 | منع النطاق في دور كان ممكن يتعدّى بالصلاحيات الأساسية أو بسماح من دور تاني | نفس الملف (`_denied`) | **اتصلّحت** (PR #46 متدمج) و**متطبّقة ومتحقق منها على Production** (`42ad042`)، sql:99n |
+| C3 | **على Production دلوقتي:** «منع كل المناطق» لمدير الصيانة (شاشة إعدادات الصيانة) بيتحفظ ومبيتطبّقش | `supabase/migrations/20261217000028_manager_tech_performance.sql` (`_mm_allows`)، `src/pages/admin/MaintenanceSettings.tsx` | **الإصلاح متطبّق ومتحقق منه على Production** (Migration 33، 17 ديسمبر، run `50097539559` + سجل الـ migrations)؛ sql:99m |
 | C4 | محرّر الدور كان ممكن يحفظ دور فاضي لو الشبكة بطيئة (يمسح الصلاحيات) | `src/pages/admin/Access.tsx` | **اتصلّحت** (`42ad042`) + السيرفر بقى يرفض تعديل من غير القائمتين (`ACCESS_LISTS_REQUIRED`)، e2e + sql:99n |
 | C5 | محرّر المستخدم كان بيكتب نطاق أول سماح على كل السماحات | `src/pages/admin/Access.tsx` | **اتصلّحت** (`42ad042`) |
 
