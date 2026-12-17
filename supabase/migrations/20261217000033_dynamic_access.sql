@@ -21,6 +21,11 @@
 -- Rollback: docs/ACCESS_CONTROL_DESIGN_AR.md § rollback (re-run migration 31's functions/policies, drop the new tables).
 -- ═══════════════════════════════════════════════════════════════════
 
+-- the "custom" role value (no built-in access). Added in this migration (it was migration 32 in an earlier draft of
+-- PR #46, never applied anywhere): PostgreSQL 12+ allows ADD VALUE in a transaction as long as the value is not used in
+-- the same transaction — nothing below uses it as an enum literal (roles are compared as text).
+alter type public.app_role add value if not exists 'custom';
+
 -- ── catalog of capabilities ──────────────────────────────────────────
 create table if not exists public.permissions (
   code      text primary key check (code ~ '^[a-z]+(\.[a-z_]+)+$'),
@@ -178,6 +183,19 @@ returns boolean language sql stable security definer set search_path = public as
   select p_type = p_value or exists (select 1 from up where code = p_value)
 $$;
 
+-- does one DENY scope entry hit the target? "*" (every department / every zone) hits always — also when the check has
+-- no department / zone of its own (fail closed: a wildcard DENY never lets anything through). Used by every DENY path.
+create or replace function public._scope_deny_hit(p_kind text, p_value text, p_store text, p_dept text, p_type text, p_asset uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce(case p_kind
+    when 'dept' then p_value = '*' or p_value = p_dept
+    when 'zone' then p_value = '*' or p_value = (select zone_id::text from public.stores where store_code = p_store)
+    when 'store' then p_value = p_store
+    when 'type' then p_type is not null and public._type_under(p_type, p_value)
+    when 'asset' then p_value = p_asset::text
+    else false end, false)
+$$;
+
 -- does a scope cover the target?
 --   p_src 'role' (owner = role), 'grant' (owner = user, scope of their ALLOW of p_perm), 'limit' (owner = user, their limits)
 --   strict: departments and a place must be listed (roles, ALLOWs); not strict: only the listed dimensions narrow (limits)
@@ -192,11 +210,7 @@ returns boolean language sql stable security definer set search_path = public as
      where p_src in ('grant', 'limit') and staff_id = p_owner and permission is not distinct from (case when p_src = 'grant' then p_perm end)),
   a as (select kind, value from s where effect = 'allow'),
   z as (select (select zone_id::text from public.stores where store_code = p_store) as zone)
-  -- a DENY matches its value, and "*" (every department / every zone) matches always — also when the check has no
-  -- department / zone of its own (fail closed: a wildcard DENY never lets anything through)
-  select not exists (select 1 from s, z where s.effect = 'deny' and (
-            (s.kind = 'dept' and (s.value = '*' or s.value = p_dept)) or (s.kind = 'type' and p_type is not null and public._type_under(p_type, s.value))
-         or (s.kind = 'store' and s.value = p_store) or (s.kind = 'zone' and (s.value = '*' or s.value = z.zone)) or (s.kind = 'asset' and s.value = p_asset::text)))
+  select not exists (select 1 from s where s.effect = 'deny' and public._scope_deny_hit(s.kind, s.value, p_store, p_dept, p_type, p_asset))
      and (p_dept is null or case when exists (select 1 from a where kind = 'dept')
             then exists (select 1 from a where kind = 'dept' and value in ('*', p_dept)) else not p_strict end)
      and (p_store is null or case when exists (select 1 from a where kind in ('zone', 'store'))
@@ -227,7 +241,7 @@ returns boolean language sql stable security definer set search_path = public as
                     or public._scope_ok('grant', p_staff, p_perm, true, p_store, p_dept, p_type, p_asset, p_task, p_assignee, p_rec_owner, p_staff))))
 $$;
 
--- a DENY applies: the user's DENY, a DENY in one of their active roles, or the target is outside the user's limits
+-- a DENY applies: the user's DENY, a permission or scope DENY in one of their active roles, or the target is outside the user's limits
 create or replace function public._denied(p_staff uuid, p_perm text, p_store text, p_dept text, p_type text, p_asset uuid,
   p_task boolean, p_assignee uuid, p_rec_owner uuid)
 returns boolean language sql stable security definer set search_path = public as $$
@@ -235,6 +249,12 @@ returns boolean language sql stable security definer set search_path = public as
       or exists (select 1 from public.staff_roles sr join public.access_roles r on r.id = sr.role_id and r.active and r.system_role is null
                    join public.role_permissions rp on rp.role_id = r.id and rp.permission = p_perm and rp.effect = 'deny'
                   where sr.staff_id = p_staff)
+      -- a scope DENY in any active role of the user: evaluated on its own, so it also restricts built-in access and
+      -- ALLOWs from other roles / the user (DENY wins on every path)
+      or (coalesce((select scoped from public.permissions where code = p_perm), true)
+          and exists (select 1 from public.staff_roles sr join public.access_roles r on r.id = sr.role_id and r.active and r.system_role is null
+                        join public.role_scopes rs on rs.role_id = r.id and rs.effect = 'deny'
+                       where sr.staff_id = p_staff and public._scope_deny_hit(rs.kind, rs.value, p_store, p_dept, p_type, p_asset)))
       or (coalesce((select scoped from public.permissions where code = p_perm), true)
           and exists (select 1 from public.staff_scopes where staff_id = p_staff and permission is null)
           and not public._scope_ok('limit', p_staff, null, false, p_store, p_dept, p_type, p_asset, p_task, p_assignee, p_rec_owner, p_staff))
@@ -1366,7 +1386,8 @@ begin
     raise exception 'INVALID_PERMISSION: duplicate';
   end if;
   for e in select * from jsonb_array_elements(p_scopes) loop
-    if not public._scope_value_ok(e->>'kind', e->>'value') or coalesce(e->>'effect', 'allow') not in ('allow', 'deny') then
+    if not public._scope_value_ok(e->>'kind', e->>'value') or coalesce(e->>'effect', 'allow') not in ('allow', 'deny')
+       or (e->>'kind' = 'mode' and coalesce(e->>'effect', 'allow') = 'deny') then
       raise exception 'INVALID_SCOPE: % %', e->>'kind', e->>'value';
     end if;
   end loop;
@@ -1444,7 +1465,8 @@ begin
         where y->>'code' = e->>'permission' and coalesce(y->>'effect', 'allow') = 'allow') then
       raise exception 'INVALID_SCOPE: % %', e->>'kind', e->>'value';
     end if;
-    if not public._scope_value_ok(e->>'kind', e->>'value') or coalesce(e->>'effect', 'allow') not in ('allow', 'deny') then
+    if not public._scope_value_ok(e->>'kind', e->>'value') or coalesce(e->>'effect', 'allow') not in ('allow', 'deny')
+       or (e->>'kind' = 'mode' and coalesce(e->>'effect', 'allow') = 'deny') then
       raise exception 'INVALID_SCOPE: % %', e->>'kind', e->>'value';
     end if;
   end loop;
@@ -1522,6 +1544,11 @@ begin
   select r.name_ar into v_role from public.staff_roles sr join public.access_roles r on r.id = sr.role_id and r.active and r.system_role is null
     join public.role_permissions rp on rp.role_id = r.id and rp.permission = p_perm and rp.effect = 'deny' where sr.staff_id = s.id limit 1;
   if v_role is not null then return jsonb_build_object('allowed', false, 'reason', 'role_deny', 'role', v_role); end if;
+  select r.name_ar into v_role from public.staff_roles sr join public.access_roles r on r.id = sr.role_id and r.active and r.system_role is null
+    join public.role_scopes rs on rs.role_id = r.id and rs.effect = 'deny'
+   where sr.staff_id = s.id and (select scoped from public.permissions where code = p_perm)
+     and public._scope_deny_hit(rs.kind, rs.value, p_store, p_dept, p_type, null) limit 1;
+  if v_role is not null then return jsonb_build_object('allowed', false, 'reason', 'role_deny', 'role', v_role); end if;
   if public._denied(s.id, p_perm, p_store, p_dept, p_type, null, false, null, null) then
     return jsonb_build_object('allowed', false, 'reason', 'outside_limits');
   end if;
@@ -1596,7 +1623,7 @@ drop policy if exists sscope_read on public.staff_scopes;
 create policy sscope_read on public.staff_scopes for select to authenticated using (public.is_admin() or staff_id = public.current_staff_id());
 
 -- ── grants ───────────────────────────────────────────────────────────
-revoke execute on function public._type_under(text, text), public._scope_ok(text, uuid, text, boolean, text, text, text, uuid, boolean, uuid, uuid, uuid),
+revoke execute on function public._type_under(text, text), public._scope_deny_hit(text, text, text, text, text, uuid), public._scope_ok(text, uuid, text, boolean, text, text, text, uuid, boolean, uuid, uuid, uuid),
   public._dyn_allowed(uuid, text, text, text, text, uuid, boolean, uuid, uuid), public._denied(uuid, text, text, text, text, uuid, boolean, uuid, uuid),
   public._gate(boolean, text, text, text, text, uuid, boolean, uuid, uuid), public._perm_holders(text, text, text, text, uuid), public._legacy_perms(text),
   public._legacy_can_access_assets(text, text), public._legacy_can_work_fault(public.asset_faults), public._legacy_can_approve_close(public.asset_faults),

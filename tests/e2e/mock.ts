@@ -35,6 +35,8 @@ export const dashViews: Row[] = [];
 export function resetDashViews() { dashViews.length = 0; }
 /** emulate a database where a migration is not applied yet: drop these columns from the rows of these tables */
 export const missingColumns: Record<string, string[]> = {};
+/** tables answered slowly (ms), to test what the app does while data is still loading */
+export const slowTables: Record<string, number> = {};
 /** RPCs to answer as missing (PGRST202), to emulate a database where a migration is not applied yet */
 export const missingRpc = new Set<string>();
 const me_ = (uid: string) => (fx("staff") as Row[]).find((x) => x.auth_user_id === uid);
@@ -103,7 +105,7 @@ function maintScope(uid: string): { stores: Set<string>; category: string | null
   if (me.role === "branch_manager") return { stores: new Set(me.branch_code ? [String(me.branch_code)] : []), category: null };
   if (me.role === "maintenance_manager") return { stores: new Set((fx("stores") as Row[]).map((s) => String(s.store_code))), category: null };   // fixture scope: all zones
   if (me.role === "custom") {   // role electrical_tech (role_scopes.json): electrical, zone 1
-    const z = (fx("role_scopes") as Row[]).filter((x) => x.kind === "zone").map((x) => x.value);
+    const z = (fx("role_scopes") as Row[]).filter((x) => x.role_id === "r00000e1-0000-4000-8000-000000000000" && x.kind === "zone" && x.effect === "allow").map((x) => x.value);
     return { stores: new Set((fx("stores") as Row[]).filter((s) => z.includes(s.zone_id)).map((s) => String(s.store_code))), category: "electrical" };
   }
   const d = me.role === "ac_tech" ? "ac" : "refrigeration";
@@ -348,6 +350,7 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
         }
         return json(null, 201);
       }
+      if (slowTables[table]) await new Promise((r) => setTimeout(r, slowTables[table]));
       let rows: Record<string, unknown>[] = [];
       if (table === "dashboard_layouts") rows = dashViews.filter((v) => v.staff_id === me_(uid)?.id).map((v) => ({ ...v }));   // RLS: own views
       else try { rows = fx(table); } catch { rows = []; }

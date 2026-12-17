@@ -52,6 +52,7 @@ function Roles() {
   const roles = useAccessRoles(); const rp = useRolePermissions(); const sr = useStaffRoles(); const staff = useStaff(); const perms = usePermissions();
   const [edit, setEdit] = useState<AccessRole | "new" | { copy: AccessRole } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const ready = rp.isSuccess;
   if (roles.isLoading || perms.isLoading) return <Loading />;
   const err = roles.error ?? perms.error;
   if (err) return <ErrorBox error={err} onRetry={() => roles.refetch()} />;
@@ -80,8 +81,8 @@ function Roles() {
               </div>
             )}
             <div className="chips">
-              {!r.system_role && <button className="chip" onClick={() => setEdit(r)} data-testid={`role-edit-${r.code}`}><Icon name="settings" size={14} />{t("edit")}</button>}
-              <button className="chip" onClick={() => setEdit({ copy: r })} data-testid={`role-copy-${r.code}`}>{t("ac_duplicate")}</button>
+              {!r.system_role && <button className="chip" disabled={!ready} onClick={() => setEdit(r)} data-testid={`role-edit-${r.code}`}><Icon name="settings" size={14} />{t("edit")}</button>}
+              <button className="chip" disabled={!ready} onClick={() => setEdit({ copy: r })} data-testid={`role-copy-${r.code}`}>{t("ac_duplicate")}</button>
               <button className="chip" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)} data-testid={`role-members-${r.code}`}>{t("ac_members")}</button>
             </div>
             {open === r.id && (
@@ -100,9 +101,26 @@ function Roles() {
   );
 }
 
+/** The form starts from the role's saved permissions and scope, so it opens only after both have loaded: an empty
+    "still loading" state must never become the role's new permissions on save. */
 function RoleEditor({ role, copy, onClose }: { role: AccessRole | null; copy: boolean; onClose: () => void }) {
   const { t } = useI18n();
-  const rp = useRolePermissions(); const rs = useRoleScopes(); const { saveRole } = useAccessMutations();
+  const rp = useRolePermissions(); const rs = useRoleScopes();
+  const title = role && !copy && !role.system_role ? `${t("edit")} — ${role.name_ar}` : t("ac_newRole");
+  if (!rp.isSuccess || !rs.isSuccess) return (
+    <Modal wide title={title} onClose={onClose}>
+      {rp.error || rs.error ? <ErrorBox error={rp.error ?? rs.error} onRetry={() => { rp.refetch(); rs.refetch(); }} /> : <div data-testid="role-loading"><Loading /></div>}
+    </Modal>
+  );
+  const mine = (x: { role_id: string }) => !!role && !role.system_role && x.role_id === role.id;
+  return <RoleForm role={role} copy={copy} onClose={onClose}
+    initialPerms={Object.fromEntries(rp.data.filter(mine).map((x) => [x.permission, x.effect]))}
+    initialScopes={rs.data.filter(mine).map(({ kind, value, effect }) => ({ kind, value, effect }))} />;
+}
+
+function RoleForm({ role, copy, onClose, initialPerms, initialScopes }: { role: AccessRole | null; copy: boolean; onClose: () => void; initialPerms: PermMap; initialScopes: Scope[] }) {
+  const { t } = useI18n();
+  const { saveRole } = useAccessMutations();
   const toast = useToast(); const err = useErrorToast();
   const editing = !!role && !copy && !role.system_role;
   const [code, setCode] = useState(editing ? role!.code : copy ? `${role!.code.replace(/_copy\d*$/, "")}_copy`.slice(0, 40) : "");
@@ -110,8 +128,8 @@ function RoleEditor({ role, copy, onClose }: { role: AccessRole | null; copy: bo
   const [nameEn, setNameEn] = useState(role ? (copy ? `${role.name_en} (copy)` : role.name_en) : "");
   const [desc, setDesc] = useState(role?.description ?? "");
   const [active, setActive] = useState(editing ? role!.active : true);
-  const [perms, setPerms] = useState<PermMap>(() => Object.fromEntries((rp.data ?? []).filter((x) => role && !role.system_role && x.role_id === role.id).map((x) => [x.permission, x.effect])));
-  const [scopes, setScopes] = useState<Scope[]>(() => (rs.data ?? []).filter((x) => role && !role.system_role && x.role_id === role.id).map(({ kind, value, effect }) => ({ kind, value, effect })));
+  const [perms, setPerms] = useState<PermMap>(initialPerms);
+  const [scopes, setScopes] = useState<Scope[]>(initialScopes);
   const [reason, setReason] = useState("");
   const codeOk = /^[a-z][a-z0-9_]{1,39}$/.test(code);
   const save = async () => {
@@ -186,29 +204,53 @@ function PermMatrix({ value, onChange, testId = "perm" }: { value: PermMap; onCh
   );
 }
 
-/** Departments, places (zones / branches), equipment types and work modes. "All" is a value of its own. */
+/** Departments, places (zones / branches), equipment types and work modes, each ALLOW or DENY ("All" is a value of its own).
+    A chip cycles: — → allow → deny → —. Anything saved that has no chip here (an inactive department or zone, a type of
+    another department, a single unit) is listed below it, so no saved rule is hidden. */
 function ScopeEditor({ value, onChange, modes, testId }: { value: Scope[]; onChange: (s: Scope[]) => void; modes?: boolean; testId: string }) {
   const { t, lang } = useI18n(); const depts = useDepartments(); const zones = useZones(); const stores = useStores(); const cat = useCatalog();
-  const has = (kind: Scope["kind"], v: string, effect: Effect = "allow") => value.some((s) => s.kind === kind && s.value === v && s.effect === effect);
-  const toggle = (kind: Scope["kind"], v: string, effect: Effect = "allow") =>
-    onChange(has(kind, v, effect) ? value.filter((s) => !(s.kind === kind && s.value === v && s.effect === effect)) : [...value.filter((s) => !(s.kind === kind && s.value === v)), { kind, value: v, effect }]);
+  const effectOf = (kind: Scope["kind"], v: string) => value.find((s) => s.kind === kind && s.value === v)?.effect ?? null;
+  const set = (kind: Scope["kind"], v: string, effect: Effect | null) =>
+    onChange([...value.filter((s) => !(s.kind === kind && s.value === v)), ...(effect ? [{ kind, value: v, effect }] : [])]);
+  const cycle = (kind: Scope["kind"], v: string, denyable: boolean) => {
+    const e = effectOf(kind, v);
+    set(kind, v, e === null ? "allow" : e === "allow" && denyable ? "deny" : null);
+  };
   const chosenDepts = value.filter((s) => s.kind === "dept" && s.effect === "allow").map((s) => s.value);
-  const types = (cat.data ?? []).filter((n) => n.active && (chosenDepts.includes("*") || chosenDepts.includes(n.department)));
   const nm = (x: { name_ar: string; name_en: string }) => (lang === "ar" ? x.name_ar : x.name_en);
-  const chip = (kind: Scope["kind"], v: string, label: string, effect: Effect = "allow") => (
-    <button key={`${kind}-${v}-${effect}`} type="button" className={`chip ${has(kind, v, effect) ? (effect === "deny" ? "c-bad" : "c-ok") : ""}`} aria-pressed={has(kind, v, effect)}
-      onClick={() => toggle(kind, v, effect)} data-testid={`${testId}-${kind}-${v}${effect === "deny" ? "-deny" : ""}`}>{label}</button>
-  );
+  const deptList = (depts.data ?? []).filter((d) => d.active && d.source !== "fire");
+  const zoneList = (zones.data ?? []).filter((z) => z.active);
+  const types = (cat.data ?? []).filter((n) => n.active && (chosenDepts.includes("*") || chosenDepts.includes(n.department) || value.some((s) => s.kind === "type" && s.value === n.code)));
+  const shown = new Set<string>([
+    "dept|*", ...deptList.map((d) => `dept|${d.code}`), "zone|*", ...zoneList.map((z) => `zone|${z.id}`),
+    ...types.map((n) => `type|${n.code}`), ...value.filter((s) => s.kind === "store").map((s) => `store|${s.value}`),
+    ...(modes ? ["mode|assigned_only", "mode|own_only"] : []),
+  ]);
+  const hidden = value.filter((s) => !shown.has(`${s.kind}|${s.value}`));
+  const chip = (kind: Scope["kind"], v: string, label: string, denyable = true) => {
+    const e = effectOf(kind, v);
+    return (
+      <button key={`${kind}-${v}`} type="button" className={`chip ${e === "deny" ? "c-bad" : e === "allow" ? "c-ok" : ""}`} aria-pressed={e !== null} data-state={e ?? "none"}
+        title={e === "deny" ? t("ac_deny") : e === "allow" ? t("ac_allow") : undefined}
+        onClick={() => cycle(kind, v, denyable)} data-testid={`${testId}-${kind}-${v}`}>{e === "deny" ? "✕ " : ""}{label}</button>
+    );
+  };
+  const label = (s: Scope) => {
+    if (s.kind === "dept") { const d = (depts.data ?? []).find((x) => x.code === s.value); return d ? nm(d) : s.value; }
+    if (s.kind === "zone") { const z = (zones.data ?? []).find((x) => x.id === s.value); return z ? nm(z) : s.value; }
+    if (s.kind === "type") { const n = (cat.data ?? []).find((x) => x.code === s.value); return n ? `${nm(n)} (${n.code})` : s.value; }
+    if (s.kind === "mode") return t(`ac_mode_${s.value}` as TKey);
+    return s.value;
+  };
   return (
     <div style={{ display: "grid", gap: 8 }} data-testid={testId}>
-      <Field label={t("departments")}><div className="chips">{chip("dept", "*", t("allDepts"))}
-        {(depts.data ?? []).filter((d) => d.active && d.source !== "fire").map((d) => chip("dept", d.code, nm(d)))}</div></Field>
-      <Field label={t("zones")}><div className="chips">{chip("zone", "*", t("ac_allZones"))}
-        {(zones.data ?? []).filter((z) => z.active).map((z) => chip("zone", z.id, nm(z)))}</div></Field>
+      <p className="code" style={{ margin: 0 }}>{t("ac_chipHint")}</p>
+      <Field label={t("departments")}><div className="chips">{chip("dept", "*", t("allDepts"))}{deptList.map((d) => chip("dept", d.code, nm(d)))}</div></Field>
+      <Field label={t("zones")}><div className="chips">{chip("zone", "*", t("ac_allZones"))}{zoneList.map((z) => chip("zone", z.id, nm(z)))}</div></Field>
       <Field label={t("ac_branches")} hint={t("ac_branchesHint")}>
         <div className="chips">
-          {value.filter((s) => s.kind === "store").map((s) => chip("store", s.value, `${s.effect === "deny" ? "✕ " : ""}${s.value}`, s.effect))}
-          <select className="input" style={{ maxWidth: 220 }} value="" onChange={(e) => { const [v, eff] = e.target.value.split("|"); if (v) toggle("store", v, eff as Effect); }} data-testid={`${testId}-store-add`}>
+          {value.filter((s) => s.kind === "store").map((s) => chip("store", s.value, s.value))}
+          <select className="input" style={{ maxWidth: 220 }} value="" onChange={(e) => { const [v, eff] = e.target.value.split("|"); if (v) set("store", v, eff as Effect); }} data-testid={`${testId}-store-add`}>
             <option value="">{t("ac_addBranch")}</option>
             {(stores.data ?? []).filter((s) => s.active && !value.some((x) => x.kind === "store" && x.value === s.store_code)).map((s) => (
               <optgroup key={s.store_code} label={`${s.store_code} · ${s.name}`}>
@@ -220,7 +262,19 @@ function ScopeEditor({ value, onChange, modes, testId }: { value: Scope[]; onCha
         </div>
       </Field>
       {types.length > 0 && <Field label={t("ac_types")} hint={t("ac_typesHint")}><div className="chips">{types.map((n) => chip("type", n.code, `${nm(n)} (${n.code})`))}</div></Field>}
-      {modes && <Field label={t("ac_modes")}><div className="chips">{chip("mode", "assigned_only", t("ac_mode_assigned_only"))}{chip("mode", "own_only", t("ac_mode_own_only"))}</div></Field>}
+      {modes && <Field label={t("ac_modes")}><div className="chips">{chip("mode", "assigned_only", t("ac_mode_assigned_only"), false)}{chip("mode", "own_only", t("ac_mode_own_only"), false)}</div></Field>}
+      {hidden.length > 0 && (
+        <Field label={t("ac_otherRules")} hint={t("ac_otherRulesHint")}>
+          <div className="chips" data-testid={`${testId}-other`}>
+            {hidden.map((s) => (
+              <span key={`${s.kind}-${s.value}`} className={`pill ${s.effect === "deny" ? "p-bad" : "p-ok"}`} data-testid={`${testId}-other-${s.kind}-${s.value}`}>
+                {s.effect === "deny" ? `✕ ${t("ac_deny")}` : t("ac_allow")} · {t(`ac_k_${s.kind}` as TKey)}: {label(s)}
+                <button type="button" className="chip" style={{ marginInlineStart: 6 }} aria-label={t("remove")} onClick={() => set(s.kind, s.value, null)}>×</button>
+              </span>
+            ))}
+          </div>
+        </Field>
+      )}
     </div>
   );
 }
@@ -286,18 +340,26 @@ function UserEditor({ staffId, name, roles, mine, overrides, saving, onClose, on
   const { t, lang } = useI18n(); const perms = usePermissions();
   const [sel, setSel] = useState<string[]>(mine);
   const [pm, setPm] = useState<PermMap>(() => Object.fromEntries(overrides.permissions.map((x) => [x.permission, x.effect])));
-  // one scope for the user's individual ALLOWs (saved for each allowed permission), and the user's limits
-  const firstGrant = overrides.scopes.find((s) => s.permission)?.permission;
-  const [grant, setGrant] = useState<Scope[]>(() => overrides.scopes.filter((s) => s.permission === firstGrant).map(({ kind, value, effect }) => ({ kind, value, effect })));
+  // the scope of each individual ALLOW, kept per permission exactly as saved; "same scope for all" only when they are equal
+  const [grants, setGrants] = useState<Record<string, Scope[]>>(() => {
+    const m: Record<string, Scope[]> = {};
+    for (const s of overrides.scopes) if (s.permission) (m[s.permission] ??= []).push({ kind: s.kind, value: s.value, effect: s.effect });
+    return m;
+  });
+  const key = (l: Scope[]) => l.map((s) => `${s.kind}|${s.value}|${s.effect}`).sort().join(",");
+  const [shared, setShared] = useState(() => new Set(Object.values(grants).map(key)).size <= 1);
   const [limits, setLimits] = useState<Scope[]>(() => overrides.scopes.filter((s) => !s.permission).map(({ kind, value, effect }) => ({ kind, value, effect })));
   const [reason, setReason] = useState("");
   const scoped = new Set((perms.data ?? []).filter((p) => p.scoped).map((p) => p.code));
-  const allowsScoped = Object.entries(pm).some(([c, e]) => e === "allow" && scoped.has(c));
+  const allowed = Object.entries(pm).filter(([c, e]) => e === "allow" && scoped.has(c)).map(([c]) => c);
+  const firstScope = grants[allowed.find((c) => grants[c]?.length) ?? ""] ?? [];
+  const scopeOf = (c: string) => (shared ? firstScope : grants[c] ?? []);
+  const setShared_ = (l: Scope[]) => setGrants(Object.fromEntries(allowed.map((c) => [c, l])));
+  const permName = (c: string) => { const p = (perms.data ?? []).find((x) => x.code === c); return p ? (lang === "ar" ? p.name_ar : p.name_en) : c; };
   const save = () => onSave({
     staff_id: staffId, roles: sel, reason: reason.trim(),
     permissions: Object.entries(pm).map(([code, effect]) => ({ code, effect })),
-    scopes: [...limits.map((s) => ({ ...s, permission: null })),
-      ...Object.entries(pm).filter(([c, e]) => e === "allow" && scoped.has(c)).flatMap(([c]) => grant.map((s) => ({ ...s, permission: c })))],
+    scopes: [...limits.map((s) => ({ ...s, permission: null })), ...allowed.flatMap((c) => scopeOf(c).map((s) => ({ ...s, permission: c })))],
   });
   return (
     <Modal wide title={`${t("ac_editAccess")} — ${name}`} onClose={onClose}
@@ -316,9 +378,17 @@ function UserEditor({ staffId, name, roles, mine, overrides, saving, onClose, on
         <h3 style={{ margin: 0 }}>{t("ac_overrides")}</h3>
         <p className="code" style={{ margin: 0 }}>{t("ac_overridesHint")}</p>
         <PermMatrix value={pm} onChange={setPm} testId="user-perm" />
-        {allowsScoped && <>
+        {allowed.length > 0 && <>
           <h3 style={{ margin: 0 }}>{t("ac_grantScope")}</h3>
-          <ScopeEditor value={grant} onChange={setGrant} testId="user-grant" />
+          <label className="check"><input type="checkbox" checked={shared} onChange={(e) => { if (e.target.checked) setShared_(firstScope); setShared(e.target.checked); }}
+            data-testid="user-grant-shared" /> {t("ac_sameScope")}</label>
+          {shared ? <ScopeEditor value={firstScope} onChange={setShared_} testId="user-grant" />
+            : allowed.map((c) => (
+              <section key={c} className="card" style={{ padding: 10 }} data-testid={`user-grant-${c}`}>
+                <div className="q" style={{ margin: "0 0 6px" }}>{permName(c)} <span className="code">{c}</span></div>
+                <ScopeEditor value={grants[c] ?? []} onChange={(l) => setGrants({ ...grants, [c]: l })} testId={`user-grant-${c}-scope`} />
+              </section>
+            ))}
         </>}
         <h3 style={{ margin: 0 }}>{t("ac_limits")}</h3>
         <p className="code" style={{ margin: 0 }}>{t("ac_limitsHint")}</p>

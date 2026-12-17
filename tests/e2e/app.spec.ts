@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import jsQR from "jsqr";
-import { dashViews, login, missingColumns, missingRpc, mockSupabase, removed, resetDashViews, rpcCalls, uploads, withElectrical, writes } from "./mock";
+import { dashViews, login, missingColumns, missingRpc, mockSupabase, removed, resetDashViews, rpcCalls, slowTables, uploads, withElectrical, writes } from "./mock";
 
 async function noHorizontalOverflow(page: Page) {
   const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
@@ -1400,4 +1400,63 @@ test("before migration 33 the app keeps the built-in screens", async ({ page }) 
     await login(page, "bm");
     await expect(page.getByRole("link", { name: "بلّغ عن عطل" }).first()).toBeVisible();
   } finally { missingRpc.delete("my_access"); }
+});
+
+test("role editor waits for the saved permissions and scope: a slow network never saves an empty role", async ({ page }) => {
+  slowTables.role_permissions = 2500; slowTables.role_scopes = 5000;
+  try {
+    withElectrical();
+    await login(page, "admin");
+    await page.goto("./#/admin/access");
+    await expect(page.getByTestId("role-edit-electrical_tech")).toBeDisabled();                  // permissions still loading
+    await expect(page.getByTestId("role-edit-electrical_tech")).toBeEnabled({ timeout: 10_000 });
+    await page.getByTestId("role-edit-electrical_tech").click();
+    await expect(page.getByTestId("role-loading")).toBeVisible();                                // scope still loading: no form, no save button
+    await expect(page.getByTestId("role-save")).toHaveCount(0);
+    await expect(page.getByTestId("role-scope-dept-electrical")).toHaveAttribute("data-state", "allow", { timeout: 10_000 });
+    await expect(page.getByTestId("perm-faults.repair-allow")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("role-scope-mode-assigned_only")).toHaveAttribute("data-state", "allow");
+    // close and reopen: still the saved values
+    await page.keyboard.press("Escape");
+    await page.getByTestId("role-edit-electrical_tech").click();
+    await expect(page.getByTestId("perm-faults.repair-allow")).toHaveAttribute("aria-pressed", "true");
+    rpcCalls.length = 0;
+    await page.getByTestId("role-reason").fill("تعديل الوصف");
+    await page.getByTestId("role-save").click();
+    await expect.poll(() => rpcCalls.find((c) => c.fn === "save_access_role")?.body.p).toEqual(expect.objectContaining({
+      id: "r00000e1-0000-4000-8000-000000000000",
+      permissions: expect.arrayContaining([{ code: "faults.repair", effect: "allow" }, { code: "equipment.view", effect: "allow" }]),
+      scopes: expect.arrayContaining([{ kind: "dept", value: "electrical", effect: "allow" }, { kind: "mode", value: "assigned_only", effect: "allow" }]) }));
+    const sent = rpcCalls.find((c) => c.fn === "save_access_role")!.body.p as { permissions: unknown[]; scopes: unknown[] };
+    expect(sent.permissions).toHaveLength(8);                                                      // all 8 saved permissions, none lost
+    expect(sent.scopes).toHaveLength(3);
+  } finally { delete slowTables.role_permissions; delete slowTables.role_scopes; }
+});
+
+test("scope editor shows every saved DENY (department, zone, type, unit) and can change or remove it", async ({ page }) => {
+  withElectrical();
+  await login(page, "admin");
+  await page.goto("./#/admin/access");
+  await page.getByTestId("role-edit-cold_block").click();
+  await expect(page.getByTestId("role-scope-dept-refrigeration")).toHaveAttribute("data-state", "deny");
+  await expect(page.getByTestId("role-scope-dept-refrigeration")).toContainText("✕");
+  await expect(page.getByTestId("role-scope-zone-*")).toHaveAttribute("data-state", "deny");
+  await expect(page.getByTestId("role-scope-type-RE")).toHaveAttribute("data-state", "deny");    // a type of a department not allowed: still shown
+  await expect(page.getByTestId("role-scope-other-asset-a0000001-0000-4000-8000-000000000000")).toContainText("✕");   // a single unit: listed, removable
+  await expect(page.getByTestId("role-scope-dept-electrical")).toHaveAttribute("data-state", "none");
+  // cycle: none → allow → deny → none
+  await page.getByTestId("role-scope-dept-electrical").click();
+  await expect(page.getByTestId("role-scope-dept-electrical")).toHaveAttribute("data-state", "allow");
+  await page.getByTestId("role-scope-dept-electrical").click();
+  await expect(page.getByTestId("role-scope-dept-electrical")).toHaveAttribute("data-state", "deny");
+  await page.getByTestId("role-scope-dept-refrigeration").click();                                // deny → none
+  await page.getByTestId("role-scope-other-asset-a0000001-0000-4000-8000-000000000000").getByRole("button").click();
+  rpcCalls.length = 0;
+  await page.getByTestId("role-reason").fill("مراجعة القيود");
+  await page.getByTestId("role-save").click();
+  await expect.poll(() => (rpcCalls.find((c) => c.fn === "save_access_role")?.body.p as { scopes?: unknown[] } | undefined)?.scopes).toEqual(expect.arrayContaining([
+    { kind: "zone", value: "*", effect: "deny" }, { kind: "type", value: "RE", effect: "deny" }, { kind: "dept", value: "electrical", effect: "deny" }]));
+  const scopes = (rpcCalls.find((c) => c.fn === "save_access_role")!.body.p as { scopes: { kind: string; value: string }[] }).scopes;
+  expect(scopes).toHaveLength(3);                                                                 // refrigeration and the unit were removed on purpose
+  await noHorizontalOverflow(page);
 });

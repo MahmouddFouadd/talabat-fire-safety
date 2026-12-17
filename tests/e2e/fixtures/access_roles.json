@@ -75,5 +75,16 @@
   "active": true,
   "created_at": "2026-12-17T08:00:00+00:00",
   "updated_at": "2026-12-17T08:00:00+00:00"
+ },
+ {
+  "id": "r00000e2-0000-4000-8000-000000000000",
+  "code": "cold_block",
+  "name_ar": "منع التبريد",
+  "name_en": "Refrigeration blocked",
+  "description": "قيود فقط (منع)",
+  "system_role": null,
+  "active": true,
+  "created_at": "2026-12-17T08:00:00+00:00",
+  "updated_at": "2026-12-17T08:00:00+00:00"
  }
 ]

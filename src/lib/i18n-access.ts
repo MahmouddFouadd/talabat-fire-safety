@@ -41,6 +41,8 @@ export const arAccess = {
   ac_faults: "الأعطال", ac_assignedYou: "العطل ده متعيّن لك", ac_assignedTo: "متعيّن لـ", ac_assign: "تعيين", ac_reassign: "إعادة تعيين",
   ac_evAssigned: "تعيين", ac_assignee: "الفني", ac_unassigned: "— من غير تعيين —", ac_noEligible: "مفيش حد يقدر يستلم العطل ده (فنيين القسم في المنطقة أو دور فيه «استلام الأعطال»).",
   ac_eligibleHint: "بيظهر بس اللي يقدر يستلم العطل ده", ac_pickBranch: "اختار الفرع:",
+  ac_chipHint: "دوس على العنصر: سماح ← منع (✕) ← من غير.", ac_otherRules: "قواعد تانية محفوظة", ac_otherRulesHint: "قواعد محفوظة ملهاش زرار فوق (قسم أو منطقة موقوفة، نوع من قسم تاني، وحدة بعينها). تقدر تشيلها.",
+  ac_sameScope: "نفس النطاق لكل صلاحيات السماح",
   role_custom: "مخصّص (حسب الأدوار)",
 };
 export const enAccess: Record<keyof typeof arAccess, string> = {
@@ -84,5 +86,7 @@ export const enAccess: Record<keyof typeof arAccess, string> = {
   ac_faults: "Faults", ac_assignedYou: "This fault is assigned to you", ac_assignedTo: "Assigned to", ac_assign: "Assign", ac_reassign: "Reassign",
   ac_evAssigned: "Assigned", ac_assignee: "Technician", ac_unassigned: "— not assigned —", ac_noEligible: "Nobody can receive this fault (the section's technicians in the zone, or a role with \"receive faults\").",
   ac_eligibleHint: "Only people who can receive this fault are listed", ac_pickBranch: "Choose the branch:",
+  ac_chipHint: "Tap an item: allow → deny (✕) → none.", ac_otherRules: "Other saved rules", ac_otherRulesHint: "Saved rules with no button above (an inactive department or zone, a type of another department, a single unit). You can remove them.",
+  ac_sameScope: "Same scope for every allowed permission",
   role_custom: "Custom (by roles)",
 };
