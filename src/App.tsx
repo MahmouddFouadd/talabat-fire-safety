@@ -20,6 +20,7 @@ const Audit = lazy(() => import("./pages/admin/Audit"));
 const Assets = lazy(() => import("./pages/admin/Assets"));
 const Weekly = lazy(() => import("./pages/admin/Weekly"));
 const Performance = lazy(() => import("./pages/admin/Performance"));
+const Teams = lazy(() => import("./pages/admin/Teams"));
 const Due = lazy(() => import("./pages/admin/Due"));
 const Labels = lazy(() => import("./pages/admin/Labels"));
 const NotificationMonitor = lazy(() => import("./pages/admin/Notifications"));
@@ -95,6 +96,8 @@ export default function App() {
           <Route path="/admin/assets" element={<Only roles={[]} perm={["equipment.catalog", "equipment.register", "equipment.edit", "equipment.activate"]}><Assets /></Only>} />
           <Route path="/admin/weekly" element={<AdminOnly><Weekly /></AdminOnly>} />
           <Route path="/admin/performance" element={<AdminOnly><Performance /></AdminOnly>} />
+          {/* teams: the admin, "team.manage" holders and team leads; each sees only the teams the database lets them read */}
+          <Route path="/teams" element={<Only roles={["admin", "branch_manager", "refrigeration_tech", "ac_tech", "maintenance_manager", "custom"]}><Teams /></Only>} />
           <Route path="/admin/due" element={<AdminOnly><Due /></AdminOnly>} />
           <Route path="/admin/labels" element={<AdminOnly><Labels /></AdminOnly>} />
           <Route path="/admin/notifications" element={<AdminOnly><NotificationMonitor /></AdminOnly>} />

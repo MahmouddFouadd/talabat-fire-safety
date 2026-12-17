@@ -12,7 +12,7 @@ async function q<T>(p: PromiseLike<{ data: unknown; error: unknown }>): Promise<
 }
 
 export type Effect = "allow" | "deny";
-export type ScopeKind = "dept" | "type" | "zone" | "store" | "asset" | "mode";
+export type ScopeKind = "dept" | "type" | "zone" | "store" | "asset" | "mode" | "team";
 export interface Permission { code: string; category: string; name_ar: string; name_en: string; scoped: boolean; grantable: boolean; sensitive: boolean; sort: number }
 export interface AccessRole { id: string; code: string; name_ar: string; name_en: string; description: string | null; system_role: string | null; active: boolean; created_at: string; updated_at: string }
 export interface RolePermission { role_id: string; permission: string; effect: Effect }
