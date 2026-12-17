@@ -31,7 +31,6 @@ jobs:
     timeout-minutes: 30
     env:
       APPLICATION_ID: com.talabatmart.firesafety
-      VERSION_NAME: 0.0.0-main.${{ github.run_number }}
       ANDROID_SDK_VERSION: android-36
     steps:
       - name: Check out exact source commit
@@ -39,8 +38,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Determine and validate Android version code
+      - name: Determine and validate Android version name and code
         run: |
+          # testing build: "<app version>-main.<run>" — same app version as the web build (package.json)
+          echo "VERSION_NAME=$(jq -r .version package.json)-main.${{ github.run_number }}" >> "$GITHUB_ENV"
           VERSION_CODE="$(scripts/android/version-code.sh main)"
           echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
           scripts/android/test-version-code.sh
