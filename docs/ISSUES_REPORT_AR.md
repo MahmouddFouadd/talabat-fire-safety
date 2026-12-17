@@ -16,8 +16,8 @@
 | # | المشكلة | الملفات | الحالة |
 |---|---|---|---|
 | H1 | أقسام مكتوبة في الكود (تبريد/تكييف) — القسم الجديد زي الكهرباء مش ظاهر في اللوحات والأداء والمستحق والجرد والتاريخ والأسبوعي | `dashboard/widgets.tsx` (15)، `lib/types.ts` (6)، `lib/dashboard.ts` (5)، `Assets.tsx` (5)، `maint/Home.tsx` (5)، `Places.tsx` (4)، `lib/maint.ts` (4)، `MaintenanceSettings.tsx` (3)، `Audits.tsx` (3)، `lib/catalog.ts` (3)، `lib/discipline.ts` (3)، `Due.tsx`، `Performance.tsx`، `Weekly.tsx`، `Staff.tsx`، `AssetHistory.tsx`، `Service.tsx`، `AuditTemplates.tsx`، `Dashboard.tsx`، `filters.ts` — (العدد = مرات التكرار) | صفحة الأعطال اتصلّحت في PR #46؛ **الباقي متنفّذ في PR #47 (Draft — Migration 34، مستني المراجعة والتطبيق)**؛ صفحة الأداء في #48 |
-| H2 | فنيين الأدوار المخصّصة مش في تقارير الأداء وفريق المدير | `tech_performance`، `my_team` (m28، m33) | مش متنفّذ — PR رقم 2 |
-| H3 | Team scope مش موجود | — | مش متنفّذ — PR رقم 2 |
+| H2 | فنيين الأدوار المخصّصة مش في تقارير الأداء وفريق المدير | `tech_performance`، `my_team` (m28، m33) | **متنفّذ في PR #48 (Draft)** |
+| H3 | Team scope مش موجود | — | **متنفّذ في PR #48 (Draft)** |
 | H4 | السلامة من الحريق برّه الصلاحيات الديناميكية | `can_access_store`، `submit_inspection` | الحدود والخطة موثّقين؛ التنفيذ PR رقم 10 |
 | H5 | مفيش نقل معدات بتاريخها | — | PR رقم 6 |
 | H6 | مفيش توليد تلقائي لمهام الصيانة الوقائية ولا تذكير بالمتأخر | — | PR رقم 8 |

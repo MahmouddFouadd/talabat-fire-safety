@@ -2,6 +2,7 @@ import { arExtra, enExtra } from "./i18n-extra";
 import { arAudits, enAudits } from "./i18n-audits";
 import { arPolicies, enPolicies } from "./i18n-policies";
 import { arAccess, enAccess } from "./i18n-access";
+import { arTeams, enTeams } from "./i18n-teams";
 import { arDepts, enDepts } from "./i18n-depts";
 import { arLabels, enLabels } from "./i18n-labels";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -91,6 +92,7 @@ const ar = {
   ...arAudits,
   ...arPolicies,
   ...arAccess,
+  ...arTeams,
   ...arDepts,
   ...arLabels,
 };
@@ -166,6 +168,7 @@ const en: Dict = {
   ...enAudits,
   ...enPolicies,
   ...enAccess,
+  ...enTeams,
   ...enDepts,
   ...enLabels,
 };

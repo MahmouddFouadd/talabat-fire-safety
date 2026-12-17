@@ -1,0 +1,5 @@
+[
+ { "id": 1, "team_id": "7e000001-0000-4000-8000-000000000000", "staff_id": "c1000000-0000-4000-8000-000000000001", "role": "lead", "joined_at": "2026-12-01T08:00:00+00:00", "left_at": null, "reason": "lead", "remove_reason": null },
+ { "id": 2, "team_id": "7e000001-0000-4000-8000-000000000000", "staff_id": "c1000000-0000-4000-8000-000000000002", "role": "member", "joined_at": "2026-12-01T08:00:00+00:00", "left_at": "2026-12-10T08:00:00+00:00", "reason": "joined", "remove_reason": "moved to zone 2" },
+ { "id": 3, "team_id": "7e000002-0000-4000-8000-000000000000", "staff_id": "d1000000-0000-4000-8000-000000000001", "role": "member", "joined_at": "2026-12-01T08:00:00+00:00", "left_at": null, "reason": "joined", "remove_reason": null }
+]

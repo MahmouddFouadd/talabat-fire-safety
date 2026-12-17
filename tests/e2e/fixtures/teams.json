@@ -1,0 +1,4 @@
+[
+ { "id": "7e000001-0000-4000-8000-000000000000", "name": "RF-1", "department": "refrigeration", "active": true, "updated_at": "2026-12-17T08:00:00+00:00" },
+ { "id": "7e000002-0000-4000-8000-000000000000", "name": "AC-1", "department": "ac", "active": true, "updated_at": "2026-12-17T08:00:00+00:00" }
+]

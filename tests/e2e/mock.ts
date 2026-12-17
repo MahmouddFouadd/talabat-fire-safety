@@ -285,6 +285,13 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
             dept_name_ar: (fx("departments") as Row[]).find((x) => x.code === a.category)?.name_ar ?? null, dept_name_en: (fx("departments") as Row[]).find((x) => x.code === a.category)?.name_en ?? null }));
         return json({ resolver: (fx("label_settings") as Row[])[0].resolver_url, units });
       }
+      // teams (migration 35): reason required; the database checks scope and leads
+      if (fn === "save_team" || fn === "add_team_member" || fn === "remove_team_member") {
+        const me = me_(uid)!; const b = rpcCalls[rpcCalls.length - 1].body as Row;
+        if (String((b.p as Row)?.reason ?? "").trim().length < 3) return json({ code: "P0001", message: "REASON_REQUIRED" }, 400);
+        if (me.role !== "admin" && !(permsOverride[who] ?? []).includes("team.manage")) return json({ code: "P0001", message: "NOT_AUTHORIZED" }, 400);
+        return json(fn === "save_team" ? (b.p as Row).id ?? "7e000009-0000-4000-8000-000000000000" : fn === "add_team_member" ? 9 : null);
+      }
       // roles, permissions and scopes (migration 33)
       if (fn === "my_access") {
         if (missingRpc.has(fn)) return json({ code: "PGRST202", message: "Could not find the function public.my_access" }, 404);
