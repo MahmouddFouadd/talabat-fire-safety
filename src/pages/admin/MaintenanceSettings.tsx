@@ -5,13 +5,13 @@ import { Empty, ErrorBox, Field, Loading, Modal, useConfirm, useErrorToast, useT
 import { Icon } from "../../components/icons";
 import { useInvalidate, useSettings, useStaff, useStores, useZones } from "../../lib/api";
 import { supabase } from "../../lib/supabase";
-import { useAssets, usePlans } from "../../lib/maint";
+import { useAssets, usePlans, useZoneTechs } from "../../lib/maint";
 import { useResetSettings } from "../../lib/audits";
 import { UNIT_MAX, nextWeekday, useManagerScopes, usePlanHistory, usePlanOverrides, usePolicyMutations, useStoreImpact, validInterval, weekdayOf, type PlanInput } from "../../lib/policies";
 import { useI18n, type TKey } from "../../lib/i18n";
 import { type AssetType, type DueBasis, type IntervalUnit, type ManagerScope, type MaintenancePlan, type Store } from "../../lib/types";
 import { AuditSettingsCard } from "./Settings";
-import { useDepartments, type Department } from "../../lib/filters";
+import { unitDepts, useDepartments, type Department, type UnitCheck } from "../../lib/filters";
 import { catalogTree, useCatalog, useTypeName } from "../../lib/catalog";
 
 const UNITS: IntervalUnit[] = ["day", "week", "month"];
@@ -367,9 +367,11 @@ export function StoreActiveDialog({ store, active, onClose }: { store: Pick<Stor
 /* ── scope of each maintenance manager (sections, zones, branches; deny wins) ── */
 function ManagerScopeEditor() {
   const { t, lang } = useI18n(); const staff = useStaff(); const zones = useZones(); const stores = useStores(); const scopes = useManagerScopes();
-  const { addScope, removeScope } = usePolicyMutations(); const toastErr = useErrorToast();
+  const { addScope, removeScope } = usePolicyMutations(); const toastErr = useErrorToast(); const depts = useDepartments(); const zt = useZoneTechs();
   const managers = (staff.data ?? []).filter((s) => s.role === "maintenance_manager");
-  const techs = (staff.data ?? []).filter((s) => s.role === "refrigeration_tech" || s.role === "ac_tech");
+  // technicians: the built-in technician roles of the departments, or anyone assigned to a zone as a technician
+  const techRoles = new Set((depts.data ?? []).map((d) => d.builtin_role).filter(Boolean) as string[]);
+  const techs = (staff.data ?? []).filter((s) => techRoles.has(s.role) || (zt.data ?? []).some((x) => x.staff_id === s.id));
   const [who, setWho] = useState(""); const [storePick, setStorePick] = useState("");
   const mine = (scopes.data ?? []).filter((x) => x.staff_id === who);
   const rule = (kind: ManagerScope["kind"], value: string) => mine.find((x) => x.kind === kind && x.value === value);
@@ -409,8 +411,7 @@ function ManagerScopeEditor() {
             <>
               <div className="q" style={{ margin: 0 }}>{t("scopeDisciplines")}</div>
               <div className="rowlist">
-                <Tri kind="discipline" value="refrigeration" label={t("fridgeEquipment")} />
-                <Tri kind="discipline" value="ac" label={t("acEquipment")} />
+                {unitDepts(depts.data).map((d) => <Tri key={d.code} kind="discipline" value={d.code} label={lang === "ar" ? d.name_ar : d.name_en} />)}
               </div>
               <div className="q" style={{ margin: 0 }}>{t("scopeZones")}</div>
               <div className="rowlist">
@@ -446,7 +447,7 @@ function ManagerScopeEditor() {
 function DepartmentsCard() {
   const { t, lang } = useI18n(); const d = useDepartments(); const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast();
   const { ask, node } = useConfirm();
-  const [nf, setNf] = useState({ code: "", name_ar: "", name_en: "" });
+  const [nf, setNf] = useState({ code: "", name_ar: "", name_en: "" }); const [open, setOpen] = useState<string | null>(null);
   const codeOk = /^[a-z][a-z0-9_]{1,29}$/.test(nf.code);
   const run = async (p: PromiseLike<{ error: unknown }>) => { const { error } = await p; if (error) { toastErr(error); return false; } await inv("departments"); toast(t("saved"), "ok"); return true; };
   const add = async () => { if (await run(supabase.from("departments").insert({ ...nf, sort: 100 }))) setNf({ code: "", name_ar: "", name_en: "" }); };
@@ -458,7 +459,7 @@ function DepartmentsCard() {
       {d.isLoading ? <Loading /> : d.error ? <ErrorBox error={d.error} /> : (
         <div className="rowlist">
           {(d.data ?? []).map((x) => (
-            <div key={x.code} className="rowitem" style={{ padding: "8px 12px" }} data-testid={`dept-${x.code}`}>
+            <div key={x.code} className="rowitem" style={{ padding: "8px 12px", flexWrap: "wrap" }} data-testid={`dept-${x.code}`}>
               <span style={{ display: "flex", gap: 8, alignItems: "center", minWidth: 0 }}>
                 <Icon name={x.icon} size={16} /><b>{lang === "ar" ? x.name_ar : x.name_en}</b>
                 <span className="code">{x.code} · {t(`src_${x.source}` as TKey)}</span>
@@ -466,8 +467,11 @@ function DepartmentsCard() {
               </span>
               <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
                 <label className="check" style={{ margin: 0 }}><input type="checkbox" checked={x.active} onChange={(e) => run(supabase.from("departments").update({ active: e.target.checked }).eq("code", x.code))} aria-label={`${t("active")}: ${x.code}`} />{t("active")}</label>
+                {x.source !== "fire" && <button className="btn sm" onClick={() => setOpen(open === x.code ? null : x.code)} aria-expanded={open === x.code} data-testid={`dept-settings-${x.code}`}>
+                  <Icon name="settings" size={14} />{t(open === x.code ? "dept_close" : "dept_open")}</button>}
                 {!x.builtin && <button className="iconbtn" onClick={() => remove(x)} aria-label={`${t("delete")}: ${x.code}`}><Icon name="x" size={14} /></button>}
               </span>
+              {open === x.code && <DeptSettings d={x} onSaved={() => setOpen(null)} />}
             </div>
           ))}
         </div>
@@ -482,6 +486,60 @@ function DepartmentsCard() {
       </div>
       {node}
     </section>
+  );
+}
+
+/** The behaviour settings of one department (migration 34): admin only (RLS); the database checks every value again. */
+function DeptSettings({ d, onSaved }: { d: Department; onSaved: () => void }) {
+  const { t } = useI18n(); const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast();
+  const [f, setF] = useState({ unit_check: d.unit_check, weekly_target: d.weekly_target, fault_prefix: d.fault_prefix ?? "", zone_techs: d.zone_techs,
+    zone_tech_limit: d.zone_tech_limit == null ? "" : String(d.zone_tech_limit), notify_name_ar: d.notify_name_ar ?? "" });
+  const [busy, setBusy] = useState(false);
+  const prefixOk = f.fault_prefix === "" || /^[A-Z]{2,5}$/.test(f.fault_prefix);
+  const lim = f.zone_tech_limit === "" ? null : Number(f.zone_tech_limit);
+  const limitOk = lim === null || (Number.isInteger(lim) && lim >= 1 && lim <= 50);
+  const nameOk = f.notify_name_ar.trim().length <= 30;
+  const units = d.source === "assets";
+  const save = async () => {
+    setBusy(true);
+    const { error } = await supabase.from("departments").update({
+      unit_check: f.unit_check, weekly_target: f.weekly_target, fault_prefix: f.fault_prefix || null, zone_techs: f.zone_techs,
+      zone_tech_limit: lim, notify_name_ar: f.notify_name_ar.trim() || null,
+    }).eq("code", d.code);
+    setBusy(false);
+    if (error) { toastErr(error); return; }
+    await inv("departments", "maint-due", "maint-dashboard", "weekly", "zone-techs"); toast(t("saved"), "ok"); onSaved();
+  };
+  if (!d.configurable) return <p className="code" style={{ width: "100%", margin: "6px 0 0" }} data-testid={`dept-form-${d.code}`}>{t("dept_needsMigration")}</p>;
+  return (
+    <div style={{ width: "100%", display: "grid", gap: 8, marginTop: 8 }} data-testid={`dept-form-${d.code}`}>
+      <p className="code" style={{ margin: 0 }}>{t("dept_settingsHint")}</p>
+      <div className="g2">
+        <Field label={t("dept_unitCheck")} hint={t("dept_unitCheckHint")}>
+          <select className="input" value={f.unit_check} onChange={(e) => setF({ ...f, unit_check: e.target.value as UnitCheck })} data-testid="dept-unit-check">
+            {(["weekly_audit", "periodic", "both", "none"] as const).map((u) => <option key={u} value={u}>{t(`uc_${u}` as TKey)}</option>)}
+          </select>
+        </Field>
+        <Field label={t("dept_faultPrefix")} hint={t("dept_faultPrefixHint")} error={prefixOk ? undefined : "A–Z (2–5)"}>
+          <input className="input" dir="ltr" maxLength={5} value={f.fault_prefix} onChange={(e) => setF({ ...f, fault_prefix: e.target.value.trim().toUpperCase() })} data-testid="dept-prefix" />
+        </Field>
+        <Field label={t("dept_notifyName")} hint={t("dept_notifyNameHint")} error={nameOk ? undefined : "≤ 30"}>
+          <input className="input" value={f.notify_name_ar} onChange={(e) => setF({ ...f, notify_name_ar: e.target.value })} data-testid="dept-notify" />
+        </Field>
+        <Field label={t("dept_zoneLimit")} hint={t("dept_zoneLimitHint")} error={limitOk ? undefined : "1–50"}>
+          <input className="input num" type="number" min={1} max={50} inputMode="numeric" disabled={!f.zone_techs} value={f.zone_tech_limit}
+            onChange={(e) => setF({ ...f, zone_tech_limit: e.target.value })} data-testid="dept-zone-limit" />
+        </Field>
+      </div>
+      <label className="check" style={{ margin: 0 }}><input type="checkbox" checked={f.weekly_target} onChange={(e) => setF({ ...f, weekly_target: e.target.checked })} data-testid="dept-weekly" />{t("dept_weeklyTarget")}</label>
+      <label className="check" style={{ margin: 0 }} title={units ? undefined : t("dept_zoneTechsHint")}>
+        <input type="checkbox" checked={f.zone_techs} disabled={!units && !d.zone_techs} onChange={(e) => setF({ ...f, zone_techs: e.target.checked })} data-testid="dept-zone-techs" />{t("dept_zoneTechs")}
+      </label>
+      <div className="code">{t("dept_builtinRole")}: {d.builtin_role ? t(`role_${d.builtin_role}` as TKey) : t("dept_noBuiltinRole")}</div>
+      <div style={{ display: "flex", justifyContent: "flex-end" }}>
+        <button className="btn pri" disabled={busy || !prefixOk || !limitOk || !nameOk} onClick={save} data-testid="dept-save"><Icon name="check" size={16} />{t("save")}</button>
+      </div>
+    </div>
   );
 }
 

@@ -12,13 +12,15 @@ import { PinDialog } from "../../components/PinDialog";
 import { useQuery } from "@tanstack/react-query";
 import { ROLES, type Role, type Staff as StaffT } from "../../lib/types";
 import { useZoneTechs } from "../../lib/maint";
+import { useDeptInfo } from "../../lib/filters";
 
-/** refrigeration / AC technicians work in zones through zone_technicians (one or more zones) */
-const coldDisc = (r: Role) => (r === "refrigeration_tech" ? "refrigeration" : r === "ac_tech" ? "ac" : null);
+/** built-in technicians (refrigeration / AC) work in zones of their department through zone_technicians (one or more zones);
+    the department of each built-in role comes from Settings → Departments. Other departments' zone technicians are set on the zone-technicians screen. */
+const useColdDisc = () => { const d = useDeptInfo(); return (r: Role) => d.ofRole(r); };
 
 export default function Staff() {
   const { t, nf, lang } = useI18n();
-  const staff = useStaff(); const zones = useZones(); const stores = useStoreStatus(); const zt = useZoneTechs(); const { staff: me } = useAuth();
+  const staff = useStaff(); const zones = useZones(); const stores = useStoreStatus(); const zt = useZoneTechs(); const { staff: me } = useAuth(); const coldDisc = useColdDisc();
   const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast(); const { ask, node } = useConfirm();
   const [edit, setEdit] = useState<StaffT | "new" | null>(null);
   const [login, setLogin] = useState<{ s: StaffT; mode: "create" | "reset" } | null>(null);
@@ -85,7 +87,9 @@ function StaffForm({ s, onClose }: { s: StaffT | null; onClose: () => void }) {
     const zoneName = (id: string | null) => { const z = zones.data?.find((x) => x.id === id); return z ? (lang === "ar" ? z.name_ar : z.name_en) : "—"; };
     const [f, setF] = useState({ full_name: s?.full_name ?? "", role: (s?.role ?? "technician") as Role, zone_id: s?.zone_id ?? "", phone: s?.phone ?? "", branch_code: s?.branch_code ?? "" });
     const needsBranch = f.role === "branch_manager";
-    const disc = coldDisc(f.role);
+    const dinfo = useDeptInfo(); const disc = dinfo.ofRole(f.role);
+    // assignments this form manages: the departments linked to a built-in role (others are kept unless the person stops being a "custom" user)
+    const managed = (d: string) => !!dinfo.by(d)?.builtin_role || f.role !== "custom";
     const current = (zt.data ?? []).filter((x) => s && x.staff_id === s.id);
     // the zones picked for a refrigeration / AC technician (start: their current assignments, else the staff zone)
     const [picked, setPicked] = useState<string[] | null>(null);
@@ -104,8 +108,8 @@ function StaffForm({ s, onClose }: { s: StaffT | null; onClose: () => void }) {
         // zone assignments: exactly the zones picked, in this technician's section (migration 23 adds the first one on the server too)
         const { data: have, error: e1 } = await supabase.from("zone_technicians").select("zone_id, discipline").eq("staff_id", id);
         if (e1) throw e1;
-        for (const h of (have ?? []) as { zone_id: string; discipline: "refrigeration" | "ac" }[]) {
-          if (h.discipline === disc && zonesSel.includes(h.zone_id)) continue;
+        for (const h of (have ?? []) as { zone_id: string; discipline: string }[]) {
+          if ((h.discipline === disc && zonesSel.includes(h.zone_id)) || !managed(h.discipline)) continue;
           const d = await supabase.from("zone_technicians").delete().eq("staff_id", id).eq("zone_id", h.zone_id).eq("discipline", h.discipline);
           if (d.error) throw d.error;
         }

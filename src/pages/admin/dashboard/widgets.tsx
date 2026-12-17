@@ -16,6 +16,8 @@ import type { WeeklyAchievement } from "../../../lib/types";
 import { FaultStatusPill, useWhen } from "../../maint/Faults";
 import { pct } from "../Weekly";
 import { errorText } from "../../../lib/errors";
+import type { Department } from "../../../lib/filters";
+import { useCatalog } from "../../../lib/catalog";
 
 export interface Ctx {
   zone: Zone | null;                                  // dashboard zone filter (null = whole company)
@@ -24,19 +26,24 @@ export interface Ctx {
   stores: UseQueryResult<StoreStatusRow[]>;
   zones: Zone[];
   weekly: UseQueryResult<WeeklyAchievement>;
-  /** dashboard section tab (null = all sections); the maint query is already filtered to refrigeration / AC */
+  /** dashboard section tab (null = all sections); the maint query is already filtered to that equipment department */
   disc: Section | null;
+  /** equipment departments shown on the dashboard (from Settings → Departments) */
+  units: Department[];
 }
-export type Section = "fire" | "refrigeration" | "ac";
-export const SECTIONS: Section[] = ["fire", "refrigeration", "ac"];
-/** refrigeration / AC part of the section filter (null = both) */
-const cat = (c: Ctx) => (c.disc === "refrigeration" || c.disc === "ac" ? c.disc : null);
+/** a dashboard section: "fire" or the code of an equipment department */
+export type Section = string;
+/** where a widget appears: the fire section, and/or every equipment department's section */
+export type Tab = "fire" | "units";
+/** equipment-department part of the section filter (null = all of them) */
+const cat = (c: Ctx) => (c.disc && c.disc !== "fire" ? c.disc : null);
+const dName = (d: Department, lang: string) => (lang === "ar" ? d.name_ar : d.name_en);
 export type Group = "overview" | "fire" | "faults" | "maint" | "performance" | "notifications";
 /** which technical area a widget reports on ("all" = cross-discipline); shown as a coloured dot on the card */
 export type WidgetDisc = "all" | "fire" | "cold";
 export interface WidgetDef { title: TKey; group: Group; icon: string; size: Size; disc: WidgetDisc; render: (c: Ctx) => ReactNode;
-  /** dashboard sections that show this widget (empty = only in "All"). Faults are reported on refrigeration units only, so fault cards are not in the AC section. */
-  tabs: Section[] }
+  /** dashboard sections that show this widget (empty = only in "All") */
+  tabs: Tab[] }
 
 /** drill-down link that keeps the dashboard zone filter (each list takes the zone in its own form) */
 export function link(path: string, params: Record<string, string | number | null | undefined>, zone: Zone | null, zoneAs: "id" | "code" | null = "id") {
@@ -219,7 +226,8 @@ function FaultsByZone({ c }: { c: Ctx }) {
   }}</Wait>;
 }
 function FaultsByType({ c }: { c: Ctx }) {
-  const { t, nf } = useI18n();
+  const { t, nf } = useI18n(); const catalog = useCatalog();
+  const icon = (type: string) => c.units.find((d) => d.code === catalog.data?.find((x) => x.code === type)?.department)?.icon ?? "wrench";
   return <Wait q={c.maint}>{(m) => {
     if (!m.by_type.length) return <p className="muted">{t("noFaults")}</p>;
     return (
@@ -227,7 +235,7 @@ function FaultsByType({ c }: { c: Ctx }) {
         <div className="r muted code"><span>{t("type")}</span><span>{t("activeFaults")} · {t("last90")}</span></div>
         {m.by_type.map((x) => (
           <Link className="r drill" key={x.type_code} to={link("/faults", { type: x.type_code, status: "all", from: daysAgo(90) }, c.zone)}>
-            <span><Icon name={x.type_code === "AC" ? "ac" : "fridge"} size={16} /> <TypeName code={x.type_code} /></span>
+            <span><Icon name={icon(x.type_code)} size={16} /> <TypeName code={x.type_code} /></span>
             <span className="num"><b>{nf(x.active)}</b> · {nf(x.last_90d)}</span>
           </Link>
         ))}
@@ -252,18 +260,18 @@ function RecentFaults({ c }: { c: Ctx }) {
 
 /* ── preventive maintenance ── */
 function MaintDue({ c }: { c: Ctx }) {
-  const { t, nf } = useI18n();
+  const { t, nf, lang } = useI18n();
   return <Wait q={c.maint}>{(m) => {
-    const cats = (["refrigeration", "ac"] as const).filter((k) => (!cat(c) || k === cat(c)) && (m.due[k]?.units ?? 0) > 0);
+    const cats = c.units.filter((d) => (!cat(c) || d.code === cat(c)) && (m.due[d.code]?.units ?? 0) > 0);
     if (!cats.length) return <p className="muted">{t("noEquipment")}</p>;
     return (
       <div style={{ display: "grid", gap: 10 }}>
-        {cats.map((k) => {
-          const d = m.due[k]!;
+        {cats.map((dep) => {
+          const k = dep.code; const d = m.due[k]!;
           const planned = d.units - d.no_plan;
           return (
-            <div key={k} className="due-line">
-              <b><Icon name={k === "ac" ? "ac" : "fridge"} size={16} /> {t(k === "ac" ? "disc_ac" : "disc_refrigeration")}</b>
+            <div key={k} className="due-line" data-testid={`due-${k}`}>
+              <b><Icon name={dep.icon} size={16} /> {dName(dep, lang)}</b>
               {planned === 0 ? <Link to="/admin/assets?tab=plans" className="pill p-none">{t("noPlanSet")} — {t("plans")}</Link> : (
                 <span className="chips">
                   <Link className="pill p-bad num" to={link("/admin/due", { category: k, status: "overdue" }, c.zone)}>{t("due_overdue")}: {nf(d.overdue)}</Link>
@@ -295,19 +303,21 @@ function ColdWeek({ c }: { c: Ctx }) {
   const { t, nf, lang } = useI18n();
   return <Wait q={c.maint}>{(m) => {
     if (!m.week) return <p className="muted" data-testid="needs-migration">{errorText({ code: "PGRST202" }, lang)}</p>;   // database without migration 21
-    const cats = (["refrigeration", "ac"] as const).filter((k) => !cat(c) || k === cat(c));
+    // the departments counted in the weekly achievement (Settings → Departments)
+    const cats = c.units.filter((d) => d.weekly_target && (!cat(c) || d.code === cat(c)));
+    if (!cats.length) return <p className="muted">{t("noEquipment")}</p>;
     return (
       <div style={{ display: "grid", gap: 12 }}>
-        {cats.map((k) => {
-          const x = m.week!.by_category[k];
+        {cats.map((dep) => {
+          const k = dep.code; const x = m.week!.by_category[k];
           const p = x && x.units ? Math.round((100 * Math.min(x.done, x.units)) / x.units) : null;
           return (
             <Link key={k} className="drill" to={`/admin/weekly?disc=${k}`} data-testid={`week-${k}`} style={{ display: "grid", gap: 4, color: "inherit", textDecoration: "none" }}>
               <span style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                <b><Icon name={k === "ac" ? "ac" : "fridge"} size={16} /> {t(`tab_${k}` as TKey)}</b>
+                <b><Icon name={dep.icon} size={16} /> {dName(dep, lang)}</b>
                 <b className="num">{p === null ? "—" : `${nf(p)}%`}</b>
               </span>
-              <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p ?? 0} aria-label={`${t(`tab_${k}` as TKey)} ${p ?? 0}%`}>
+              <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p ?? 0} aria-label={`${dName(dep, lang)} ${p ?? 0}%`}>
                 <i style={{ width: `${p ?? 0}%` }} className={p === null ? "" : p >= 100 ? "b-ok" : p >= 50 ? "b-warn" : "b-bad"} />
               </div>
               <span className="code num">{x ? `${nf(x.done)} / ${nf(x.units)} ${t("unitsDoneWeek")}` : t("noEquipment")}</span>
@@ -328,7 +338,7 @@ function WeeklyTeam({ c }: { c: Ctx }) {
     return (
       <div className="bars">
         {rows.map(({ r, p }) => <BarRow key={`${r.staff_id}-${r.discipline}`} to={r.discipline === "fire" ? link("/admin/inspections", { tech: r.staff_id, from: w.week_start, to: w.week_end }, null) : `/admin/weekly?disc=${r.discipline}`}
-          label={<><Icon name={r.discipline === "fire" ? "flame" : r.discipline === "ac" ? "ac" : "fridge"} size={14} /> {r.staff_name}</>} value={r.done} max={r.total} text={`${nf(p)}%`} />)}
+          label={<><Icon name={r.discipline === "fire" ? "flame" : c.units.find((d) => d.code === r.discipline)?.icon ?? "wrench"} size={14} /> {r.staff_name}</>} value={r.done} max={r.total} text={`${nf(p)}%`} />)}
         <Link to={c.disc ? `/admin/weekly?disc=${c.disc}` : "/admin/weekly"} className="code">{t("weeklyAchievement")} ›</Link>
       </div>
     );
@@ -349,26 +359,27 @@ function NotifHealth({ c }: { c: Ctx }) {
 export const WIDGETS: Record<string, WidgetDef> = {
   fire_completion: { title: "completion", group: "overview", icon: "dashboard", size: "m", disc: "fire", tabs: ["fire"], render: (c) => <FireCompletion c={c} /> },
   fire_kpis: { title: "w_fireKpis", group: "overview", icon: "flame", size: "m", disc: "fire", tabs: ["fire"], render: (c) => <FireKpis c={c} /> },
-  cold_week: { title: "w_coldWeek", group: "maint", icon: "check", size: "m", disc: "cold", tabs: ["refrigeration", "ac"], render: (c) => <ColdWeek c={c} /> },
-  faults_kpis: { title: "w_faultKpis", group: "faults", icon: "wrench", size: "m", disc: "cold", tabs: ["refrigeration", "ac"], render: (c) => <FaultKpis c={c} /> },
-  maint_due: { title: "w_maintDue", group: "maint", icon: "timeline", size: "m", disc: "cold", tabs: ["refrigeration", "ac"], render: (c) => <MaintDue c={c} /> },
+  cold_week: { title: "w_coldWeek", group: "maint", icon: "check", size: "m", disc: "cold", tabs: ["units"], render: (c) => <ColdWeek c={c} /> },
+  faults_kpis: { title: "w_faultKpis", group: "faults", icon: "wrench", size: "m", disc: "cold", tabs: ["units"], render: (c) => <FaultKpis c={c} /> },
+  maint_due: { title: "w_maintDue", group: "maint", icon: "timeline", size: "m", disc: "cold", tabs: ["units"], render: (c) => <MaintDue c={c} /> },
   fire_by_zone: { title: "byZone", group: "fire", icon: "zones", size: "m", disc: "fire", tabs: ["fire"], render: (c) => <FireByZone c={c} /> },
   fire_trend: { title: "trend", group: "fire", icon: "reports", size: "m", disc: "fire", tabs: ["fire"], render: (c) => <FireTrend c={c} /> },
   fire_by_tech: { title: "byTech", group: "performance", icon: "staff", size: "m", disc: "fire", tabs: ["fire"], render: (c) => <FireByTech c={c} /> },
   fire_by_equipment: { title: "byEquipment", group: "fire", icon: "equipment", size: "m", disc: "fire", tabs: ["fire"], render: (c) => <FireByEquipment c={c} /> },
-  faults_by_zone: { title: "w_faultsByZone", group: "faults", icon: "zones", size: "m", disc: "cold", tabs: ["refrigeration", "ac"], render: (c) => <FaultsByZone c={c} /> },
-  faults_by_type: { title: "w_faultsByType", group: "faults", icon: "fridge", size: "m", disc: "cold", tabs: ["refrigeration", "ac"], render: (c) => <FaultsByType c={c} /> },
-  recent_faults: { title: "w_recentFaults", group: "faults", icon: "issues", size: "m", disc: "cold", tabs: ["refrigeration", "ac"], render: (c) => <RecentFaults c={c} /> },
-  weekly_team: { title: "weeklyAchievement", group: "performance", icon: "check", size: "m", disc: "all", tabs: ["fire", "refrigeration", "ac"], render: (c) => <WeeklyTeam c={c} /> },
+  faults_by_zone: { title: "w_faultsByZone", group: "faults", icon: "zones", size: "m", disc: "cold", tabs: ["units"], render: (c) => <FaultsByZone c={c} /> },
+  faults_by_type: { title: "w_faultsByType", group: "faults", icon: "fridge", size: "m", disc: "cold", tabs: ["units"], render: (c) => <FaultsByType c={c} /> },
+  recent_faults: { title: "w_recentFaults", group: "faults", icon: "issues", size: "m", disc: "cold", tabs: ["units"], render: (c) => <RecentFaults c={c} /> },
+  weekly_team: { title: "weeklyAchievement", group: "performance", icon: "check", size: "m", disc: "all", tabs: ["fire", "units"], render: (c) => <WeeklyTeam c={c} /> },
   notif_health: { title: "notifMonitor", group: "notifications", icon: "bell", size: "m", disc: "all", tabs: [], render: (c) => <NotifHealth c={c} /> },
   store_map: { title: "storeMap", group: "overview", icon: "stores", size: "l", disc: "fire", tabs: ["fire"], render: (c) => <StoreMap c={c} /> },
 };
 /** a section shows its widgets in the saved order with its week completion and team progress first; widgets of the
     section missing from the saved view are added at the end so every section is complete. Hidden widgets stay hidden. */
 const PIN = ["fire_completion", "cold_week", "weekly_team"];
+const inSection = (w: string, s: Section) => !!WIDGETS[w]?.tabs.includes(s === "fire" ? "fire" : "units");
 export function sectionLayout(layout: { w: string; size: Size; hidden: boolean }[], s: Section) {
-  const mine = layout.filter((x) => WIDGETS[x.w]?.tabs.includes(s));
-  const extra = Object.keys(WIDGETS).filter((w) => WIDGETS[w].tabs.includes(s) && !layout.some((x) => x.w === w)).map((w) => ({ w, size: WIDGETS[w].size, hidden: false }));
+  const mine = layout.filter((x) => inSection(x.w, s));
+  const extra = Object.keys(WIDGETS).filter((w) => inSection(w, s) && !layout.some((x) => x.w === w)).map((w) => ({ w, size: WIDGETS[w].size, hidden: false }));
   const rank = (w: string, i: number) => (PIN.includes(w) ? PIN.indexOf(w) : 100 + i);
   return [...mine, ...extra].map((x, i) => ({ x, k: rank(x.w, i) })).sort((a, b) => a.k - b.k).map((y) => y.x);
 }

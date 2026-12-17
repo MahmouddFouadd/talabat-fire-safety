@@ -6,6 +6,7 @@ import { Icon } from "../../components/icons";
 import { PhotoStrip } from "../../components/Photos";
 import { useAuth } from "../../lib/auth";
 import { useAssetHistory } from "../../lib/maint";
+import { useDeptInfo } from "../../lib/filters";
 import { useI18n, type TKey } from "../../lib/i18n";
 import { FaultStatusPill, useWhen } from "./Faults";
 import type { DueStatus } from "../../lib/types";
@@ -22,7 +23,7 @@ export function DuePill({ s }: { s: DueStatus }) {
 export default function AssetHistory() {
   const { id } = useParams();
   const { t, nf, lang } = useI18n();
-  const { staff } = useAuth();
+  const { staff } = useAuth(); const dinfo = useDeptInfo();
   const h = useAssetHistory(id);
   const checks = useChecklistAudits({ asset: id ?? null });
   const when = useWhen();
@@ -30,9 +31,10 @@ export default function AssetHistory() {
   if (h.isLoading) return <Shell title={title}><Loading /></Shell>;
   if (h.error || !h.data) return <Shell title={title}><ErrorBox error={h.error ?? new Error("ASSET_NOT_FOUND")} onRetry={() => h.refetch()} /></Shell>;
   const { asset: a, store, stats: s, faults, maintenance, technicians, audits, due } = h.data;
-  const canService = a.active && ((a.category === "refrigeration" && staff?.role === "refrigeration_tech") || (a.category === "ac" && staff?.role === "ac_tech") || staff?.role === "admin");
+  // the admin, or the built-in technician of the unit's department (Settings → Departments)
+  const canService = a.active && (staff?.role === "admin" || (!!staff?.role && dinfo.by(a.category)?.builtin_role === staff.role));
+  const check = dinfo.check(a.category);
   const num = (v: number | null, suffix: string) => (v === null || v === undefined ? "—" : `${nf(Number(v))} ${suffix}`);
-  const fridge = a.category === "refrigeration";
   const repairsOf = (fid: string) => maintenance.filter((m) => m.fault_id === fid);
 
   return (
@@ -40,17 +42,18 @@ export default function AssetHistory() {
       actions={<>
         {staff?.role === "branch_manager" && a.active && <Link className="btn pri" to={`/faults/new?asset=${a.id}`}><Icon name="bell" size={16} />{t("reportFault")}</Link>}
         {canService && <Link className="btn" to={`/audits/new?asset=${a.id}`} data-testid="start-audit"><Icon name="inspections" size={16} />{t("startAudit")}</Link>}
-        {canService && <Link className="btn pri" to={`/service/${a.id}`} data-testid="do-service"><Icon name="wrench" size={16} />{t(fridge ? "doAudit" : "doPeriodic")}</Link>}
+        {canService && check !== "none" && <Link className="btn pri" to={`/service/${a.id}`} data-testid="do-service"><Icon name="wrench" size={16} />{t(check === "periodic" ? "doPeriodic" : "doAudit")}</Link>}
+        {canService && check === "both" && <Link className="btn" to={`/service/${a.id}?mode=periodic`} data-testid="do-periodic"><Icon name="wrench" size={16} />{t("doPeriodic")}</Link>}
       </>}>
       <div className="grid" style={{ maxWidth: 900 }}>
         <section className="card glass" style={{ padding: 16, display: "grid", gap: 6 }}>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <Icon name={fridge ? "fridge" : "ac"} /><h2 style={{ margin: 0 }} className="num">{a.label}</h2>
+            <Icon name={dinfo.icon(a.category)} /><h2 style={{ margin: 0 }} className="num">{a.label}</h2>
             <span className="muted"><TypeName code={a.type_code} /></span>
             {!a.active && <span className="pill p-none">{t("inactive")}</span>}
           </div>
           <div className="muted">{store?.name} <span className="code num">{a.store_code}</span>{store?.zone_code && <> · {lang === "ar" ? store.zone_ar : store.zone_en} <span className="code">{store.zone_code}</span></>}</div>
-          <div className="code">{t(fridge ? "refrigerationTechs" : "acTechs")}: {technicians.length ? technicians.join("، ") : t("noTechs")}</div>
+          <div className="code">{a.category === "refrigeration" ? t("refrigerationTechs") : a.category === "ac" ? t("acTechs") : `${t("zoneTechsOf")} ${dinfo.name(a.category, lang)}`}: {technicians.length ? technicians.join("، ") : t("noTechs")}</div>
           {due && (
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }} data-testid="history-due">
               <DuePill s={due.status} />
@@ -98,7 +101,7 @@ export default function AssetHistory() {
           )}
         </section>
 
-        {fridge && (
+        {(check === "weekly_audit" || check === "both" || audits.length > 0) && (
           <section className="card glass" style={{ padding: 16 }}>
             <h3 style={{ marginTop: 0 }}>{t("audits")}</h3>
             {audits.length === 0 ? <Empty /> : (

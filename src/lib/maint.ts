@@ -9,8 +9,11 @@ async function q<T>(p: PromiseLike<{ data: unknown; error: unknown }>): Promise<
   if (error) throw error;
   return data as T;
 }
+/** the built-in types keep their familiar order; any other type (from the catalog) follows, by department then code */
 const TYPE_ORDER: Record<AssetType, number> = { RE: 1, FR: 2, WC: 3, WF: 4, FRESH: 5, AC: 6 };
-export const sortAssets = (a: Asset, b: Asset) => a.store_code.localeCompare(b.store_code) || TYPE_ORDER[a.type_code] - TYPE_ORDER[b.type_code] || a.number - b.number;
+const typeRank = (t: AssetType) => TYPE_ORDER[t] ?? 100;
+export const sortAssets = (a: Asset, b: Asset) => a.store_code.localeCompare(b.store_code) || typeRank(a.type_code) - typeRank(b.type_code)
+  || a.category.localeCompare(b.category) || a.type_code.localeCompare(b.type_code) || a.number - b.number;
 
 export const useAssets = (store?: string | null) => useQuery({
   queryKey: ["assets", store ?? "*"],
@@ -66,7 +69,7 @@ export function useZoneTechMutations() {
 /* ── refrigeration faults ── */
 export interface FaultFilter { status?: FaultStatus | "active" | null; store?: string | null; zone?: string | null; asset?: string | null; type?: string | null;
   /** the equipment types of one department (from the catalog); an empty list matches nothing */
-  types?: string[] | null; category?: "refrigeration" | "ac" | null; from?: string | null; to?: string | null;
+  types?: string[] | null; from?: string | null; to?: string | null;
   /** resolved by this technician, closed between rfrom and rto (Cairo days) — the performance page links here */
   by?: string | null; rfrom?: string | null; rto?: string | null }
 export const useFaults = (f: FaultFilter = {}) => useQuery({
@@ -79,7 +82,6 @@ export const useFaults = (f: FaultFilter = {}) => useQuery({
     if (f.asset) b = b.eq("asset_id", f.asset);
     if (f.type) b = b.eq("type_code", f.type);
     if (f.types) b = b.in("type_code", f.types.length ? f.types : ["-"]);
-    else if (f.category === "ac") b = b.eq("type_code", "AC"); else if (f.category === "refrigeration") b = b.neq("type_code", "AC");
     if (f.from) b = b.gte("reported_at", `${f.from}T00:00:00+02:00`);
     if (f.to) b = b.lte("reported_at", `${f.to}T23:59:59+02:00`);
     if (f.by) b = b.eq("resolved_by", f.by);
@@ -158,7 +160,7 @@ export function useMarkRead() {
 }
 
 /* ── audits, AC periodic maintenance, preventive plans ── */
-export const useDue = (category: "refrigeration" | "ac" | null) => useQuery({
+export const useDue = (category: string | null) => useQuery({
   queryKey: ["maint-due", category ?? "*"], queryFn: () => q<DueRow[]>(supabase.rpc("maintenance_due", { p_category: category })),
 });
 export const usePlans = () => useQuery({ queryKey: ["maint-plans"], queryFn: () => q<MaintenancePlan[]>(supabase.from("maintenance_plans").select("*")) });

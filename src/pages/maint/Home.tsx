@@ -11,6 +11,7 @@ import { useAssets, useDue, useFaults, useWeekly, useZoneTechs } from "../../lib
 import { repeatFaults } from "../../lib/rules";
 import { FaultStatusPill, useWhen } from "./Faults";
 import { Progress } from "../admin/Weekly";
+import { useDeptInfo } from "../../lib/filters";
 import { useI18n, type TKey } from "../../lib/i18n";
 import type { Asset } from "../../lib/types";
 import { useCan } from "../../lib/access";
@@ -160,7 +161,7 @@ function RoleHome() {
   const [sp, setSp] = useSearchParams();
   const dueF = sp.get("due") === "overdue" || sp.get("due") === "due" ? (sp.get("due") as "overdue" | "due") : null;
   const stores = useStores(); const assets = useAssets(null); const zones = useZones(); const zt = useZoneTechs();
-  const category = role === "ac_tech" ? "ac" : role === "refrigeration_tech" ? "refrigeration" : null;
+  const dinfo = useDeptInfo(); const category = dinfo.ofRole(role);   // the department of a built-in technician (Settings → Departments)
   const myZones = useMemo(() => (zt.data ?? []).filter((x) => x.staff_id === staff?.id).map((x) => zones.data?.find((z) => z.id === x.zone_id)).filter(Boolean),
     [zt.data, zones.data, staff?.id]);
   const byStore = useMemo(() => {
@@ -220,11 +221,12 @@ function RoleHome() {
                       {list.map((a) => {
                         const d = dueOf.get(a.id);
                         const st = d && d.status !== "no_plan" ? d.status : null;
-                        const label = tech ? `${a.label} — ${t(a.category === "ac" ? "doPeriodic" : "doAudit")}${st ? ` (${t(`due_${st}` as TKey)})` : ""}` : `${a.label} — ${t("unitHistory")}`;
+                        const chk = dinfo.check(a.category);
+                        const label = tech ? `${a.label} — ${t(chk === "periodic" ? "doPeriodic" : "doAudit")}${st ? ` (${t(`due_${st}` as TKey)})` : ""}` : `${a.label} — ${t("unitHistory")}`;
                         return (
                           <Link key={a.id} to={tech ? `/service/${a.id}` : `/asset/${a.id}`} className={`chip num ${st === "overdue" ? "due-bad" : st === "due" ? "due-warn" : ""}`}
                             title={label} aria-label={label} style={{ display: "inline-flex", gap: 4, alignItems: "center", textDecoration: "none" }}>
-                            <Icon name={a.category === "ac" ? "ac" : "fridge"} size={14} />{a.label}
+                            <Icon name={dinfo.icon(a.category)} size={14} />{a.label}
                           </Link>
                         );
                       })}

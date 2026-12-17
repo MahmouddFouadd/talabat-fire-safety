@@ -9,6 +9,7 @@ import { useStaff, useStoreStatus, useZones } from "../../lib/api";
 import { useAssets, useDue, useFaults, useZoneTechs } from "../../lib/maint";
 import { useI18n } from "../../lib/i18n";
 import { DuePill } from "../maint/AssetHistory";
+import { useDeptInfo } from "../../lib/filters";
 import { FaultStatusPill, useWhen } from "../maint/Faults";
 
 /** Branch detail (admin): fire-safety status, refrigeration/AC units with due status, faults, people — every item links further. */
@@ -22,7 +23,10 @@ export function BranchPage() {
   const zone = zones.data?.find((z) => z.id === st?.zone_id);
   const dueOf = useMemo(() => new Map((due.data ?? []).map((d) => [d.asset_id, d])), [due.data]);
   const name = (id: string | null) => staff.data?.find((s) => s.id === id)?.full_name ?? "—";
-  const techs = (d: "refrigeration" | "ac") => (zt.data ?? []).filter((x) => x.zone_id === st?.zone_id && x.discipline === d).map((x) => name(x.staff_id));
+  const techs = (d: string) => (zt.data ?? []).filter((x) => x.zone_id === st?.zone_id && x.discipline === d).map((x) => name(x.staff_id));
+  const dinfo = useDeptInfo();
+  const techDepts = dinfo.all.filter((x) => x.zone_techs || (zt.data ?? []).some((a) => a.discipline === x.code));
+  const techTitle = (c: string) => (c === "refrigeration" ? t("refrigerationTechs") : c === "ac" ? t("acTechs") : `${t("zoneTechsOf")} ${dinfo.name(c, lang)}`);
   const manager = staff.data?.filter((s) => s.role === "branch_manager" && s.branch_code === code && s.active).map((s) => s.full_name) ?? [];
   if (ss.isLoading || assets.isLoading) return <Shell title={code ?? ""}><Loading /></Shell>;
   if (ss.error || !st) return <Shell title={code ?? ""}><ErrorBox error={ss.error ?? new Error("STORE_NOT_FOUND")} /></Shell>;
@@ -42,14 +46,14 @@ export function BranchPage() {
         </section>
         <section className="card glass" style={{ padding: 16, display: "grid", gap: 8 }} data-testid="branch-units">
           <h3 style={{ margin: 0, display: "flex", gap: 8, alignItems: "center" }}><Icon name="fridge" size={18} />{t("maintEquipment")} <span className="code num">({nf(units.length)})</span></h3>
-          <div className="code">{t("refrigerationTechs")}: {techs("refrigeration").join("، ") || t("noTechs")} · {t("acTechs")}: {techs("ac").join("، ") || t("noTechs")} · {t("role_branch_manager")}: {manager.join("، ") || "—"}</div>
+          <div className="code">{techDepts.map((x) => <span key={x.code}>{techTitle(x.code)}: {techs(x.code).join("، ") || t("noTechs")} · </span>)}{t("role_branch_manager")}: {manager.join("، ") || "—"}</div>
           {units.length === 0 ? <Empty text={t("noEquipment")} /> : (
             <div className="rowlist">
               {units.map((a) => {
                 const d = dueOf.get(a.id); const open = (faults.data ?? []).filter((f) => f.asset_id === a.id).length;
                 return (
                   <Link key={a.id} to={`/asset/${a.id}`} className="rowitem" style={{ alignItems: "center" }}>
-                    <span><Icon name={a.category === "ac" ? "ac" : "fridge"} size={14} /> <b className="num">{a.label}</b> <span className="muted"><TypeName code={a.type_code} /></span></span>
+                    <span><Icon name={dinfo.icon(a.category)} size={14} /> <b className="num">{a.label}</b> <span className="muted"><TypeName code={a.type_code} /></span></span>
                     <span style={{ display: "flex", gap: 6 }}>{open > 0 && <span className="pill p-bad num">{nf(open)} {t("is_open")}</span>}{d && <DuePill s={d.status} />}</span>
                   </Link>
                 );
@@ -80,7 +84,7 @@ export function ZonePage() {
   const { id } = useParams();
   const { t, nf, lang } = useI18n();
   const zones = useZones(); const ss = useStoreStatus(); const staff = useStaff(); const zt = useZoneTechs();
-  const faults = useFaults({ zone: id, status: "active" }); const assets = useAssets(null);
+  const faults = useFaults({ zone: id, status: "active" }); const assets = useAssets(null); const dinfo = useDeptInfo();
   const z = zones.data?.find((x) => x.id === id);
   if (zones.isLoading || ss.isLoading) return <Shell title={t("zone")}><Loading /></Shell>;
   if (!z) return <Shell title={t("zone")}><ErrorBox error={zones.error ?? new Error("ZONE_NOT_FOUND")} /></Shell>;
@@ -100,7 +104,7 @@ export function ZonePage() {
           <div className="chips">
             {people.map((p) => (
               <Link key={`${p.s!.id}-${p.d}`} className="chip" to={p.d === "fire" ? `/admin/inspections?tech=${p.s!.id}` : `/admin/weekly`}>
-                <Icon name={p.d === "fire" ? "flame" : p.d === "ac" ? "ac" : "fridge"} size={14} /> {p.s!.full_name}
+                <Icon name={p.d === "fire" ? "flame" : dinfo.icon(p.d)} size={14} /> {p.s!.full_name}
               </Link>
             ))}
             <Link className="chip" to="/admin/assets?tab=techs">{t("addTech")}</Link>

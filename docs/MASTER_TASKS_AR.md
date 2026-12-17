@@ -8,8 +8,8 @@
 | PR / Migration | الفرع وآخر SHA | Implemented | Tests passed (محليًا) | CI passed | Merged | Production applied | Production verified |
 |---|---|---|---|---|---|---|---|
 | #46 / Migration 33 | `main` عند `3d51b2f` | ✅ | ✅ SQL 790 | ✅ | ✅ | ✅ حسب سجل DEPLOY run `50097539559` (`Applying migration 20261217000033_dynamic_access.sql... Finished supabase db push.`) | ✅ **Production verified** (17 ديسمبر: سجل DEPLOY run `50097539559` + فحوصك كلها `true` + سجل الـ migrations: آخر واحدة `20261217000033 dynamic_access`، ومفيش 34–36) |
-| #47 / Migration 34 | `claude/dynamic-departments` عند `569853d` | ✅ | ✅ SQL 868، E2E 405 (5 أجهزة)، unit 20 | ✅ run `50118382048` (web: unit 20 + E2E 567 من غير skip؛ database: SQL 868 + rollback rehearsal 34) + Android run `50118381875` + Workers Build | ❌ | ❌ | ❌ |
-| #48 / Migration 35 (مبني على #47) | `claude/team-scope` عند `2e480d0` | ✅ | ✅ SQL 928، unit 24 | ✅ run `50118995898` (web: unit 24 + E2E 581؛ database: SQL 928 + rollback rehearsal 34 و35) + Android run `50118995214` + Workers Build | ❌ | ❌ | ❌ |
+| #47 / Migration 34 | `main` عند `832b869` (PR #47 squash-merged؛ الفرع كان عند `569853d`) | ✅ | ✅ SQL 868، E2E 405 (5 أجهزة)، unit 20 | ✅ run `50118382048` (web: unit 20 + E2E 567 من غير skip؛ database: SQL 868 + rollback rehearsal 34) + Android run `50118381875` + Workers Build | ✅ (`832b869`، دمجته أنت) | ❌ — **محتاج DEPLOY بموافقتك** | ❌ |
+| #48 / Migration 35 (مبني على #47) | `claude/team-scope` عند `60df56e` (اتحوّل على `main`، ودمج `main` فيه من غير تعارض فعلي: الشجرة = `2e480d0` بالظبط) | ✅ | ✅ SQL 928، unit 24 | ✅ run `50118995898` (web: unit 24 + E2E 581؛ database: SQL 928 + rollback rehearsal 34 و35) + Android run `50118995214` + Workers Build | ❌ | ❌ | ❌ |
 | #49 / Migration 36 | `claude/qr-labels` عند `966d208` | ✅ | ✅ SQL 853، unit 44، E2E 425 (5 أجهزة، 0 skipped) — `docs/prs/PR3_QR_LABELS_AR.md` § 10 | ✅ run `50155107171` (web: E2E 593 ناجح + 2 skipped [PDF على WebKit]، ومنهم Safari iPhone/iPad؛ database: SQL 853 + rollback rehearsal 36) + Android run `50155107175` + Workers Build | ❌ | ❌ | ❌ |
 | #50 (التوثيق ده) | `claude/tracker-m33-applied` | ✅ | — | ⏳ | ❌ | — | — |
 
@@ -54,7 +54,7 @@
 ## 3. شغّال عليه دلوقتي
 | # | البند | الـ PR | الحالة |
 |---|---|---|---|
-| 16 | الأقسام الديناميكية في كل حتة | #47 (`claude/dynamic-departments`) | متنفّذ ومختبر وCI أخضر — **مستني مراجعتك ودمجك** |
+| 16 | الأقسام الديناميكية في كل حتة | #47 | ✅ **اتدمج** (`832b869`) — Migration 34 لسه متطبقتش على Production |
 | 17 | نطاق الفريق + الفنيين المخصّصين في الأداء | #48 (`claude/team-scope`) | متنفّذ ومختبر وCI أخضر — مبني على #47؛ بعد دمج #47 هيتحوّل على `main` |
 | 18 | QR ومصمم الملصقات والطباعة | #49 (`claude/qr-labels`) | متنفّذ (مصمم بالمللي من غير حدود عشوائية، افتراضي لكل قسم ونوع، فك QR من الـ PDF، سكريبت رجوع) — CI في § 0 |
 | 19 | أدلة Admin / User / Manager النهائية | — | مؤجلة لحد استقرار الواجهة (§ 0) |
@@ -62,7 +62,7 @@
 ## 4. لسه ما بدأش (بالترتيب المقترح — كل واحد PR صغير، وMigration واحدة على الأكثر)
 | ترتيب | PR | المحتوى | Migration؟ | جاي من |
 |---|---|---|---|---|
-| 1 | الأقسام الديناميكية في كل حتة | شيل refrigeration/AC المكتوبة في الكود من 14 ملف (لوحات، أداء، مستحق، جرد، تاريخ، أسبوعي…) | ممكن | التوجيه الشامل §3E، المراجعة الشاملة #9 |
+| 1 | الأقسام الديناميكية في كل حتة — **متدمج (PR #47، `832b869`) — Migration 34 مستنية DEPLOY** | سلوك كل قسم إعداد من الأدمن (Migration 34)؛ SQL 855 (منهم 65 جديد، والقديم من غير تعديل)، تجربة رجوع في CI، E2E — الأدلة في `docs/prs/PR1_DYNAMIC_DEPARTMENTS_AR.md` § 8. **مش متدمج ومش متطبّق على Production.** الأداء → #48 | نعم (34) | التوجيه الشامل §3E، المراجعة الشاملة #9 |
 | 2 | الفنيين المخصّصين في الأداء + Team scope | `tech_performance`/`my_team` على أصحاب `faults.receive`؛ جدول فرق ونطاق `team` | نعم | §3F، §3G |
 | 3 | **QR والملصقات** | QR ثابت بـ Asset ID (من غير ما يعتمد على اسم أو رقم)، مصمم ملصقات بقوالب محفوظة (التصميمات المعدنية اللي بعتها مرجع)، A4/A5/حراري، صفوف وأعمدة وهوامش، معاينة مطابقة للطباعة، PDF، صلاحية `labels.print`، اختبارات QR بعد النقل أو تغيير الاسم | نعم (قوالب الملصقات + الصلاحية) | رسالة QR |
 | 4 | Design system + **إعادة تصميم الويب** | تدقيق UX لكل شاشة، tokens ومكوّنات، Shell جديد، لوحات حسب الصلاحية، حالات موحّدة، لقطات قبل/بعد | لا | §2، المراجعة الشاملة «ثالثًا» |
@@ -85,7 +85,7 @@
 | A | ~~Merge PR #46~~ | ✅ اتعمل |
 | B | ~~تطبيق Migration 33 على Production~~ | ✅ اتطبّقت واتحقق منها (سجل DEPLOY + فحوصك + سجل الـ migrations، § 0) |
 | B2 | ~~تأكيد نطاق #47 و#48 و#49~~ | ✅ اتأكد واتنفّذ |
-| B3 | دمج #47 ثم #48 (بعد تحويله لـ main) ثم #49 — وبعدها DEPLOY لكل Migration | موافقتك الصريحة لكل خطوة |
+| B3 | ~~دمج #47~~ ✅ — الباقي: دمج #48 (اتحوّل على main) ثم #49، وDEPLOY لكل Migration (34 ثم 35 ثم 36) | موافقتك الصريحة لكل خطوة |
 | C | Tag `v1.26.0` لـ APK الكتالوج | إنشاء التاج |
 | D | Push notifications | مشروع Firebase + `google-services.json` |
 | E | قيم فترات الصيانة | تدخلها أنت من الإعدادات (مفيش قيم مخترعة) |
