@@ -38,6 +38,7 @@ const ADMIN_MOBILE = ["/admin", "/admin/stores", "/admin/issues", "/faults"];
 const TECH: Item[] = [
   { to: "/tech", key: "myStores", icon: "myStores" },
   { to: "/tech/history", key: "history", icon: "history" },
+  { to: "/inbox", key: "notifications", icon: "bell" },
 ];
 /** navigation of the maintenance roles */
 function maintNav(role: Role): Item[] {
@@ -110,7 +111,7 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
     .filter((to) => p === to || (to === "/tech" ? p.startsWith("/tech/inspect") : !["/admin", "/m"].includes(to) && p.startsWith(`${to}/`)))
     .sort((a, b) => b.length - a.length)[0];
   const isActive = (to: string) => to === activeTo;
-  const inboxOn = !!staff && staff.role !== "technician";
+  const inboxOn = !!staff;
   const notes = useNotifications(inboxOn ? staff?.id : null);
   const unread = (notes.data ?? []).filter((n) => !n.read_at).length;
 
