@@ -1,5 +1,9 @@
 /* Texts of the maintenance & facilities policies (migration 27). Merged into the main dictionaries in i18n.tsx. */
 export const arPolicies = {
+  filters: "الفلاتر", allDepts: "كل الأقسام", clearFilters: "مسح الفلاتر", activeFilters: "الفلاتر الشغالة", remove: "شيل",
+  departments: "الأقسام", departmentsHint: "الأقسام دي بتظهر في فلتر القسم في كل التطبيق. القسم الجديد بيظهر في الفلاتر أول ما يبقى له معدات. الأقسام الأساسية مينفعش تتمسح (ممكن تتوقف).",
+  deptCode: "الكود (إنجليزي صغير)", deptNameAr: "الاسم بالعربي", deptNameEn: "الاسم بالإنجليزي", deptAdd: "إضافة قسم", deptSource: "البيانات",
+  src_fire: "فحوصات وملاحظات الحريق", src_assets: "معدات وأعطال وصيانة", src_none: "لسه مفيش بيانات", builtinDept: "أساسي",
   role_maintenance_manager: "مدير صيانة", is_pending_close: "مستني اعتماد الإغلاق", due_unapproved: "الخطة محتاجة اعتماد",
   maintSettings: "إعدادات الصيانة والمرافق", maintSettingsHint: "كل اختيار هنا بيتحفظ في قاعدة البيانات وبيتطبق على السيرفر، وأي تغيير بيتسجّل في سجل التدقيق (القيمة القديمة والجديدة، مين ومتى).",
   // plans
@@ -38,6 +42,10 @@ export const arPolicies = {
   pendingCloses: "طلبات إغلاق مستنية", managerHome: "متابعة الصيانة",
 };
 export const enPolicies: typeof arPolicies = {
+  filters: "Filters", allDepts: "All departments", clearFilters: "Clear filters", activeFilters: "Active filters", remove: "Remove",
+  departments: "Departments", departmentsHint: "These departments appear in the department filter across the app. A new department appears in the filters once it has equipment. Built-in departments cannot be deleted (switch them off instead).",
+  deptCode: "Code (lowercase English)", deptNameAr: "Arabic name", deptNameEn: "English name", deptAdd: "Add department", deptSource: "Data",
+  src_fire: "Fire inspections & issues", src_assets: "Units, faults & maintenance", src_none: "No data yet", builtinDept: "Built-in",
   role_maintenance_manager: "Maintenance manager", is_pending_close: "Waiting for closing approval", due_unapproved: "Plan needs approval",
   maintSettings: "Maintenance & Facilities Settings", maintSettingsHint: "Every choice here is stored in the database and enforced by the server; each change is recorded in the audit log (old and new value, who and when).",
   secPlans: "Preventive maintenance intervals", plansReviewBanner: "These intervals are not approved yet (old values saved without review). No due dates are computed until you enter the right interval and tick “Approved”.",

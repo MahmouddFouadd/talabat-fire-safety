@@ -107,7 +107,7 @@ function applyFilters(rows: Record<string, unknown>[], params: URLSearchParams, 
       // faults carry no category column: they belong to their unit's (AC units → AC technicians, the rest → refrigeration)
       out = out.filter((r) => scope.stores.has(String(r.store_code)) && (!scope.category
         || (table === "asset_faults" ? (r.type_code === "AC" ? "ac" : "refrigeration") === scope.category : r.category === undefined || r.category === scope.category)));
-    else if (!["zones", "app_settings", "equipment_types", "notifications", "asset_fault_events", "asset_photos", "maintenance_plans", "dashboard_layouts",
+    else if (!["zones", "departments", "app_settings", "equipment_types", "notifications", "asset_fault_events", "asset_photos", "maintenance_plans", "dashboard_layouts",
       "audit_templates", "checklist_audit_events"].includes(table)) out = [];
   }
   if (table === "notifications") {

@@ -467,3 +467,10 @@ table.t tr.click{cursor:pointer} table.t tr.click:hover td{background:var(--surf
 .kpi .val small{font-size:13px;font-weight:500;color:var(--ink-3)}
 @media (max-width:1100px){.dgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.w-l{grid-column:span 2}}
 @media (max-width:700px){.dgrid{grid-template-columns:minmax(0,1fr)}.w-s,.w-m,.w-l{grid-column:span 1}}
+/* the shared department → zone → branch filter (FilterBar) */
+.filterbar{display:grid;gap:8px;margin-bottom:14px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.filterbar>*{min-width:0}
+.filterbar-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.filterbar-row .input{width:auto;min-width:0;flex:1 1 150px;max-width:100%;border-radius:999px;box-shadow:var(--shadow-sm);text-overflow:ellipsis}
+.btn.sm{padding:6px 12px;font-size:13px;min-height:32px}
+.btn.ghost{background:transparent;box-shadow:none;border:1px dashed var(--line)}

@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useI18n, type TKey } from "../lib/i18n";
+import { BUILD, buildLabel } from "../lib/build";
 import { useAuth } from "../lib/auth";
 import { useDashboard } from "../lib/api";
 import { useNotifications } from "../lib/maint";
@@ -142,6 +143,7 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
           </div>
           <button className="iconbtn" onClick={signOut} aria-label={t("signOut")} title={t("signOut")}><Icon name="logout" size={18} /></button>
         </div>
+        <span className="code" style={{ textAlign: "center", fontSize: 11, opacity: .7 }} data-testid="build" title={BUILD.built_at}>{buildLabel()}</span>
       </aside>
 
       <main className="content">
