@@ -4,7 +4,7 @@ import { useAuth } from "./lib/auth";
 import { Loading } from "./components/ui";
 import { MAINT_ROLES, type Role } from "./lib/types";
 import { BUILTIN_PERMS, useMyAccess } from "./lib/access";
-import { assetIdFromQr } from "./lib/labels";
+import { assetIdFromQr } from "./lib/labelSpec";
 import Login from "./pages/Login";
 import ChangePassword from "./pages/ChangePassword";
 

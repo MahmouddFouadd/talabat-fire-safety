@@ -42,7 +42,7 @@ describe("QR resolver /u/<unit id> (worker/index.js)", () => {
   });
 });
 
-import { assetIdFromQr, qrUrl, specProblem, PLATE_SPEC } from "./labels";
+import { assetIdFromQr, qrUrl, specProblem, PLATE_SPEC } from "./labelSpec";
 describe("QR text and parsing (src/lib/labels.ts)", () => {
   it("the QR holds only the resolver and the unit id", () => {
     expect(qrUrl(HOST, ID)).toBe(`${HOST}/u/${ID}`);
