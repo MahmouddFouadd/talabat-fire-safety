@@ -262,4 +262,65 @@ select pg_temp.must_fail(format($$select public._checked_in_week('%s', 'periodic
 select pg_temp.must_fail($$select public._fault_prefix('ac')$$, '42501', '(_fault_prefix)');
 select pg_temp.must_fail($$select public._can_audit_category('admin', 'ac')$$, '42501', '(_can_audit_category)');
 reset role;
+-- ════ 4. a department created from nothing, entirely through admin actions (no code, no migration) ════
+-- department → catalog → unit → behaviour → zone technician on an admin-defined role → fault → periodic maintenance
+-- → due list, weekly follow-up, dashboard, notification wording, unit history; then switched off: history stays
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+insert into public.departments(code, name_ar, name_en, icon) values ('plumb2', 'السباكة', 'Plumbing', 'wrench');
+insert into public.asset_types(code, department, kind, name_ar, name_en) values ('PGRP', 'plumb2', 'group', 'مواسير', 'Pipes');
+insert into public.asset_types(code, department, parent_code, kind, name_ar, name_en, max_number) values ('PUMP', 'plumb2', 'PGRP', 'type', 'طلمبة', 'Pump', 5);
+reset role;
+select pg_temp.expect((select source = 'assets' from public.departments where code = 'plumb2'), 'S1: the first equipment type gives the new department its data');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+update public.departments set unit_check = 'periodic', weekly_target = true, fault_prefix = 'PL', notify_name_ar = 'سباكة', zone_techs = true, zone_tech_limit = 2 where code = 'plumb2';
+insert into public.assets(store_code, type_code, number, name) values ('RA1', 'PUMP', 1, 'طلمبة الدور الأرضي') returning id as pump \gset
+reset role;
+select set_config('t.pump', :'pump', false);
+insert into auth.users values ('00000000-0000-0000-0000-0000000000f9', 'o-pl1@fs.local') on conflict do nothing;
+insert into public.staff(full_name, username, role, auth_user_id) values ('Plumber 1', 'opl1', 'custom', '00000000-0000-0000-0000-0000000000f9') returning id as pl1 \gset
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+select (public.save_access_role(jsonb_build_object('code', 'plumber', 'name_ar', 'سباك', 'name_en', 'Plumber', 'reason', 'new plumbing team',
+  'permissions', jsonb_build_array(jsonb_build_object('code', 'equipment.view'), jsonb_build_object('code', 'equipment.history'), jsonb_build_object('code', 'faults.view'),
+    jsonb_build_object('code', 'faults.receive'), jsonb_build_object('code', 'maintenance.view'), jsonb_build_object('code', 'maintenance.perform'), jsonb_build_object('code', 'photos.upload'), jsonb_build_object('code', 'photos.view')),
+  'scopes', jsonb_build_array(jsonb_build_object('kind', 'dept', 'value', 'plumb2'), jsonb_build_object('kind', 'zone', 'value', current_setting('t.zra')))))->>'id') as role_pl \gset
+select public.set_staff_access(jsonb_build_object('staff_id', :'pl1', 'roles', jsonb_build_array(:'role_pl'), 'reason', 'joins plumbing'));
+insert into public.zone_technicians(zone_id, staff_id, discipline) values (current_setting('t.zra')::uuid, :'pl1', 'plumb2');
+insert into public.maintenance_plans(type_code, interval_value, interval_unit, approved) values ('PUMP', 30, 'day', true) on conflict do nothing;
+reset role;
+select pg_temp.expect(exists (select 1 from public.zone_technicians where staff_id = :'pl1' and discipline = 'plumb2'), 'S2: the admin assigns the plumber as a zone technician of the new department');
+insert into storage.objects(bucket_id, name) values ('maintenance', 'RA1/' || :'pump' || '/pl-f.jpg'), ('maintenance', 'RA1/' || :'pump' || '/pl-pm.jpg');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1');
+set role authenticated;
+select public.report_fault(jsonb_build_object('client_id', gen_random_uuid(), 'asset_id', current_setting('t.pump'), 'description', 'تسريب تحت الطلمبة',
+  'photos', jsonb_build_array('RA1/' || current_setting('t.pump') || '/pl-f.jpg'))) as pf \gset
+reset role;
+select pg_temp.expect((:'pf'::jsonb->>'code') like 'PL-%', 'S3: the branch manager reports a fault; it gets the configured PL- code');
+select pg_temp.expect(exists (select 1 from public.notifications where fault_id = (:'pf'::jsonb->>'id')::uuid and title like '%سباكة%'), 'S4: notifications use the configured department wording');
+select pg_temp.expect(exists (select 1 from public.notifications n where n.fault_id = (:'pf'::jsonb->>'id')::uuid and n.recipient_id = :'pl1'), 'S5: the plumber (zone technician, role with faults.receive) is notified');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000f9');
+set role authenticated;
+select pg_temp.expect(exists (select 1 from public.assets where id = current_setting('t.pump')::uuid), 'S6: the plumber sees the unit (permission in scope)');
+select (public.add_periodic_maintenance(jsonb_build_object('client_id', gen_random_uuid(), 'asset_id', current_setting('t.pump'),
+  'photos', jsonb_build_array('RA1/' || current_setting('t.pump') || '/pl-pm.jpg')))->>'id') is not null as ok \gset
+select pg_temp.expect(:'ok', 'S7: the plumber records the configured workflow (periodic maintenance)');
+select pg_temp.expect((select status = 'ok' and last_service is not null from public.maintenance_due('plumb2') where asset_id = current_setting('t.pump')::uuid), 'S8: the due list shows the unit serviced');
+select pg_temp.expect(public.asset_history_full(current_setting('t.pump')::uuid) is not null, 'S9: the unit history opens for the plumber');
+reset role;
+select pg_temp.expect(exists (select 1 from public._week_rows(public.week_start_of(public.cairo_today())) where staff_id = :'pl1' and discipline = 'plumb2' and done = 1 and total = 1),
+  'S10: the weekly follow-up counts the plumber''s unit as done');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select pg_temp.expect((public.maint_dashboard(null, 'plumb2')->'faults'->>'open')::int + (public.maint_dashboard(null, 'plumb2')->'faults'->>'in_progress')::int >= 1
+                      and (public.maint_dashboard(null, null)->'week'->'by_category'->'plumb2'->>'done')::int = 1, 'S11: the dashboard shows its faults and week completion');
+set role authenticated;
+update public.departments set active = false where code = 'plumb2';
+reset role;
+select pg_temp.expect((select count(*) = 1 from public.asset_faults where id = (:'pf'::jsonb->>'id')::uuid)
+                      and (select count(*) >= 1 from public.asset_maintenance where asset_id = :'pump'), 'S12: switching the department off keeps its faults and maintenance history');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+select pg_temp.must_fail($$delete from public.departments where code = 'plumb2'$$, 'DEPARTMENT_IN_USE', 'S13: a department with equipment / zone technicians cannot be deleted (history protected)');
+reset role;
 rollback;
