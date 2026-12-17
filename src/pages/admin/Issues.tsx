@@ -1,24 +1,25 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { FilterBar } from "../../components/FilterBar";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Field, Kpi, Loading, Modal, Pager, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { InspectionDetail } from "../../components/InspectionDetail";
 import { EqIcon, useEq } from "../../components/EqIcon";
 import { Icon } from "../../components/icons";
-import { PAGE, rpc, useInvalidate, useDashboard, useIssueEvents, useIssues, useStaff, useUpdateIssue, useZones } from "../../lib/api";
+import { PAGE, rpc, useInvalidate, useDashboard, useIssueEvents, useIssues, useStaff, useUpdateIssue } from "../../lib/api";
 import { useI18n, type TKey } from "../../lib/i18n";
 import type { Issue, IssueStatus, Priority } from "../../lib/types";
 
 type Act = { issue: Issue; to: IssueStatus };
 
 export default function Issues() {
-  const { t, nf, df, lang } = useI18n();
+  const { t, nf, df } = useI18n();
   // filters in the URL so dashboard / branch links open a filtered list and "back" keeps it
   const [sp, setSp] = useSearchParams();
   const f = { status: sp.get("status") ?? "active", priority: sp.get("priority") ?? "", zone: sp.get("zone") ?? "", store: sp.get("store") ?? "", equipment: sp.get("equipment") ?? "", page: Number(sp.get("page") ?? 0) || 0 };
   const setF = (n: typeof f) => setSp(Object.fromEntries(Object.entries(n).filter(([k, v]) => v !== "" && !(k === "page" && !v) && !(k === "status" && v === "active"))
     .map(([k, v]) => [k, String(v)])), { replace: true });
-  const list = useIssues(f); const staff = useStaff(); const zones = useZones(); const dash = useDashboard(null);
+  const list = useIssues(f); const staff = useStaff(); const dash = useDashboard(null);
   const eqm = useEq(); const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast(); const { ask, node } = useConfirm();
   async function removeIssue(i: Issue) {
     if (!(await ask(`${t("deleteConfirm")} ${i.issue_code}؟`, true))) return;
@@ -37,8 +38,8 @@ export default function Issues() {
         <Kpi dot="info" label={t("is_in_progress")} value={bs.in_progress ?? 0} onClick={() => set("status", "in_progress")} />
         <Kpi dot="ok" label={t("is_resolved")} value={(bs.resolved ?? 0) + (bs.closed ?? 0)} onClick={() => set("status", "resolved")} />
       </div>
-      {(f.store || f.equipment) && <div className="chips" style={{ marginBottom: 8 }}>
-        {f.store && <button className="pill p-info" onClick={() => set("store", "")} data-testid="clear-store">{t("store")}: {f.store} ×</button>}
+      <FilterBar sources={["fire"]} testId="issues-filter" />
+      {f.equipment && <div className="chips" style={{ marginBottom: 8 }}>
         {f.equipment && <button className="pill p-info" onClick={() => set("equipment", "")} data-testid="clear-equipment">{eqm.name(f.equipment)} ×</button>}
       </div>}
       <div className="filters">
@@ -49,9 +50,6 @@ export default function Issues() {
         <select className="input" value={f.priority} onChange={(e) => set("priority", e.target.value)} aria-label={t("priority")}>
           <option value="">{t("priority")}: {t("all")}</option>
           {(["critical", "high", "medium", "low"] as Priority[]).map((p) => <option key={p} value={p}>{t(`pr_${p}` as TKey)}</option>)}
-        </select>
-        <select className="input" value={f.zone} onChange={(e) => set("zone", e.target.value)} aria-label={t("zone")}>
-          <option value="">{t("allZones")}</option>{zones.data?.map((z) => <option key={z.id} value={z.id}>{lang === "ar" ? z.name_ar : z.name_en}</option>)}
         </select>
       </div>
       {list.isLoading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={() => list.refetch()} /> : !list.data?.rows.length ? <Empty /> : (

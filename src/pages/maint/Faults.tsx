@@ -4,11 +4,13 @@ import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Field, Loading, Modal, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { PhotoPicker, PhotoStrip } from "../../components/Photos";
-import { useSettings, useStores, useZones } from "../../lib/api";
+import { useSettings, useStores } from "../../lib/api";
 import { download, toCsv } from "../../lib/csv";
 import { Crumbs } from "../../components/Crumbs";
 import { useAuth } from "../../lib/auth";
 import { useFault, useFaultMutations, useFaults } from "../../lib/maint";
+import { useScope } from "../../lib/filters";
+import { FilterBar } from "../../components/FilterBar";
 import { repeatFaults } from "../../lib/rules";
 import { discardPhotos, newId, uploadPhotos } from "../../lib/photos";
 import { useI18n, type TKey } from "../../lib/i18n";
@@ -35,13 +37,14 @@ export default function Faults() {
   const [sp, setSp] = useSearchParams();
   const status = (sp.get("status") ?? "active") as "all" | "active" | FaultStatus;
   const repeat = sp.get("repeat") === "1";
-  const category: "refrigeration" | "ac" | null = sp.get("category") === "ac" ? "ac" : sp.get("category") === "refrigeration" ? "refrigeration" : null;
-  const f = { status: status === "all" || repeat ? null : status, store: sp.get("store"), zone: sp.get("zone"), asset: sp.get("asset"), type: sp.get("type"), category,
+  const scope = useScope(["refrigeration", "ac"]);
+  const category = scope.dept as "refrigeration" | "ac" | null;
+  const f = { status: status === "all" || repeat ? null : status, store: scope.store, zone: scope.zone, asset: scope.asset, type: sp.get("type"), category,
     from: repeat ? cairoDaysAgo(60) : sp.get("from"), to: repeat ? null : sp.get("to"), by: sp.get("by"), rfrom: sp.get("rfrom"), rto: sp.get("rto") };
   const set = (k: string, v: string | null) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n, { replace: true }); };
   const list = useFaults(f);
   const rows = useMemo(() => (repeat ? repeatFaults(list.data ?? []) : list.data ?? []), [list.data, repeat]);
-  const stores = useStores(); const zones = useZones();
+  const stores = useStores();
   const name = useMemo(() => new Map((stores.data ?? []).map((s) => [s.store_code, s.name])), [stores.data]);
   const when = useWhen();
   const isAdmin = staff?.role === "admin";
@@ -65,22 +68,12 @@ export default function Faults() {
           <button key={k} aria-pressed={status === k} onClick={() => set("status", k === "active" ? null : k)}>{t(l as TKey)}</button>
         ))}
       </div>
-      {isAdmin && (
-        <div className="filters" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
-          <select className="input" style={{ width: "auto" }} aria-label={t("zone")} value={f.zone ?? ""} onChange={(e) => set("zone", e.target.value || null)} data-testid="faults-zone">
-            <option value="">{t("zone")}: {t("all")}</option>
-            {zones.data?.map((z) => <option key={z.id} value={z.id}>{z.code}</option>)}
-          </select>
-          <select className="input" style={{ width: "auto" }} aria-label={t("branch")} value={f.store ?? ""} onChange={(e) => set("store", e.target.value || null)} data-testid="faults-store">
-            <option value="">{t("branch")}: {t("all")}</option>
-            {stores.data?.map((s) => <option key={s.store_code} value={s.store_code}>{s.name} · {s.store_code}</option>)}
-          </select>
-          {category && <button className="pill p-info" onClick={() => set("category", null)} data-testid="clear-category">{t(`tab_${category}` as TKey)} ×</button>}
-          {f.asset && <button className="pill p-info" onClick={() => set("asset", null)}>{t("oneUnit")} ×</button>}
+      {staff?.role !== "branch_manager" && (
+        <FilterBar sources={["assets"]} testId="faults-filter" extra={<>
           {f.by && <button className="pill p-info" onClick={() => { const n = new URLSearchParams(sp); ["by", "rfrom", "rto", "who"].forEach((k) => n.delete(k)); setSp(n, { replace: true }); }} data-testid="clear-by">{t("resolvedBy")}: {sp.get("who") ?? "…"}{f.rfrom ? ` · ${f.rfrom} → ${f.rto ?? ""}` : ""} ×</button>}
           {f.type && <button className="pill p-info" onClick={() => set("type", null)} data-testid="clear-type">{t(`t_${f.type}` as TKey)} ×</button>}
           {repeat && <button className="pill p-warn" onClick={() => set("repeat", null)} data-testid="clear-repeat">{t("repeatFaults")} ×</button>}
-        </div>
+        </>} />
       )}
       {list.isLoading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={() => list.refetch()} /> : !rows.length ? <Empty text={t("noFaults")} /> : (
         <div className="rowlist" data-testid="fault-list">

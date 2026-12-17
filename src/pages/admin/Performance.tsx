@@ -1,4 +1,7 @@
 import { Link, useSearchParams } from "react-router-dom";
+import { FilterBar } from "../../components/FilterBar";
+import { useScope } from "../../lib/filters";
+import { useZones } from "../../lib/api";
 import { Shell } from "../../components/Shell";
 import { Crumbs } from "../../components/Crumbs";
 import { Empty, ErrorBox, Loading } from "../../components/ui";
@@ -28,7 +31,9 @@ export function presetRange(p: Preset, today = cairoToday()): [string, string] {
 export default function Performance() {
   const { t, nf } = useI18n();
   const [sp, setSp] = useSearchParams();
-  const disc: Sec | null = (SECTIONS as readonly string[]).includes(sp.get("disc") ?? "") ? (sp.get("disc") as Sec) : null;
+  const scope = useScope(SECTIONS); const zones = useZones();
+  const disc = scope.dept as Sec | null;
+  const zoneCode = zones.data?.find((z) => z.id === scope.zone)?.code ?? null;
   const custom = DATE.test(sp.get("from") ?? "") && DATE.test(sp.get("to") ?? "");
   const preset: Preset | "custom" = custom ? "custom" : (PRESETS as readonly string[]).includes(sp.get("p") ?? "") ? (sp.get("p") as Preset) : "week";
   const [from, to] = custom ? [sp.get("from")!, sp.get("to")!] : presetRange(preset as Preset);
@@ -37,18 +42,14 @@ export default function Performance() {
   const title = t("techPerformance");
   const home = useAuth().staff?.role === "maintenance_manager" ? "/m" : "/admin";   // a manager's report is limited to their scope by the database
   const groups = SECTIONS.filter((d) => !disc || d === disc)
-    .map((d) => ({ d, rows: (perf.data?.techs ?? []).filter((r) => r.discipline === d) }))
+    .map((d) => ({ d, rows: (perf.data?.techs ?? []).filter((r) => r.discipline === d && (!zoneCode || r.zones.includes(zoneCode))) }))
     .filter((g) => g.rows.length);
 
   return (
     <Shell title={title}>
       <Crumbs items={[{ to: home, label: t(home === "/m" ? "managerHome" : "dashboard") }, { label: title }]} />
       <p className="muted" style={{ marginTop: 0 }}>{t("perfHint")}</p>
-      <div className="segpills" role="group" aria-label={t("dashSection")} style={{ marginBottom: 8 }} data-testid="perf-sections">
-        {([null, ...SECTIONS] as (Sec | null)[]).map((x) => (
-          <button key={x ?? "all"} aria-pressed={disc === x} onClick={() => set({ disc: x })} data-testid={`psec-${x ?? "all"}`}>{t(`tab_${x ?? "all"}` as TKey)}</button>
-        ))}
-      </div>
+      <FilterBar sources={["assets"]} store={false} testId="perf-filter" />
       <div className="card glass" style={{ padding: 12, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
         <div className="segpills" role="group" aria-label={t("period")} style={{ padding: 0 }} data-testid="perf-periods">
           {PRESETS.map((p) => (

@@ -1,8 +1,9 @@
 import { Link, useSearchParams } from "react-router-dom";
+import { FilterBar } from "../../components/FilterBar";
+import { useScope } from "../../lib/filters";
 import { Shell } from "../../components/Shell";
 import { Crumbs } from "../../components/Crumbs";
 import { Empty, ErrorBox, Loading } from "../../components/ui";
-import { useZones } from "../../lib/api";
 import { useDue } from "../../lib/maint";
 import { useI18n, type TKey } from "../../lib/i18n";
 import type { DueStatus } from "../../lib/types";
@@ -14,29 +15,22 @@ const STATUSES: DueStatus[] = ["overdue", "due", "ok", "unapproved", "no_plan"];
 export default function Due() {
   const { t, nf, df } = useI18n();
   const [sp, setSp] = useSearchParams();
-  const category = sp.get("category") === "ac" ? "ac" : sp.get("category") === "refrigeration" ? "refrigeration" : null;
+  const scope = useScope(["refrigeration", "ac"]);
+  const category = scope.dept as "refrigeration" | "ac" | null;
   const status = STATUSES.includes(sp.get("status") as DueStatus) ? (sp.get("status") as DueStatus) : null;
-  const zone = sp.get("zone");
-  const due = useDue(category); const zones = useZones();
+  const zone = scope.zone;
+  const due = useDue(category);
   const set = (k: string, v: string | null) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n, { replace: true }); };
-  const rows = (due.data ?? []).filter((r) => (!status || r.status === status) && (!zone || r.zone_id === zone))
+  const rows = (due.data ?? []).filter((r) => (!status || r.status === status) && (!zone || r.zone_id === zone) && (!scope.store || r.store_code === scope.store))
     .sort((a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) || (b.days_overdue ?? 0) - (a.days_overdue ?? 0) || a.store_code.localeCompare(b.store_code));
   return (
     <Shell title={t("w_maintDue")}>
       <Crumbs items={[{ to: zone ? `/admin?zone=${zone}` : "/admin", label: t("dashboard") }, { label: t("w_maintDue") }]} />
-      <div className="segpills" role="group" aria-label={t("type")} style={{ marginBottom: 8 }}>
-        {([[null, "all"], ["refrigeration", "disc_refrigeration"], ["ac", "disc_ac"]] as const).map(([k, l]) => (
-          <button key={l} aria-pressed={category === k} onClick={() => set("category", k)}>{t(l as TKey)}</button>
-        ))}
-      </div>
+      <FilterBar sources={["assets"]} testId="due-filter" />
       <div className="segpills" role="group" aria-label={t("status")} style={{ marginBottom: 8 }}>
         <button aria-pressed={!status} onClick={() => set("status", null)}>{t("all")}</button>
         {STATUSES.map((s) => <button key={s} aria-pressed={status === s} onClick={() => set("status", s)}>{t(`due_${s}` as TKey)}</button>)}
       </div>
-      <select className="input" style={{ width: "auto", marginBottom: 12 }} aria-label={t("zone")} value={zone ?? ""} onChange={(e) => set("zone", e.target.value || null)} data-testid="due-zone">
-        <option value="">{t("allZones")}</option>
-        {zones.data?.map((z) => <option key={z.id} value={z.id}>{z.code}</option>)}
-      </select>
       {due.isLoading ? <Loading /> : due.error ? <ErrorBox error={due.error} onRetry={() => due.refetch()} /> : !rows.length ? <Empty /> : (
         <div className="rowlist" data-testid="due-list">
           <p className="code" style={{ margin: 0 }}>{nf(rows.length)} {t("unitsCount")}</p>

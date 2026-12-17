@@ -537,13 +537,13 @@ test("admin drill-down: zones → zone → branch → unit history, with filtere
 test("admin faults list: filters live in the URL and export only the filtered rows", async ({ page }) => {
   await login(page, "admin");
   await page.goto("./#/faults?status=all&store=DS5");
-  await expect(page.getByTestId("faults-store")).toHaveValue("DS5");
+  await expect(page.getByTestId("faults-filter-store")).toHaveValue("DS5");
   await expect(page.getByTestId("fault-list")).toContainText("RE-2");
   await expect(page.getByTestId("fault-list")).toContainText("FR-1");                         // resolved one shown with status=all
   await page.getByTestId("fault-list").getByRole("link").first().click();                    // open a fault, then come back
   await expect(page).toHaveURL(/#\/faults\/f000000/);
   await page.goBack();
-  await expect(page.getByTestId("faults-store")).toHaveValue("DS5");                          // filters are kept in the URL
+  await expect(page.getByTestId("faults-filter-store")).toHaveValue("DS5");                          // filters are kept in the URL
   const dl = page.waitForEvent("download");
   await page.getByTestId("faults-export").click();
   const file = await dl;
@@ -903,7 +903,7 @@ test("dashboard sections: electrical, refrigeration and AC each show only their 
 
   // Refrigeration
   await page.getByTestId("section-refrigeration").click();
-  await expect(page).toHaveURL(/section=refrigeration/);
+  await expect(page).toHaveURL(/dept=refrigeration/);
   await expect(page.getByTestId("w-fire_kpis")).toHaveCount(0);
   await expect(page.getByTestId("w-store_map")).toHaveCount(0);
   await expect(page.getByTestId("w-notif_health")).toHaveCount(0);
@@ -918,7 +918,7 @@ test("dashboard sections: electrical, refrigeration and AC each show only their 
   await expect.poll(() => rpcCalls.some((c) => c.fn === "maint_dashboard" && c.body.p_category === "refrigeration")).toBe(true);
   await page.getByTestId("w-faults_kpis").locator(".kpi").first().click();
   await expect(page).toHaveURL(/#\/faults\?.*category=refrigeration/);
-  await expect(page.getByTestId("clear-category")).toContainText("تبريد");
+  await expect(page.getByTestId("faults-filter-dept-refrigeration")).toHaveAttribute("aria-pressed", "true");     // the department filter came along
   await page.goBack();
 
   // AC
@@ -932,7 +932,7 @@ test("dashboard sections: electrical, refrigeration and AC each show only their 
   await expect(page.getByTestId("w-faults_kpis").locator(".kpi").nth(1)).toContainText("1");   // AC 1 in progress
   await page.getByTestId("w-faults_kpis").locator(".kpi").first().click();
   await expect(page).toHaveURL(/#\/faults\?.*category=ac/);
-  await expect(page.getByTestId("clear-category")).toContainText("تكييف");
+  await expect(page.getByTestId("faults-filter-dept-ac")).toHaveAttribute("aria-pressed", "true");
   await page.goBack();
   await expect(page.getByTestId("w-maint_due")).toBeVisible();
 
@@ -949,7 +949,7 @@ test("dashboard sections: electrical, refrigeration and AC each show only their 
 
   // back to All
   await page.getByTestId("section-all").click();
-  await expect(page).not.toHaveURL(/section=/);
+  await expect(page).not.toHaveURL(/section=|dept=/);
   await expect(page.getByTestId("w-faults_kpis")).toBeVisible();
   await expect(page.getByTestId("w-fire_kpis")).toBeVisible();
 });
@@ -989,9 +989,9 @@ test("technician performance: per section and period, each figure opens the tech
   await page.screenshot({ path: `test-results/shots/${info.project.name}-performance.png`, fullPage: true });
 
   // AC section, last 30 days
-  await page.getByTestId("psec-ac").click();
+  await page.getByTestId("perf-filter-dept-ac").click();
   await page.getByTestId("pp-30").click();
-  await expect(page).toHaveURL(/disc=ac/);
+  await expect(page).toHaveURL(/dept=ac/);
   await expect(page).toHaveURL(/p=30/);
   const walid = page.locator('[data-testid="perf-card"][data-staff="Walid"]');
   await expect(walid.getByTestId("pf-avg")).toContainText("2.1");                              // 50 h shown in days
@@ -1165,6 +1165,42 @@ test("admin: maintenance manager scope by section, zone, branch and specific tec
   await expect.poll(() => writes.find((w) => w.table === "manager_scopes")?.body).toEqual(expect.objectContaining({
     staff_id: "e1000000-0000-4000-8000-000000000001", kind: "tech", value: "c1000000-0000-4000-8000-000000000002", effect: "deny" }));
   await noHorizontalOverflow(page);
+});
+
+test("one department filter everywhere: department → zone → branch, kept in the URL, cleared in one tap", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("./#/faults?status=all");
+  const bar = page.getByTestId("faults-filter");
+  await expect(bar.getByTestId("faults-filter-dept-fire")).toHaveCount(0);                    // faults belong to unit departments only
+  await bar.getByTestId("faults-filter-dept-ac").click();
+  await expect(page).toHaveURL(/dept=ac/);
+  await expect(page.getByTestId("fault-list")).not.toContainText("RE-2");
+  await bar.getByTestId("faults-filter-zone").selectOption({ index: 1 });
+  await expect(page).toHaveURL(/zone=/);
+  await bar.getByTestId("faults-filter-clear").click();
+  await expect(page).not.toHaveURL(/dept=|zone=/);
+  await expect(bar.getByTestId("faults-filter-dept-all")).toHaveAttribute("aria-pressed", "true");
+  for (const [url, id] of [["./#/audits", "audits-filter"], ["./#/admin/due?dept=refrigeration", "due-filter"], ["./#/admin/issues", "issues-filter"], ["./#/admin/assets", "assets-filter"]] as const) {
+    await page.goto(url);
+    await expect(page.getByTestId(id)).toBeVisible();
+  }
+  await expect(page.getByTestId("issues-filter-dept-ac")).toHaveCount(0);                     // fire issues: no unit departments offered
+  await noHorizontalOverflow(page);
+});
+
+test("admin manages departments; built-in ones cannot be deleted", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("./#/admin/maintenance-settings");
+  const sec = page.getByTestId("sec-departments");
+  await expect(sec.getByTestId("dept-electrical")).toContainText("الكهرباء");
+  await expect(sec.getByTestId("dept-ac").getByRole("button", { name: /حذف/ })).toHaveCount(0);
+  await expect(page.getByTestId("dept-add")).toBeDisabled();
+  await page.getByTestId("dept-code").fill("plumbing");
+  await page.getByTestId("dept-ar").fill("السباكة");
+  await page.getByTestId("dept-en").fill("Plumbing");
+  writes.length = 0;
+  await page.getByTestId("dept-add").click();
+  await expect.poll(() => writes.find((w) => w.table === "departments")?.body).toEqual(expect.objectContaining({ code: "plumbing", name_ar: "السباكة" }));
 });
 
 test("admin approves or returns a closing request", async ({ page }) => {

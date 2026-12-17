@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { useDepartments, useScope } from "../../lib/filters";
 import { Shell } from "../../components/Shell";
 import { Field, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
@@ -23,7 +24,9 @@ export default function Dashboard() {
   const zones = useZones();
   const zoneId = sp.get("zone");
   const zone = zones.data?.find((z) => z.id === zoneId) ?? null;
-  const section = (SECTIONS as string[]).includes(sp.get("section") ?? "") ? (sp.get("section") as Section) : null;
+  const scope = useScope(SECTIONS); const depts = useDepartments();
+  const section = scope.dept as Section | null;
+  const deptName = (c: string) => { const d = depts.data?.find((x) => x.code === c); return d ? (lang === "ar" ? d.name_ar : d.name_en) : t(`tab_${c}` as TKey); };
   const fire = useDashboard(zoneId); const maint = useMaintDashboard(zoneId, true, section === "refrigeration" || section === "ac" ? section : null); const stores = useStoreStatus(); const weekly = useWeekly(null);
   const views = useDashViews(); const mut = useDashViewMutations();
   const toast = useToast(); const toastErr = useErrorToast(); const { ask, node: confirmNode } = useConfirm();
@@ -107,8 +110,8 @@ export default function Dashboard() {
       {!draft && (
         <div className="segpills dash-sections" role="tablist" aria-label={t("dashSection")} style={{ marginBottom: 12 }} data-testid="dash-sections">
           {([null, ...SECTIONS] as (Section | null)[]).map((s) => (
-            <button key={s ?? "all"} role="tab" aria-selected={section === s} aria-pressed={section === s} onClick={() => setParam("section", s)} data-testid={`section-${s ?? "all"}`}>
-              <Icon name={s ? DISC_ICON[s] : "dashboard"} size={16} />{t(`tab_${s ?? "all"}` as TKey)}
+            <button key={s ?? "all"} role="tab" aria-selected={section === s} aria-pressed={section === s} onClick={() => scope.set("dept", s)} data-testid={`section-${s ?? "all"}`}>
+              <Icon name={s ? DISC_ICON[s] : "dashboard"} size={16} />{s ? deptName(s) : t("allDepts")}
             </button>
           ))}
         </div>

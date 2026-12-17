@@ -10,6 +10,7 @@ import { UNIT_MAX, useManagerScopes, usePlanOverrides, usePolicyMutations, useSt
 import { useI18n, type TKey } from "../../lib/i18n";
 import { FRIDGE_TYPES, type AssetType, type DueBasis, type IntervalUnit, type ManagerScope, type MaintenancePlan, type Store } from "../../lib/types";
 import { AuditSettingsCard } from "./Settings";
+import { useDepartments, type Department } from "../../lib/filters";
 
 const TYPES: AssetType[] = [...FRIDGE_TYPES, "AC"];
 const UNITS: IntervalUnit[] = ["day", "week", "month"];
@@ -21,6 +22,7 @@ export default function MaintenanceSettings() {
     <Shell title={t("maintSettings")}>
       <p className="muted" style={{ marginTop: 0 }}>{t("maintSettingsHint")}</p>
       <div className="grid" style={{ maxWidth: 980 }}>
+        <DepartmentsCard />
         <PlansCard />
         <OverridesCard />
         <InactiveStoresCard />
@@ -380,5 +382,48 @@ function ManagerScopeEditor() {
         </>
       )}
     </div>
+  );
+}
+
+/* ── departments (the app-wide department filter reads this list) ── */
+function DepartmentsCard() {
+  const { t, lang } = useI18n(); const d = useDepartments(); const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast();
+  const { ask, node } = useConfirm();
+  const [nf, setNf] = useState({ code: "", name_ar: "", name_en: "" });
+  const codeOk = /^[a-z][a-z0-9_]{1,29}$/.test(nf.code);
+  const run = async (p: PromiseLike<{ error: unknown }>) => { const { error } = await p; if (error) { toastErr(error); return false; } await inv("departments"); toast(t("saved"), "ok"); return true; };
+  const add = async () => { if (await run(supabase.from("departments").insert({ ...nf, sort: 100 }))) setNf({ code: "", name_ar: "", name_en: "" }); };
+  const remove = async (x: Department) => { if (await ask(`${t("deleteConfirm")} ${lang === "ar" ? x.name_ar : x.name_en}؟`, true)) await run(supabase.from("departments").delete().eq("code", x.code)); };
+  return (
+    <section className="card glass" data-testid="sec-departments">
+      <h3 className="ttl">{t("departments")}</h3>
+      <p className="code" style={{ marginTop: 0 }}>{t("departmentsHint")}</p>
+      {d.isLoading ? <Loading /> : d.error ? <ErrorBox error={d.error} /> : (
+        <div className="rowlist">
+          {(d.data ?? []).map((x) => (
+            <div key={x.code} className="rowitem" style={{ padding: "8px 12px" }} data-testid={`dept-${x.code}`}>
+              <span style={{ display: "flex", gap: 8, alignItems: "center", minWidth: 0 }}>
+                <Icon name={x.icon} size={16} /><b>{lang === "ar" ? x.name_ar : x.name_en}</b>
+                <span className="code">{x.code} · {t(`src_${x.source}` as TKey)}</span>
+                {x.builtin && <span className="pill p-none">{t("builtinDept")}</span>}
+              </span>
+              <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                <label className="check" style={{ margin: 0 }}><input type="checkbox" checked={x.active} onChange={(e) => run(supabase.from("departments").update({ active: e.target.checked }).eq("code", x.code))} aria-label={`${t("active")}: ${x.code}`} />{t("active")}</label>
+                {!x.builtin && <button className="iconbtn" onClick={() => remove(x)} aria-label={`${t("delete")}: ${x.code}`}><Icon name="x" size={14} /></button>}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="g3" style={{ marginTop: 10 }}>
+        <Field label={t("deptCode")} error={nf.code && !codeOk ? "a-z, 0-9, _" : undefined}><input className="input" dir="ltr" value={nf.code} onChange={(e) => setNf({ ...nf, code: e.target.value.trim().toLowerCase() })} data-testid="dept-code" /></Field>
+        <Field label={t("deptNameAr")}><input className="input" value={nf.name_ar} onChange={(e) => setNf({ ...nf, name_ar: e.target.value })} data-testid="dept-ar" /></Field>
+        <Field label={t("deptNameEn")}><input className="input" dir="ltr" value={nf.name_en} onChange={(e) => setNf({ ...nf, name_en: e.target.value })} data-testid="dept-en" /></Field>
+      </div>
+      <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
+        <button className="btn pri" disabled={!codeOk || !nf.name_ar.trim() || !nf.name_en.trim()} onClick={add} data-testid="dept-add"><Icon name="plus" size={16} />{t("deptAdd")}</button>
+      </div>
+      {node}
+    </section>
   );
 }

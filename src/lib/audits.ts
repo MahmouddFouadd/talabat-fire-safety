@@ -13,13 +13,15 @@ async function q<T>(p: PromiseLike<{ data: unknown; error: unknown }>): Promise<
 export * from "./auditRules";
 import type { AuditEvent, AuditResult, AuditStatus, AuditTemplate, ChecklistAudit } from "./auditRules";
 
-export interface AuditFilter { status?: AuditStatus | null; store?: string | null; asset?: string | null; mine?: string | null }
+export interface AuditFilter { status?: AuditStatus | null; store?: string | null; asset?: string | null; mine?: string | null; category?: string | null; zone?: string | null }
 export const useChecklistAudits = (f: AuditFilter = {}) => useQuery({
   queryKey: ["checklist-audits", f],
   queryFn: async () => {
     let b = supabase.from("checklist_audits").select("*").order("updated_at", { ascending: false }).limit(300);
     if (f.status) b = b.eq("status", f.status);
     if (f.store) b = b.eq("store_code", f.store);
+    if (f.zone) b = b.eq("zone_id", f.zone);
+    if (f.category) b = b.eq("category", f.category);
     if (f.asset) b = b.eq("asset_id", f.asset);
     if (f.mine) b = b.eq("performed_by", f.mine);
     return q<ChecklistAudit[]>(b);

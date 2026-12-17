@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
 import { useSearchParams, Link } from "react-router-dom";
+import { FilterBar } from "../../components/FilterBar";
+import { useScope } from "../../lib/filters";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Field, Loading, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
@@ -35,10 +37,12 @@ function Registry() {
   const [q, setQ] = useState("");
   const byKey = useMemo(() => new Map((assets.data ?? []).map((a) => [`${a.type_code}-${a.number}`, a])), [assets.data]);
   const acs = (assets.data ?? []).filter((a) => a.type_code === "AC");
+  const scope = useScope(["refrigeration", "ac"]);
   const counts = useMemo(() => {
-    const c = new Map<string, number>(); (all.data ?? []).forEach((a) => c.set(a.store_code, (c.get(a.store_code) ?? 0) + 1)); return c;
-  }, [all.data]);
-  const storeList = (stores.data ?? []).filter((s) => !q || `${s.name} ${s.store_code}`.toLowerCase().includes(q.toLowerCase()));
+    const c = new Map<string, number>();
+    (all.data ?? []).filter((a) => !scope.dept || a.category === scope.dept).forEach((a) => c.set(a.store_code, (c.get(a.store_code) ?? 0) + 1)); return c;
+  }, [all.data, scope.dept]);
+  const storeList = (stores.data ?? []).filter((s) => (!scope.zone || s.zone_id === scope.zone) && (!q || `${s.name} ${s.store_code}`.toLowerCase().includes(q.toLowerCase())));
   const cur = stores.data?.find((s) => s.store_code === store);
 
   async function add(type: AssetType, number: number) {
@@ -51,10 +55,11 @@ function Registry() {
     return (
       <>
         <p className="muted">{t("chooseBranch")}</p>
-        <input className="input" placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 10 }} />
+        <FilterBar sources={["assets"]} store={false} testId="assets-filter" />
+        <input className="input" type="search" aria-label={t("search")} placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 10 }} />
         <div className="pick-list" data-testid="branch-list">
           {storeList.map((s) => (
-            <button key={s.store_code} className="pick-row" style={{ textAlign: "start" }} onClick={() => setParams({ store: s.store_code })}>
+            <button key={s.store_code} className="pick-row" style={{ textAlign: "start" }} onClick={() => setParams(Object.fromEntries(Object.entries({ store: s.store_code, dept: scope.dept, zone: scope.zone }).filter(([, v]) => v)) as Record<string, string>)}>
               <span style={{ minWidth: 0 }}><b>{s.name}</b> <span className="code num">{s.store_code}</span></span>
               <span className={`pill ${counts.get(s.store_code) ? "p-info" : "p-none"}`}>{nf(counts.get(s.store_code) ?? 0)} {t("unitsCount")}</span>
             </button>
@@ -66,7 +71,7 @@ function Registry() {
   return (
     <>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
-        <button className="btn" onClick={() => setParams({})}>{t("back")}</button>
+        <button className="btn" onClick={() => setParams(Object.fromEntries(Object.entries({ dept: scope.dept, zone: scope.zone }).filter(([, v]) => v)) as Record<string, string>)}>{t("back")}</button>
         <h2 style={{ margin: 0 }}>{cur.name} <span className="code num">{cur.store_code}</span></h2>
       </div>
       <p className="code">{t("regHint")}</p>

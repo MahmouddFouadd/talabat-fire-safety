@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { FilterBar } from "../../components/FilterBar";
+import { useScope } from "../../lib/filters";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Field, Kpi, Loading, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
@@ -34,7 +36,8 @@ export default function AuditList() {
   const [sp, setSp] = useSearchParams();
   const status = (sp.get("status") as AuditStatus | null) || null;
   const [qtext, setQ] = useState("");
-  const all = useChecklistAudits({});
+  const scope = useScope(["refrigeration", "ac"]);
+  const all = useChecklistAudits({ category: scope.dept, zone: scope.zone, store: scope.store, asset: scope.asset });
   const list = useMemo(() => {
     const s = qtext.trim().toLowerCase();
     return (all.data ?? []).filter((a) => (!status || a.status === status)
@@ -46,6 +49,7 @@ export default function AuditList() {
   const title = staff?.role === "branch_manager" ? t("branchAudits") : t("checklistAudits");
   return (
     <Shell title={title} actions={canAudit(staff?.role) ? <Link className="btn pri" to="/audits/new" data-testid="new-audit"><Icon name="plus" size={16} />{t("newAudit")}</Link> : undefined}>
+      {staff?.role !== "branch_manager" && <FilterBar sources={["assets"]} testId="audits-filter" />}
       {all.isLoading ? <Loading /> : all.error ? <ErrorBox error={all.error} onRetry={() => all.refetch()} /> : (
         <>
           <div className="grid g4" style={{ marginBottom: 12 }}>

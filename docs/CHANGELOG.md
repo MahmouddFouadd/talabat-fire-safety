@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 1.25.0 — 2026-12-17 (one department filter everywhere)
+- Migration 30: `departments` registry (fire safety, refrigeration, AC, electrical + any the admin adds), admin-managed in Maintenance & Facilities Settings; built-in ones cannot be deleted or re-sourced; every change audit-logged.
+- One shared FilterBar (department → zone → branch, unit chip, active filters, Clear filters) on: Dashboard, Faults, Audits, Due maintenance, Technician performance, Fire issues, Units registry. Values live in the URL (`dept`, `zone`, `store`, `asset`; old `category` / `disc` / `section` links still work), so drill-down links keep the filter. Zone / branch lists come from RLS-limited queries and the filter is applied in the server query.
+- Interval recommendations: none approved — the manufacturer figures found are task intervals (condenser cleaning, filter cleaning), not whole-unit PM intervals. What is needed to settle each type is documented.
+- End-to-end scenario test (SQL 99j): add unit → audit → fault → repair → close request → approve → history → performance. SQL 614 checks.
+
 ## 1.24.0 — 2026-12-17 (backups you can restore, verified deploys)
 - Daily backup now covers the database (schema, public data, logins when encrypted) **and every Storage file** (photos/attachments, with a size + sha256 manifest). Each backup is **restore-tested** in a throw-away Postgres (every table's row count must match) before it is saved. Retention: 14 daily + 12 monthly (database), 35 days (files). LOG.md on the `backups` branch records every run. Failures open a `backup-failed` GitHub issue.
 - Root cause of the 4 failed nights (13–16 Dec): `setup-cli` with `latest` hit the GitHub API rate limit. Supabase CLI pinned to 3.5.0 in backup and deploy workflows.
