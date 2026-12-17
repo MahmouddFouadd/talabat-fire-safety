@@ -204,7 +204,7 @@ export function useCaptureWeeks() {
 }
 
 /** Admin: per-technician fault and service figures for [from, to] (Cairo days), optionally one section. */
-export const useTechPerformance = (from: string, to: string, category: "refrigeration" | "ac" | null) => useQuery({
+export const useTechPerformance = (from: string, to: string, category: string | null) => useQuery({
   queryKey: ["tech-performance", from, to, category],
   queryFn: () => q<TechPerformance>(supabase.rpc("tech_performance", { p_from: from, p_to: to, p_category: category })),
 });

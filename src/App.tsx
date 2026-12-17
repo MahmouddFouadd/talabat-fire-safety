@@ -1,9 +1,10 @@
 import { lazy, Suspense, type ReactNode } from "react";
-import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
+import { HashRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
 import { useAuth } from "./lib/auth";
 import { Loading } from "./components/ui";
 import { MAINT_ROLES, type Role } from "./lib/types";
 import { BUILTIN_PERMS, useMyAccess } from "./lib/access";
+import { assetIdFromQr } from "./lib/labelSpec";
 import Login from "./pages/Login";
 import ChangePassword from "./pages/ChangePassword";
 
@@ -20,6 +21,7 @@ const Audit = lazy(() => import("./pages/admin/Audit"));
 const Assets = lazy(() => import("./pages/admin/Assets"));
 const Weekly = lazy(() => import("./pages/admin/Weekly"));
 const Performance = lazy(() => import("./pages/admin/Performance"));
+const Teams = lazy(() => import("./pages/admin/Teams"));
 const Due = lazy(() => import("./pages/admin/Due"));
 const Labels = lazy(() => import("./pages/admin/Labels"));
 const NotificationMonitor = lazy(() => import("./pages/admin/Notifications"));
@@ -64,6 +66,11 @@ function Only({ roles, perm, children }: { roles: Role[]; perm?: string | string
     : perms.some((p) => mine.has(p) && (staff.role === "custom" || !builtin.includes(p)));
   return ok ? <>{children}</> : <Navigate to={homeOf(staff.role)} replace />;
 }
+/** #/u/<unit id> → the unit page (sign-in and permissions apply there); anything else → home */
+function UnitLink() {
+  const { id } = useParams(); const unit = assetIdFromQr(id ?? "");
+  return <Navigate to={unit ? `/asset/${unit}` : "/"} replace />;
+}
 const AdminOnly = ({ children }: { children: ReactNode }) => <Only roles={["admin"]}>{children}</Only>;
 const FireOnly = ({ children }: { children: ReactNode }) => <Only roles={["admin", "technician"]}>{children}</Only>;
 const MaintOnly = ({ children }: { children: ReactNode }) => <Only roles={MAINT_ROLES}>{children}</Only>;
@@ -95,8 +102,12 @@ export default function App() {
           <Route path="/admin/assets" element={<Only roles={[]} perm={["equipment.catalog", "equipment.register", "equipment.edit", "equipment.activate"]}><Assets /></Only>} />
           <Route path="/admin/weekly" element={<AdminOnly><Weekly /></AdminOnly>} />
           <Route path="/admin/performance" element={<AdminOnly><Performance /></AdminOnly>} />
+          {/* teams: the admin, "team.manage" holders and team leads; each sees only the teams the database lets them read */}
+          <Route path="/teams" element={<Only roles={["admin", "branch_manager", "refrigeration_tech", "ac_tech", "maintenance_manager", "custom"]}><Teams /></Only>} />
           <Route path="/admin/due" element={<AdminOnly><Due /></AdminOnly>} />
-          <Route path="/admin/labels" element={<AdminOnly><Labels /></AdminOnly>} />
+          <Route path="/admin/labels" element={<Only roles={["admin"]} perm="labels.print"><Labels /></Only>} />
+          {/* the permanent QR address opened inside the app (e.g. a link pasted into the app): same unit page */}
+          <Route path="/u/:id" element={<UnitLink />} />
           <Route path="/admin/notifications" element={<AdminOnly><NotificationMonitor /></AdminOnly>} />
           <Route path="/admin/branch/:code" element={<AdminOnly><BranchPage /></AdminOnly>} />
           <Route path="/admin/zone/:id" element={<AdminOnly><ZonePage /></AdminOnly>} />

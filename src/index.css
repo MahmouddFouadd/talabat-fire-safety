@@ -282,6 +282,7 @@ table.t tr.click{cursor:pointer} table.t tr.click:hover td{background:var(--surf
 .overlay{position:fixed;inset:0;background:rgba(10,16,14,.5);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);z-index:60;display:flex;align-items:center;justify-content:center;padding:16px}
 .modal{width:min(560px,100%);max-height:min(88vh,860px);overflow:auto;border-radius:28px;padding:24px;background:var(--bg)!important;border:0!important}
 .modal.wide{width:min(860px,100%)}
+.modal.wide:has(.designer){width:min(1200px,100%)}
 .modal h3{margin:0 0 16px;font-size:19px;font-weight:600}
 .modal .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
 .toasts{position:fixed;inset-inline:0;bottom:calc(24px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;align-items:center;gap:8px;z-index:80;pointer-events:none}
@@ -345,6 +346,8 @@ table.t tr.click{cursor:pointer} table.t tr.click:hover td{background:var(--surf
   .app{grid-template-columns:1fr}
   .rail{display:none} .bn-only{display:grid}
   main.content{padding:12px 16px calc(112px + env(safe-area-inset-bottom,0px))}
+  /* anything scrolled into view (focus, links, find-in-page) stops above the floating bottom bar, never under it */
+  html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
   .top h1{font-size:24px}
   .top .tools{width:100%;margin-inline-start:0}
   .hero,.g2{grid-template-columns:minmax(0,1fr)}
@@ -429,8 +432,46 @@ table.t tr.click{cursor:pointer} table.t tr.click:hover td{background:var(--surf
   .rail,.bnav,.top,.no-print,.toasts{display:none!important}
   .content{padding:0!important;margin:0!important}
   .plates{grid-template-columns:1fr 1fr;gap:6mm}
-  .plate-title b,.plate-title span.big{font-size:30pt} .plate-title span{font-size:15pt}
+  /* QR labels: each sheet is one printed page of the template's size (the @page rule comes with the sheets) */
+  .sheet-scroll{overflow:visible!important;padding:0!important}
+  .label-sheets{display:block!important;gap:0!important}
+  .label-page{margin:0!important;box-shadow:none!important;border:0!important;break-after:page;page-break-after:always}
+  .label-page:last-child{break-after:auto;page-break-after:auto}
 }
+/* label v2: one box per label, elements placed in mm */
+.lbl{box-sizing:border-box;border-style:solid;border-color:#1b1b1b;overflow:hidden;color:#111;font-family:Arial,Helvetica,"Noto Sans Arabic",Tahoma,sans-serif;background:#fff}
+.lbl-plate{background:repeating-linear-gradient(90deg,rgba(255,255,255,.18) 0 1px,rgba(0,0,0,.03) 1px 3px),linear-gradient(135deg,#cfd1d3,#f1f2f3 45%,#c3c5c7);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.lbl-plate .lbl-el img{filter:grayscale(1) contrast(1.2)}
+.lbl-plate .lbl-el svg{outline:0.6mm solid #fff}
+.lbl-in{box-sizing:border-box}
+.lbl-el{box-sizing:border-box}
+.lbl-el.editable{cursor:move;outline:1px dashed rgba(0,120,255,.35);touch-action:none}
+.lbl-el.sel{outline:2px solid #0a6cff}
+.lbl-text[data-overflow="1"]{outline:2px solid #d62828}
+.lbl-handle{position:absolute;inset-inline-end:-5px;bottom:-5px;width:10px;height:10px;background:#0a6cff;border:2px solid #fff;border-radius:2px;cursor:nwse-resize;touch-action:none}
+.designer{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:14px;align-items:start}
+.designer-form{display:grid;gap:8px;min-width:0}
+.designer-sec{border:1px solid var(--line);border-radius:12px;padding:6px 10px}
+.designer-sec summary{cursor:pointer;font-weight:700;padding:4px 0}
+.designer-preview{position:sticky;top:0;min-width:0;display:grid;gap:4px}
+.designer-canvas{background:repeating-conic-gradient(#f2f2f2 0 25%,#fafafa 0 50%) 0 0/16px 16px;border:1px solid var(--line);border-radius:12px;padding:10px;min-height:120px}
+@media (max-width:900px){.designer{grid-template-columns:minmax(0,1fr)}.designer-preview{position:static}}
+@media print{.lbl-el.editable,.lbl-el.sel{outline:0!important}.lbl-handle{display:none!important}.lbl-text[data-overflow="1"]{outline:0!important}}
+/* QR labels at their real size (mm); the preview and the print are the same elements */
+.sheet-scroll{overflow-x:auto;max-width:100%;padding-bottom:6px}
+.label-sheets{display:grid;gap:14px;justify-content:start}
+.label-page{display:grid;box-sizing:border-box;background:#fff;color:#111;box-shadow:0 2px 10px rgba(0,0,0,.18);border:1px solid var(--line);overflow:hidden;align-content:start}
+.label-page .plate,.sheet-scroll>.plate{box-sizing:border-box;aspect-ratio:auto;border-radius:3mm;padding:1.2mm;border-width:.8mm}
+.label-page .plate-in,.sheet-scroll>.plate .plate-in{border-radius:2mm;padding:5% 6% 4%}
+.plate-noborder{border:0!important;background:transparent!important;padding:0!important}
+.label-page .plate-foot img,.sheet-scroll .plate-foot img{height:auto;max-height:12mm;max-width:45%}
+.label-plain{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:2mm;padding:2mm;background:#fff;color:#111;overflow:hidden;font-family:Arial,Helvetica,sans-serif}
+.label-plain.bordered{border:.4mm solid #111;border-radius:1.5mm}
+.label-plain .lp-text{display:grid;gap:.6mm;min-width:0;align-content:center}
+.label-plain .lp-title{font-weight:800;line-height:1.05;overflow-wrap:anywhere}
+.label-plain .lp-sub{font-weight:600;line-height:1.1;overflow-wrap:anywhere}
+.label-plain img{max-height:7mm;width:auto;justify-self:start;filter:grayscale(1)}
+.label-plain svg{flex:none}
 .crumbs{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--ink-3);margin:-4px 0 12px}
 .crumbs a{color:var(--ink-2);text-decoration:underline;text-underline-offset:3px}
 [dir="rtl"] .crumbs>span[aria-hidden]{transform:scaleX(-1);display:inline-block}
@@ -474,3 +515,4 @@ table.t tr.click{cursor:pointer} table.t tr.click:hover td{background:var(--surf
 .filterbar-row .input{width:auto;min-width:0;flex:1 1 150px;max-width:100%;border-radius:999px;box-shadow:var(--shadow-sm);text-overflow:ellipsis}
 .btn.sm{padding:6px 12px;font-size:13px;min-height:32px}
 .btn.ghost{background:transparent;box-shadow:none;border:1px dashed var(--line)}
+.lbl-sec{margin:12px 0 4px;font-weight:700;font-size:13px}
