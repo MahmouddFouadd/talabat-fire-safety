@@ -24,10 +24,16 @@ jobs:
           [ "$live" = "$GITHUB_SHA" ] || { echo "::error::Production is not serving $GITHUB_SHA (live: ${live:-none})"; exit 1; }
       - name: Smoke check
         run: |
-          set -euo pipefail
-          html=$(curl -sf -m 15 "$URL/")
-          js=$(echo "$html" | grep -o 'assets/index-[A-Za-z0-9_-]*\.js' | head -1)
-          [ -n "$js" ] || { echo "::error::index.html has no app script"; exit 1; }
-          curl -sf -m 15 -o /dev/null "$URL/$js"
-          code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/assets/does-not-exist.js"); [ "$code" = 404 ] || { echo "::error::missing asset returned $code"; exit 1; }
+          # the new files can take a minute to reach every edge after version.json does: retry before failing
+          for i in $(seq 1 8); do
+            ok=1
+            html=$(curl -sf -m 15 "$URL/?t=$(date +%s)") || ok=0
+            js=$(echo "${html:-}" | grep -o 'assets/index-[A-Za-z0-9_-]*\.js' | head -1)
+            [ -n "$js" ] || ok=0
+            [ "$ok" = 1 ] && { curl -sf -m 15 -o /dev/null "$URL/$js" || ok=0; }
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/assets/does-not-exist.js"); [ "$code" = 404 ] || ok=0
+            [ "$ok" = 1 ] && break
+            echo "try $i: not ready (script: ${js:-none}, missing asset: $code)"; sleep 15
+          done
+          [ "$ok" = 1 ] || { echo "::error::Production smoke check failed"; exit 1; }
           v=$(curl -sf "$URL/version.json"); echo "### Production OK: $v" >> "$GITHUB_STEP_SUMMARY"
