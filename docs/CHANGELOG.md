@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 1.20.0 — 2026-12-17 (flexible audits, audit templates, audit settings)
+- Technicians (refrigeration / AC) start an audit at any time on any unit in their scope: branch → unit → template → checklist. Answers: OK / problem / N/A, readings (with optional limits — outside = problem), text, choices; per-item note and photos. Save as draft and continue later, or send.
+- Sent audits wait for an admin's review (per template, or always / never from Settings): approve, or return with a reason; the technician fixes and resends. Nobody approves their own audit (optional setting). Every step is in an append-only audit history.
+- A failed item can open a fault on the same unit and branch, linked to the audit (no re-typing); notified to the zone's technicians of the section, the branch manager and the admins.
+- Admin page "Audit templates": build checklists without code (add / remove / reorder items, answer types, photo and note rules, section and unit types, review needed). Old audits keep their own copy of the items. Two starter templates (no invented temperature limits).
+- Settings: audit review mode, drafts, self-review, photos per item, restore defaults (settings only). Every setting is validated by the database before it is saved.
+- Branch managers see their branch's audits; unit history lists the unit's audits; notifications open the audit.
+- Migration 24 (additive). SQL file 99d (75 checks). Migration 05: allowed setting keys widened so re-running the migrations stays possible (no effect where 05 is already applied).
+- Arabic guides: docs/TECHNICIAN_USER_GUIDE_AR.md, MANAGER_USER_GUIDE_AR.md, ADMIN_USER_GUIDE_AR.md, COMPLETE_USER_MANUAL_AR.md, KNOWN_ISSUES_AR.md, FINAL_HANDOFF_AR.md. Read-only production checks: supabase/diagnostics/24_readonly_checks.sql.
+
 ## 1.19.1 — 2026-12-12 (zones of refrigeration / AC technicians from the user form)
 - Fix: a refrigeration or AC technician created with a zone on the Users form did not appear under Equipment → Zone technicians and saw "no zone assigned" (the form saved only the electrical technicians' zone field).
 - Users form: for a refrigeration / AC technician the zone field is now "Zones" — pick one or more; saving writes exactly those zone assignments (added and removed) in the technician's section. The zone limit still applies. The users list shows each technician's zones.
