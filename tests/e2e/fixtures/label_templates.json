@@ -1,0 +1,590 @@
+[
+ {
+  "id": "1b000001-0000-4000-8000-000000000000",
+  "name": "لوحة معدنية (A4)",
+  "is_default": true,
+  "active": true,
+  "spec": {
+   "version": 2,
+   "page": {
+    "preset": "A4",
+    "orientation": "portrait",
+    "w": 210,
+    "h": 297,
+    "margin": {
+     "t": 10,
+     "r": 10,
+     "b": 10,
+     "l": 10
+    },
+    "printer_margin": 4
+   },
+   "label": {
+    "w": 92,
+    "h": 69,
+    "cols": 2,
+    "rows": 3,
+    "gap_x": 6,
+    "gap_y": 6,
+    "padding": 3,
+    "border_mm": 0.8,
+    "radius_mm": 3,
+    "style": "plate"
+   },
+   "dir": "ltr",
+   "lang": "en",
+   "elements": [
+    {
+     "id": "title",
+     "show": true,
+     "x": 2,
+     "y": 2,
+     "w": 82,
+     "h": 18,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 28,
+     "bold": true
+    },
+    {
+     "id": "logo",
+     "show": true,
+     "x": 2,
+     "y": 47,
+     "w": 34,
+     "h": 12,
+     "align_h": "start",
+     "align_v": "bottom"
+    },
+    {
+     "id": "qr",
+     "show": true,
+     "x": 56,
+     "y": 33,
+     "w": 28,
+     "h": 28,
+     "align_h": "start",
+     "align_v": "top"
+    },
+    {
+     "id": "store_code",
+     "show": false,
+     "x": 2,
+     "y": 22,
+     "w": 40,
+     "h": 3,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 9
+    },
+    {
+     "id": "store_name",
+     "show": false,
+     "x": 2,
+     "y": 25,
+     "w": 40,
+     "h": 3,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 9
+    },
+    {
+     "id": "name",
+     "show": false,
+     "x": 2,
+     "y": 28,
+     "w": 40,
+     "h": 3,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 9
+    },
+    {
+     "id": "type",
+     "show": false,
+     "x": 2,
+     "y": 31,
+     "w": 40,
+     "h": 3,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 9
+    },
+    {
+     "id": "number",
+     "show": false,
+     "x": 2,
+     "y": 34,
+     "w": 40,
+     "h": 3,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 9
+    },
+    {
+     "id": "label",
+     "show": false,
+     "x": 2,
+     "y": 37,
+     "w": 40,
+     "h": 3,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 9
+    },
+    {
+     "id": "department",
+     "show": false,
+     "x": 2,
+     "y": 40,
+     "w": 40,
+     "h": 3,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 9
+    }
+   ]
+  }
+ },
+ {
+  "id": "1b000002-0000-4000-8000-000000000000",
+  "name": "A5 أبيض",
+  "is_default": false,
+  "active": true,
+  "spec": {
+   "version": 2,
+   "page": {
+    "preset": "A5",
+    "orientation": "portrait",
+    "w": 148,
+    "h": 210,
+    "margin": {
+     "t": 8,
+     "r": 8,
+     "b": 8,
+     "l": 8
+    },
+    "printer_margin": 4
+   },
+   "label": {
+    "w": 64,
+    "h": 45,
+    "cols": 2,
+    "rows": 4,
+    "gap_x": 4,
+    "gap_y": 4,
+    "padding": 2.5,
+    "border_mm": 0.3,
+    "radius_mm": 1.5,
+    "style": "plain"
+   },
+   "dir": "rtl",
+   "lang": "ar",
+   "elements": [
+    {
+     "id": "qr",
+     "show": true,
+     "x": 29,
+     "y": 5,
+     "w": 30,
+     "h": 30,
+     "align_h": "start",
+     "align_v": "top"
+    },
+    {
+     "id": "label",
+     "show": true,
+     "x": 0,
+     "y": 0,
+     "w": 27,
+     "h": 13.600000000000001,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 15,
+     "bold": true
+    },
+    {
+     "id": "store_name",
+     "show": true,
+     "x": 0,
+     "y": 14.399999999999999,
+     "w": 27,
+     "h": 12,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 9
+    },
+    {
+     "id": "type",
+     "show": true,
+     "x": 0,
+     "y": 27.200000000000003,
+     "w": 27,
+     "h": 12.8,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 9
+    },
+    {
+     "id": "title",
+     "show": false,
+     "x": 0,
+     "y": 0,
+     "w": 27,
+     "h": 4,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 9
+    },
+    {
+     "id": "store_code",
+     "show": false,
+     "x": 0,
+     "y": 0,
+     "w": 27,
+     "h": 4,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 9
+    },
+    {
+     "id": "name",
+     "show": false,
+     "x": 0,
+     "y": 0,
+     "w": 27,
+     "h": 4,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 9
+    },
+    {
+     "id": "number",
+     "show": false,
+     "x": 0,
+     "y": 0,
+     "w": 27,
+     "h": 4,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 9
+    },
+    {
+     "id": "department",
+     "show": false,
+     "x": 0,
+     "y": 0,
+     "w": 27,
+     "h": 4,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 9
+    },
+    {
+     "id": "logo",
+     "show": false,
+     "x": 0,
+     "y": 0,
+     "w": 20,
+     "h": 6,
+     "align_h": "start",
+     "align_v": "top"
+    }
+   ]
+  }
+ },
+ {
+  "id": "1b000003-0000-4000-8000-000000000000",
+  "name": "حراري 100×70",
+  "is_default": false,
+  "active": true,
+  "spec": {
+   "version": 2,
+   "page": {
+    "preset": "custom",
+    "orientation": "portrait",
+    "w": 100,
+    "h": 70,
+    "margin": {
+     "t": 0,
+     "r": 0,
+     "b": 0,
+     "l": 0
+    },
+    "printer_margin": 0
+   },
+   "label": {
+    "w": 100,
+    "h": 70,
+    "cols": 1,
+    "rows": 1,
+    "gap_x": 0,
+    "gap_y": 0,
+    "padding": 3,
+    "border_mm": 0.3,
+    "radius_mm": 1.5,
+    "style": "plain"
+   },
+   "dir": "ltr",
+   "lang": "en",
+   "elements": [
+    {
+     "id": "qr",
+     "show": true,
+     "x": 50,
+     "y": 10,
+     "w": 44,
+     "h": 44,
+     "align_h": "start",
+     "align_v": "top"
+    },
+    {
+     "id": "label",
+     "show": true,
+     "x": 0,
+     "y": 0,
+     "w": 48,
+     "h": 21.76,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 20,
+     "bold": true
+    },
+    {
+     "id": "store_name",
+     "show": true,
+     "x": 0,
+     "y": 23.04,
+     "w": 48,
+     "h": 19.2,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 11
+    },
+    {
+     "id": "type",
+     "show": true,
+     "x": 0,
+     "y": 43.52,
+     "w": 48,
+     "h": 20.48,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 11
+    },
+    {
+     "id": "title",
+     "show": false,
+     "x": 0,
+     "y": 0,
+     "w": 48,
+     "h": 4,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 11
+    },
+    {
+     "id": "store_code",
+     "show": false,
+     "x": 0,
+     "y": 0,
+     "w": 48,
+     "h": 4,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 11
+    },
+    {
+     "id": "name",
+     "show": false,
+     "x": 0,
+     "y": 0,
+     "w": 48,
+     "h": 4,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 11
+    },
+    {
+     "id": "number",
+     "show": false,
+     "x": 0,
+     "y": 0,
+     "w": 48,
+     "h": 4,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 11
+    },
+    {
+     "id": "department",
+     "show": false,
+     "x": 0,
+     "y": 0,
+     "w": 48,
+     "h": 4,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 11
+    },
+    {
+     "id": "logo",
+     "show": false,
+     "x": 0,
+     "y": 0,
+     "w": 20,
+     "h": 6,
+     "align_h": "start",
+     "align_v": "top"
+    }
+   ]
+  }
+ },
+ {
+  "id": "1b000004-0000-4000-8000-000000000000",
+  "name": "حراري صغير 50×30",
+  "is_default": false,
+  "active": true,
+  "spec": {
+   "version": 2,
+   "page": {
+    "preset": "custom",
+    "orientation": "portrait",
+    "w": 50,
+    "h": 30,
+    "margin": {
+     "t": 0,
+     "r": 0,
+     "b": 0,
+     "l": 0
+    },
+    "printer_margin": 0
+   },
+   "label": {
+    "w": 50,
+    "h": 30,
+    "cols": 1,
+    "rows": 1,
+    "gap_x": 0,
+    "gap_y": 0,
+    "padding": 1.5,
+    "border_mm": 0.3,
+    "radius_mm": 1.5,
+    "style": "plain"
+   },
+   "dir": "ltr",
+   "lang": "en",
+   "elements": [
+    {
+     "id": "qr",
+     "show": true,
+     "x": 27,
+     "y": 3.5,
+     "w": 20,
+     "h": 20,
+     "align_h": "start",
+     "align_v": "top"
+    },
+    {
+     "id": "label",
+     "show": true,
+     "x": 0,
+     "y": 0,
+     "w": 25,
+     "h": 9.180000000000001,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 10,
+     "bold": true
+    },
+    {
+     "id": "store_name",
+     "show": true,
+     "x": 0,
+     "y": 9.719999999999999,
+     "w": 25,
+     "h": 8.1,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 6
+    },
+    {
+     "id": "type",
+     "show": true,
+     "x": 0,
+     "y": 18.360000000000003,
+     "w": 25,
+     "h": 8.64,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 6
+    },
+    {
+     "id": "title",
+     "show": false,
+     "x": 0,
+     "y": 0,
+     "w": 25,
+     "h": 4,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 6
+    },
+    {
+     "id": "store_code",
+     "show": false,
+     "x": 0,
+     "y": 0,
+     "w": 25,
+     "h": 4,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 6
+    },
+    {
+     "id": "name",
+     "show": false,
+     "x": 0,
+     "y": 0,
+     "w": 25,
+     "h": 4,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 6
+    },
+    {
+     "id": "number",
+     "show": false,
+     "x": 0,
+     "y": 0,
+     "w": 25,
+     "h": 4,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 6
+    },
+    {
+     "id": "department",
+     "show": false,
+     "x": 0,
+     "y": 0,
+     "w": 25,
+     "h": 4,
+     "align_h": "start",
+     "align_v": "top",
+     "size_pt": 6
+    },
+    {
+     "id": "logo",
+     "show": false,
+     "x": 0,
+     "y": 0,
+     "w": 20,
+     "h": 6,
+     "align_h": "start",
+     "align_v": "top"
+    }
+   ]
+  }
+ }
+]

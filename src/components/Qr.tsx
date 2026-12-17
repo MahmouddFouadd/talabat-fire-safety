@@ -2,7 +2,8 @@ import { useMemo } from "react";
 import qrcode from "qrcode-generator";
 
 /** QR code as plain SVG rectangles (no innerHTML). Error correction M survives scratches on a metal plate. */
-export function Qr({ text, size = 96, label }: { text: string; size?: number; label: string }) {
+/** size: pixels, or any CSS length ("24mm" on printed labels). */
+export function Qr({ text, size = 96, label }: { text: string; size?: number | string; label: string }) {
   const { n, path } = useMemo(() => {
     const q = qrcode(0, "M"); q.addData(text); q.make();
     const c = q.getModuleCount(); let d = "";

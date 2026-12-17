@@ -53,7 +53,7 @@
 | B-04 | الملاحظات (Issues) ودورة حياتها + إسناد | ✅ | `issues.assigned_to`، `admin/Issues.tsx`؛ sql:10 | — | — | هيتدمج في أمر العمل الموحّد (F-01) | — | — |
 | B-05 | إشعارات الحريق | ✅ | m29؛ sql:99h؛ `docs/NOTIFICATIONS_AR.md` | — | — | — | موجودة | — |
 | B-06 | الإنجاز الأسبوعي | ✅ | m16؛ `admin/Weekly.tsx`؛ sql:70 | فلتر القسم في الصفحة | — | — | — | — |
-| B-07 | ملصقات QR | ✅ | `admin/Labels.tsx`، `components/Qr.tsx`؛ e2e | — | — | — | — | — |
+| B-07 | ملصقات QR | ✅ | `admin/Labels.tsx`، `components/Qr.tsx`؛ e2e — **QR دائم (`/u/<id>`)، قوالب، A4/A5/حراري، `labels.print`/`labels.templates` في PR #49 (🔵 Draft: m36؛ sql:99q؛ unit؛ e2e + PDF)** | — | — | — | — | — |
 | B-08 | فحص أوفلاين + طابور إرسال | ✅ | `lib/offline.ts`، `tech/MyStores.tsx`؛ e2e (offline outbox) | — | الإرسال بيعدّي على نفس الـ RPC | — | موجودة | — |
 
 ## C. التبريد والتكييف

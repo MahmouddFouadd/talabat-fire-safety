@@ -22,6 +22,7 @@ jobs:
       - name: End-to-end + responsive tests (Chromium, WebKit/iPhone)
         run: |
           npx playwright install --with-deps chromium webkit
+          sudo apt-get install -y --no-install-recommends poppler-utils   # pdftoppm: the label tests read the QR codes back from the printed PDF
           npx playwright test
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
@@ -76,3 +77,18 @@ jobs:
           psql -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261217000035_team_scope.sql
           psql -v ON_ERROR_STOP=1 -q -f tests/sql/99p_team_scope_tests.sql > /dev/null
           echo "rollback rehearsal 35 passed"
+      - name: Rollback rehearsal for migration 36 (fresh database → blocked while access / data exist → rollback → every older test → re-apply 36 → its tests)
+        env: { PGDATABASE: rollback36 }
+        run: |
+          psql -d postgres -c "create database rollback36"
+          psql -v ON_ERROR_STOP=1 -q -f tests/sql/00_supabase_stub.sql
+          for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$f"; done
+          psql -q -c "update public.label_settings set resolver_url = 'https://qr.example.com'"
+          if psql -v ON_ERROR_STOP=1 -q -f supabase/ops/36_labels_qr_rollback.sql 2> rb.err; then echo "rollback should refuse while saved label data exist"; exit 1; fi
+          grep -q ROLLBACK_BLOCKED rb.err
+          PGOPTIONS="-c app.rollback36_discard=yes" psql -v ON_ERROR_STOP=1 -q -f supabase/ops/36_labels_qr_rollback.sql
+          test "$(psql -Atq -c "select to_regclass('public.label_templates') is null and not exists (select 1 from public.permissions where code like 'labels.%')")" = t
+          for t in tests/sql/[1-9]*.sql; do case "$t" in *99q_*) continue;; esac; psql -v ON_ERROR_STOP=1 -q -f "$t" > /dev/null 2>&1 || { echo "FAILED after rollback: $t"; exit 1; }; done
+          psql -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261217000036_labels_qr.sql
+          psql -v ON_ERROR_STOP=1 -q -f tests/sql/99q_labels_tests.sql > /dev/null
+          echo "rollback rehearsal 36 passed"

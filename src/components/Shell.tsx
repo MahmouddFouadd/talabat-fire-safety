@@ -109,6 +109,7 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
     can("maintenance.plans") && { to: "/plans", key: "secPlans", icon: "timeline" },
     can("audits.templates") && { to: "/admin/audit-templates", key: "auditTemplates", icon: "audit" },
     (can("team.manage") || leads) && { to: "/teams", key: "tm_teams", icon: "staff" },
+    can("labels.print") && { to: "/admin/labels", key: "labels", icon: "qr" },
   ] as (Item | false)[]).filter((x): x is Item => !!x);
   const base = isAdmin ? ADMIN : staff?.role === "technician" || !staff ? TECH : maintNav(staff.role, can);
   const items = [...base.filter((i) => i.to !== "/inbox"), ...granted.filter((g) => !base.some((b) => b.to === g.to)), ...base.filter((i) => i.to === "/inbox")];
