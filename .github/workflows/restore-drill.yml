@@ -1,0 +1,39 @@
+name: Restore drill (latest saved backup → throw-away database)
+# Monthly (and on demand): takes the newest backup from the `backups` branch, checks its SHA256SUMS, decrypts it and
+# restores it into a throw-away Postgres built from the repo's migrations, then compares every table's row count.
+# Never touches production. Opens a "backup-failed" issue if the saved backup cannot be restored.
+on:
+  schedule:
+    - cron: "0 3 1 * *"     # 1st of every month, 05:00 Cairo
+  workflow_dispatch:
+permissions: { contents: read, issues: write }
+jobs:
+  drill:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env: { PGHOST: localhost, PGUSER: postgres, PGPASSWORD: postgres, BACKUP_PASSPHRASE: "${{ secrets.BACKUP_PASSPHRASE }}" }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: { ref: backups, path: bk }
+      - name: Restore the newest daily backup
+        run: |
+          set -euo pipefail
+          d=$(ls -1d bk/daily/*/ | sort | tail -1); echo "backup: $d"; cd "$d"
+          sha256sum -c SHA256SUMS.txt --ignore-missing
+          for f in *.gpg; do [ -e "$f" ] || continue; gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" -o "${f%.gpg}" -d "$f"; done
+          gunzip -kf data.sql.gz
+          cd "$GITHUB_WORKSPACE" && bash scripts/backup/restore_check.sh "$d/data.sql" "$d/counts.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Alert on failure
+        if: failure()
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: |
+          gh label create backup-failed --color B60205 -R "${{ github.repository }}" 2>/dev/null || true
+          gh issue create -R "${{ github.repository }}" --label backup-failed -t "Restore drill failed" \
+            -b "The saved backup could not be restored: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

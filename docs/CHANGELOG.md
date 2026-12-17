@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 1.24.0 — 2026-12-17 (backups you can restore, verified deploys)
+- Daily backup now covers the database (schema, public data, logins when encrypted) **and every Storage file** (photos/attachments, with a size + sha256 manifest). Each backup is **restore-tested** in a throw-away Postgres (every table's row count must match) before it is saved. Retention: 14 daily + 12 monthly (database), 35 days (files). LOG.md on the `backups` branch records every run. Failures open a `backup-failed` GitHub issue.
+- Root cause of the 4 failed nights (13–16 Dec): `setup-cli` with `latest` hit the GitHub API rate limit. Supabase CLI pinned to 3.5.0 in backup and deploy workflows.
+- New monthly *Restore drill* of the newest saved backup. Scripts: scripts/backup/*.sh. Arabic guide: docs/BACKUP_RESTORE_AR.md.
+- Every build carries its identity (`/version.json`: version, commit, time; shown under the menu). New *Verify production deploy* workflow waits until production serves the pushed commit and smoke-checks it. The unused Cloudflare Pages workflow was removed (production deploys only through Cloudflare Workers Builds).
+
 ## 1.23.0 — 2026-12-17 (fire-safety notifications)
 - Migration 29: fire-safety issues now notify. A new issue (from the weekly inspection) → every admin + the fire technicians covering the branch; a status change / assignment → admins, the finder, the assignee and the branch's technicians. The actor is never notified of their own action. Additive (one nullable column `notifications.issue_id`, wider kind check, two triggers).
 - Fire technicians get the bell and the notifications page; an issue notification opens the branch (technician) or the branch's issues (admin).

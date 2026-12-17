@@ -1,16 +1,29 @@
-name: Daily database backup
-# Every day: dump the Supabase database and store it on the `backups` branch of this (private) repo.
-# The branch always holds ONE commit — each run replaces yesterday's backup (force-push), as requested.
-# PIN hashes (staff_pins) are never included. Set the BACKUP_PASSPHRASE secret to encrypt the files (recommended).
+name: Daily backup (database + files) with restore test
+# Every day at 03:00 Cairo:
+#   1. dump the database (schema + public data; logins too when encrypted) and record every table's row count
+#   2. download every file in Supabase Storage (photos, attachments) with a size + sha256 manifest
+#   3. RESTORE TEST: load the data into a throw-away Postgres built from the repo's migrations and compare every
+#      table's row count; re-check every file against the manifest. A backup that cannot be restored fails the run.
+#   4. only then publish: database files to the `backups` branch (14 daily + 12 monthly kept), files archive as a
+#      workflow artifact (35 days) with its manifest on the branch, one line appended to LOG.md
+#   5. on any failure: open (or comment on) a GitHub issue labelled "backup-failed" so it is not missed
+# Reads production only. Never writes to Supabase. PIN hashes (staff_pins) are never included.
 on:
   schedule:
     - cron: "0 1 * * *"     # 01:00 UTC = 03:00 Cairo
   workflow_dispatch:
-permissions: { contents: write }
+permissions: { contents: write, issues: write }
 concurrency: { group: backup, cancel-in-progress: false }
 jobs:
   backup:
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
@@ -19,43 +32,104 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
-        with: { version: latest }
+        with: { version: 3.5.0 }   # pinned: "latest" asks the GitHub API and failed 4 nights in a row on rate limits
+      - name: Check secrets
+        run: |
+          [ -n "$SUPABASE_ACCESS_TOKEN" ] || { echo "::error::Secret SUPABASE_ACCESS_TOKEN is missing"; exit 1; }
+          [ -n "$SUPABASE_DB_PASSWORD" ] || { echo "::error::Secret SUPABASE_DB_PASSWORD is missing"; exit 1; }
+          [ -n "$BACKUP_PASSPHRASE" ] || echo "::warning::BACKUP_PASSPHRASE not set — files are stored unencrypted and logins are not included."
       - name: Link project
         run: supabase link --project-ref "$PROJECT_REF" -p "$SUPABASE_DB_PASSWORD"
-      - name: Dump schema + data
+
+      - name: 1. Dump database + row counts
         run: |
           set -euo pipefail
           mkdir -p out
+          q() { curl -sf -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
+                  -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" -d "$(jq -n --arg q "$1" '{query:$q}')"; }
           supabase db dump --linked -f out/schema.sql
           supabase db dump --linked --data-only --use-copy -s public -x public.staff_pins -f out/data.sql
-          # sanity: the dump must contain the core tables, else fail instead of overwriting a good backup
-          for tbl in stores staff store_equipment inspections issues; do grep -Eq "\"?public\"?\.\"?$tbl\"?" out/data.sql || { echo "::error::$tbl missing from dump"; exit 1; }; done
-          gzip -9 out/schema.sql out/data.sql
-          ls -la out
-      - name: Encrypt (if BACKUP_PASSPHRASE is set)
+          if [ -n "$BACKUP_PASSPHRASE" ]; then   # logins (password hashes) only ever leave encrypted
+            supabase db dump --linked --data-only --use-copy -s auth -f out/auth.sql
+          fi
+          q "select json_object_agg(table_name, n) as c from (select table_name, (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from public.%I', table_name), false, true, '')))[1]::text::bigint as n from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE') x" \
+            | jq '.[0].c' > out/counts.json
+          q "select version from supabase_migrations.schema_migrations order by version desc limit 1" | jq -r '.[0].version' > out/migration.txt
+          for tbl in stores staff store_equipment inspections issues assets; do grep -Eq "\"?public\"?\.\"?$tbl\"?" out/data.sql || { echo "::error::$tbl missing from dump"; exit 1; }; done
+          echo "tables: $(jq length out/counts.json), rows: $(jq '[.[]] | add' out/counts.json), last migration: $(cat out/migration.txt)"
+
+      - name: 2. Download Storage files (photos, attachments)
         run: |
           set -euo pipefail
+          SERVICE_KEY=$(supabase projects api-keys --project-ref "$PROJECT_REF" -o json | jq -r '.[] | select(.name=="service_role") | .api_key')
+          [ -n "$SERVICE_KEY" ] && [ "$SERVICE_KEY" != "null" ] || { echo "::error::Could not read the service_role key"; exit 1; }
+          echo "::add-mask::$SERVICE_KEY"
+          SERVICE_KEY="$SERVICE_KEY" bash scripts/backup/storage_backup.sh storage
+          tar -C storage -czf out/storage.tar.gz files MANIFEST.tsv
+          cp storage/MANIFEST.tsv out/storage-MANIFEST.tsv
+
+      - name: 3. Restore test (throw-away Postgres, never production)
+        env: { PGHOST: localhost, PGUSER: postgres, PGPASSWORD: postgres }
+        run: |
+          set -euo pipefail
+          bash scripts/backup/restore_check.sh out/data.sql out/counts.json | tee restore.txt
+          mkdir -p check && tar -C check -xzf out/storage.tar.gz && bash scripts/backup/storage_verify.sh check | tee -a restore.txt
+
+      - name: 4. Encrypt
+        run: |
+          set -euo pipefail
+          gzip -9 out/schema.sql out/data.sql; [ -f out/auth.sql ] && gzip -9 out/auth.sql
           if [ -n "$BACKUP_PASSPHRASE" ]; then
             for f in out/*.gz; do gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" --symmetric --cipher-algo AES256 -o "$f.gpg" "$f" && rm "$f"; done
             echo "ENCRYPTED=yes" >> "$GITHUB_ENV"
           else
-            echo "::warning::BACKUP_PASSPHRASE not set — backup is stored unencrypted in this private repo."
             echo "ENCRYPTED=no" >> "$GITHUB_ENV"
           fi
-      - name: Replace the backups branch with today's backup
+          (cd out && sha256sum * > SHA256SUMS.txt) && ls -la out
+
+      - name: 5a. Files archive → artifact (35 days)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: storage-${{ github.run_id }}
+          path: out/storage.tar.gz*
+          retention-days: 35
+          if-no-files-found: error
+
+      - name: 5b. Database files → backups branch (14 daily + 12 monthly)
         run: |
           set -euo pipefail
-          STAMP=$(TZ=Africa/Cairo date '+%Y-%m-%d %H:%M')
-          mkdir pub && cp out/* pub/ && cd pub
+          DAY=$(TZ=Africa/Cairo date +%F); MONTH=${DAY%-*}; STAMP=$(TZ=Africa/Cairo date '+%Y-%m-%d %H:%M')
+          git config --global user.name "backup-bot"; git config --global user.email "backup-bot@users.noreply.github.com"
+          REPO="https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          mkdir pub && cd pub
+          if git clone -q --depth 1 -b backups "$REPO" prev 2>/dev/null; then cp -r prev/daily prev/monthly prev/LOG.md . 2>/dev/null || true; rm -rf prev; fi
+          mkdir -p "daily/$DAY"
+          cp ../out/* "daily/$DAY/" && rm -f "daily/$DAY"/storage.tar.gz*
+          [ -d "monthly/$MONTH" ] || { mkdir -p "monthly/$MONTH" && cp "daily/$DAY"/* "monthly/$MONTH/"; }
+          ls -1d daily/*/ 2>/dev/null | sort | head -n -14 | xargs -r rm -rf      # keep the last 14 days
+          ls -1d monthly/*/ 2>/dev/null | sort | head -n -12 | xargs -r rm -rf    # keep the last 12 months
+          ROWS=$(jq '[.[]] | add' ../out/counts.json); FILES=$(wc -l < ../out/storage-MANIFEST.tsv)
+          [ -f LOG.md ] || printf '# Backup log\n\n| date (Cairo) | result | rows | files | last migration | encrypted | run |\n|---|---|---|---|---|---|---|\n' > LOG.md
+          echo "| $STAMP | ✅ restore-tested | $ROWS | $FILES | $(cat ../out/migration.txt) | $ENCRYPTED | [${{ github.run_id }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) |" >> LOG.md
           cat > README.md <<MD
-          # Database backup — $STAMP (Cairo)
-          Encrypted: $ENCRYPTED · Project: $PROJECT_REF
-          Files: schema.sql.gz, data.sql.gz$( [ "$ENCRYPTED" = yes ] && echo " (each .gpg, AES-256)" )
-          Restore steps: docs/BACKUP_RESTORE.md on the main branch.
+          # Backups — latest $STAMP (Cairo)
+          - daily/: last 14 days · monthly/: first backup of each of the last 12 months
+          - each folder: schema, data$( [ "$ENCRYPTED" = yes ] && echo ", auth (logins)" ), counts.json, migration.txt, storage-MANIFEST.tsv, SHA256SUMS.txt
+          - photos/attachments: workflow artifact "storage-<run id>" (35 days) — see LOG.md for the run
+          - every backup listed in LOG.md passed a restore test before it was saved
+          - how to restore: docs/BACKUP_RESTORE_AR.md on main
           MD
-          sha256sum * > SHA256SUMS.txt
-          git init -q -b backups
-          git config user.name "backup-bot" && git config user.email "backup-bot@users.noreply.github.com"
-          git add -A && git commit -qm "backup $STAMP"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" backups:backups
-          echo "### Backup saved ($STAMP, encrypted: $ENCRYPTED)" >> "$GITHUB_STEP_SUMMARY"
+          git init -q -b backups && git add -A && git commit -qm "backup $STAMP"
+          git push -f "$REPO" backups:backups
+          { echo "### Backup $STAMP — restore-tested ✅"; echo; cat ../restore.txt; echo; echo "rows: $ROWS · files: $FILES · encrypted: $ENCRYPTED"; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Alert on failure
+        if: failure()
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: |
+          RUN="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          gh label create backup-failed --color B60205 --description "Daily backup failed" -R "${{ github.repository }}" 2>/dev/null || true
+          n=$(gh issue list -R "${{ github.repository }}" --label backup-failed --state open --json number -q '.[0].number')
+          if [ -n "$n" ]; then gh issue comment "$n" -R "${{ github.repository }}" -b "Failed again: $RUN"
+          else gh issue create -R "${{ github.repository }}" --label backup-failed -t "Daily backup failed" \
+                 -b "The daily backup or its restore test failed: $RUN — the previous good backup is still on the backups branch. Close this issue once a run succeeds."; fi

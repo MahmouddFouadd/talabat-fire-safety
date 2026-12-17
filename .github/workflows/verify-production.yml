@@ -1,0 +1,33 @@
+name: Verify production deploy
+# Production web is deployed by Cloudflare Workers Builds (Git integration) on every push to main — this workflow
+# does not deploy anything. It waits until the live site reports this exact commit (GET /version.json), then checks
+# the page and its script load. Fails (red X on the commit) if production is not running the latest main.
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: verify-production, cancel-in-progress: true }
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env: { URL: "${{ vars.PRODUCTION_URL || 'https://talabat-maintenan.mafsm1133.workers.dev' }}" }
+    steps:
+      - name: Wait for the live site to serve this commit
+        run: |
+          for i in $(seq 1 40); do
+            live=$(curl -s -m 15 "$URL/version.json?t=$(date +%s)" | jq -r '.commit // empty' || true)
+            echo "try $i: live=${live:-none} want=$GITHUB_SHA"
+            [ "$live" = "$GITHUB_SHA" ] && break
+            sleep 30
+          done
+          [ "$live" = "$GITHUB_SHA" ] || { echo "::error::Production is not serving $GITHUB_SHA (live: ${live:-none})"; exit 1; }
+      - name: Smoke check
+        run: |
+          set -euo pipefail
+          html=$(curl -sf -m 15 "$URL/")
+          js=$(echo "$html" | grep -o 'assets/index-[A-Za-z0-9_-]*\.js' | head -1)
+          [ -n "$js" ] || { echo "::error::index.html has no app script"; exit 1; }
+          curl -sf -m 15 -o /dev/null "$URL/$js"
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/assets/does-not-exist.js"); [ "$code" = 404 ] || { echo "::error::missing asset returned $code"; exit 1; }
+          v=$(curl -sf "$URL/version.json"); echo "### Production OK: $v" >> "$GITHUB_STEP_SUMMARY"
