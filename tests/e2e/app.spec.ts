@@ -1160,6 +1160,8 @@ test("maintenance manager: own overview, scope only, no admin pages", async ({ p
   await expect(page.getByTestId("my-team")).toContainText("Karim");
   await noHorizontalOverflow(page);
   await page.screenshot({ path: `test-results/shots/${info.project.name}-mm-home.png`, fullPage: true });
+  await page.goto("./#/performance");                                                       // the performance report, scoped by the database
+  await expect(page.locator("main h1")).toContainText("أداء الفنيين");
   await page.goto("./#/admin/maintenance-settings");
   await expect(page).toHaveURL(/#\/m$/);                                                  // admin pages send the manager home
   await page.goto("./#/admin/staff");

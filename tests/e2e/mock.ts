@@ -225,7 +225,7 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
         return json({ id: "f0000001-0000-4000-8000-000000000000", code: ac ? "AC-261212-NEW01" : "RF-261212-NEW01", replayed: false, notified: ac ? 2 : 3 });
       }
       if (fn === "tech_performance") {
-        if (me_(uid)?.role !== "admin") return json({ code: "P0001", message: "NOT_AUTHORIZED" }, 400);
+        if (me_(uid)?.role !== "admin" && me_(uid)?.role !== "maintenance_manager") return json({ code: "P0001", message: "NOT_AUTHORIZED" }, 400);
         if (missingRpc.has(fn)) return json({ code: "PGRST202", message: "Could not find the function public.tech_performance" }, 404);
         const b = rpcCalls[rpcCalls.length - 1].body as { p_from: string; p_to: string; p_category: string | null };
         if (b.p_from > b.p_to) return json({ code: "P0001", message: "INVALID_RANGE" }, 400);

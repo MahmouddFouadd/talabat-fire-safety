@@ -98,6 +98,7 @@ export default function App() {
           <Route path="/admin/audit-templates" element={<AdminOnly><AuditTemplates /></AdminOnly>} />
           <Route path="/admin/maintenance-settings" element={<AdminOnly><MaintenanceSettings /></AdminOnly>} />
           <Route path="/due" element={<Only roles={["admin", "maintenance_manager"]}><Due /></Only>} />
+          <Route path="/performance" element={<Only roles={["admin", "maintenance_manager"]}><Performance /></Only>} />
           <Route path="/inbox" element={<MaintOrAdmin><Inbox /></MaintOrAdmin>} />
           <Route path="*" element={<Navigate to={home} replace />} />
         </Routes>

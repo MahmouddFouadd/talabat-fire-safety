@@ -69,7 +69,7 @@ update public.staff set role = 'admin' where auth_user_id = auth.uid();
 select pg_temp.must_fail($$select public.save_maintenance_plan('{"type_code":"RE","interval_value":7,"approved":true}')$$, 'NOT_AUTHORIZED', 'manager cannot change maintenance plans');
 select pg_temp.must_fail($$select public.admin_set_store_active('RA1', false, 'x')$$, 'NOT_AUTHORIZED', 'manager cannot switch branches off');
 select pg_temp.must_fail($$select public.admin_reset_settings(null)$$, 'NOT_AUTHORIZED', 'manager cannot reset settings');
-select pg_temp.must_fail($$select public.tech_performance(current_date - 7, current_date, null)$$, 'NOT_AUTHORIZED', 'admin reports stay admin-only');
+-- (managers may read the performance report inside their scope: migration 28, checked at the end of this file)
 reset role;
 select pg_temp.expect((select value = '"manager"' from public.app_settings where key = 'fault_close_policy') and
   (select role::text = 'maintenance_manager' from public.staff where legacy_code = 'MM1'), 'the manager''s write attempts changed nothing (role, settings)');
@@ -268,3 +268,26 @@ select pg_temp.expect((select count(*) > 0 from public.maintenance_due('refriger
 reset role;
 select pg_temp.expect((select count(*) = 2 from public.audit_logs where entity = 'stores' and entity_id = 'RA2' and action in ('store_activated', 'store_deactivated')
   and detail->>'reason' is not null and actor_staff is not null), 'both changes are audit-logged with who and why');
+
+-- ── migration 28: the performance report for managers, inside their scope only ──
+select pg_temp.as_user(:'ADMIN');
+set role authenticated;
+select jsonb_array_length(public.tech_performance(public.cairo_today() - 30, public.cairo_today(), null)->'techs') as n_admin \gset
+reset role;
+select pg_temp.as_user(:'MM1');
+set role authenticated;
+select public.tech_performance(public.cairo_today() - 30, public.cairo_today(), null) as perf \gset
+select pg_temp.expect((select bool_and(e->>'discipline' = 'refrigeration') and count(*) > 0 and count(*) < :n_admin from jsonb_array_elements(:'perf'::jsonb->'techs') e),
+  'manager sees the report for their own technicians only (refrigeration, zone A) — fewer than the admin');
+select pg_temp.expect((select count(*) = 0 from jsonb_array_elements(:'perf'::jsonb->'techs') e join public.staff s on s.id = (e->>'staff_id')::uuid
+  where s.legacy_code in ('RF3', 'AC1')), 'technicians outside the scope (zone B, AC) are not in the manager''s report');
+select pg_temp.expect((select coalesce(sum((e->>'resolved')::int), 0) = (select count(distinct x.fault_id) from public.asset_fault_events x
+    join public.asset_faults f on f.id = x.fault_id where x.kind = 'status' and x.to_status in ('resolved', 'pending_close') and f.store_code <> 'RA2'
+    and x.at >= (public.cairo_today() - 30)::timestamp at time zone 'Africa/Cairo'
+    and x.actor_id in (select (e2->>'staff_id')::uuid from jsonb_array_elements(:'perf'::jsonb->'techs') e2) and f.store_code in ('RA1'))
+  from jsonb_array_elements(:'perf'::jsonb->'techs') e), 'figures count only work on units in scope (denied branch RA2 excluded)');
+reset role;
+select pg_temp.as_user(:'RF1');
+set role authenticated;
+select pg_temp.must_fail($$select public.tech_performance(current_date - 7, current_date, null)$$, 'NOT_AUTHORIZED', 'technicians still cannot read the report');
+reset role;

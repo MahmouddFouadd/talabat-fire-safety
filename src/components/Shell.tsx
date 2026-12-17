@@ -47,7 +47,8 @@ function maintNav(role: Role): Item[] {
   ];
   if (role === "maintenance_manager") return [
     { to: "/m", key: "managerHome", icon: "dashboard" }, { to: "/faults", key: "fridgeFaults", icon: "wrench" },
-    { to: "/audits", key: "checklistAudits", icon: "inspections" }, { to: "/due", key: "w_maintDue", icon: "timeline" }, { to: "/inbox", key: "notifications", icon: "bell" },
+    { to: "/audits", key: "checklistAudits", icon: "inspections" }, { to: "/due", key: "w_maintDue", icon: "timeline" },
+    { to: "/performance", key: "techPerformance", icon: "reports" }, { to: "/inbox", key: "notifications", icon: "bell" },
   ];
   if (role === "refrigeration_tech") return [
     { to: "/m", key: "myZone", icon: "fridge" }, { to: "/audits", key: "checklistAudits", icon: "inspections" }, { to: "/faults", key: "rfFaults", icon: "wrench" }, { to: "/inbox", key: "notifications", icon: "bell" },
