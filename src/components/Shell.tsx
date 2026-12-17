@@ -103,6 +103,7 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
     (can("equipment.register") || can("equipment.edit") || can("equipment.activate") || can("equipment.catalog")) && { to: "/admin/assets", key: "maintEquipment", icon: "fridge" },
     can("maintenance.plans") && { to: "/plans", key: "secPlans", icon: "timeline" },
     can("audits.templates") && { to: "/admin/audit-templates", key: "auditTemplates", icon: "audit" },
+    can("labels.print") && { to: "/admin/labels", key: "labels", icon: "qr" },
   ] as (Item | false)[]).filter((x): x is Item => !!x);
   const base = isAdmin ? ADMIN : staff?.role === "technician" || !staff ? TECH : maintNav(staff.role, can);
   const items = [...base.filter((i) => i.to !== "/inbox"), ...granted.filter((g) => !base.some((b) => b.to === g.to)), ...base.filter((i) => i.to === "/inbox")];

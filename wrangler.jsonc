@@ -3,14 +3,17 @@
 {
   "name": "talabat-maintenan",
   "compatibility_date": "2026-11-01",
-  // Tiny Worker that only handles /assets/*: a missing JS/CSS file returns 404 instead of index.html.
+  // Tiny Worker for /assets/* (a missing JS/CSS file returns 404 instead of index.html) and /u/<unit id>
+  // (the permanent QR address: redirects to the app's unit page; APP_URL = the app's address, empty = same address).
   "main": "./worker/index.js",
+  // APP_URL is set in the Cloudflare dashboard (Worker → Settings → Variables); keep it on every deploy.
+  "keep_vars": true,
   // Non-production branches deploy with "npx wrangler preview", which requires this block (empty is fine).
   "previews": {},
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/assets/*"]
+    "run_worker_first": ["/assets/*", "/u/*"]
   }
 }

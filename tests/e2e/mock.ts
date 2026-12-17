@@ -137,7 +137,7 @@ function applyFilters(rows: Record<string, unknown>[], params: URLSearchParams, 
         || (table === "asset_faults" ? deptOfType(String(r.type_code)) === scope.category : r.category === undefined || r.category === scope.category))
         // "assigned to them only": a custom user sees the faults assigned to them
         && (table !== "asset_faults" || me.role !== "custom" || r.assigned_to === me.id));
-    else if (!["zones", "departments", "asset_types", "permissions", "access_roles", "app_settings", "equipment_types", "notifications", "asset_fault_events", "asset_photos", "maintenance_plans", "dashboard_layouts",
+    else if (!["zones", "departments", "asset_types", "permissions", "label_templates", "label_settings", "access_roles", "app_settings", "equipment_types", "notifications", "asset_fault_events", "asset_photos", "maintenance_plans", "dashboard_layouts",
       "audit_templates", "checklist_audit_events"].includes(table)) out = [];
   }
   if (table === "notifications") {
@@ -251,6 +251,26 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
           .map((x) => ({ staff_id: x.id, full_name: x.full_name, role: x.role, active: x.active, zones: ["Zone 1"] })));
       }
       if (fn === "admin_reset_settings") return json(4);
+      // QR labels (migration 36): label data in the caller's scope, templates through RPCs
+      if (fn === "label_data" || fn === "save_label_template" || fn === "archive_label_template") {
+        if (missingRpc.has(fn)) return json({ code: "PGRST202", message: `Could not find the function public.${fn}` }, 404);
+        const me = me_(uid)!; const b = rpcCalls[rpcCalls.length - 1].body as Row;
+        const perms = permsOverride[who] ?? (me.role === "custom" ? (fx("role_permissions") as Row[]).map((x) => String(x.permission)) : []);
+        const need = fn === "label_data" ? "labels.print" : "labels.templates";
+        if (me.role !== "admin" && !perms.includes(need)) return json({ code: "P0001", message: "NOT_AUTHORIZED" }, 400);
+        if (fn !== "label_data") {
+          if (String((b.p as Row)?.reason ?? "").trim().length < 3) return json({ code: "P0001", message: "REASON_REQUIRED" }, 400);
+          return json(fn === "save_label_template" ? (b.p as Row).id ?? "1b000009-0000-4000-8000-000000000000" : null);
+        }
+        const scope = me.role === "admin" ? null : maintScope(uid);
+        const stores = fx("stores") as Row[]; const types = fx("asset_types") as Row[];
+        const units = (fx("assets") as Row[]).filter((a) => a.active && (!b.p_store || a.store_code === b.p_store)
+            && (!scope || (scope.stores.has(String(a.store_code)) && (!scope.category || a.category === scope.category))))
+          .map((a) => ({ id: a.id, store_code: a.store_code, store_name: stores.find((x) => x.store_code === a.store_code)?.name ?? a.store_code, category: a.category,
+            type_code: a.type_code, number: a.number, label: a.label, name: a.name ?? null,
+            type_name_ar: types.find((x) => x.code === a.type_code)?.name_ar ?? null, type_name_en: types.find((x) => x.code === a.type_code)?.name_en ?? null }));
+        return json({ resolver: (fx("label_settings") as Row[])[0].resolver_url, units });
+      }
       // roles, permissions and scopes (migration 33)
       if (fn === "my_access") {
         if (missingRpc.has(fn)) return json({ code: "PGRST202", message: "Could not find the function public.my_access" }, 404);

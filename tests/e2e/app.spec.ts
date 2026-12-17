@@ -503,13 +503,130 @@ test("admin prints equipment plates with a QR that opens the unit history", asyn
     return Array.from(g.getImageData(0, 0, n, n).data);
   });
   const decoded = jsQR(Uint8ClampedArray.from(px), 300, 300);
-  expect(decoded?.data).toMatch(/#\/asset\/a0000001-0000-4000-8000-000000000000$/);
+  // the permanent address: resolver + /u/<unit id> only (no branch, number or name), from the server's label data
+  expect(decoded?.data).toBe("https://talabat-maintenan.mafsm1133.workers.dev/u/a0000001-0000-4000-8000-000000000000");
   await expect(page.getByTestId("print")).toContainText("9");
   await page.getByRole("button", { name: "RE-3" }).click();                                    // leave one unit out of the print
   await expect(page.getByTestId("plate-RE-3")).toHaveCount(0);
   await expect(page.getByTestId("print")).toContainText("8");
   await noHorizontalOverflow(page);
   await page.screenshot({ path: `test-results/shots/${info.project.name}-admin-labels.png`, fullPage: true });
+});
+
+/** page sizes (mm) of a PDF printed by Chromium */
+function pdfPageSizes(pdf: Buffer) {
+  return [...pdf.toString("latin1").matchAll(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/g)].map((m) => [Number(m[1]) * 25.4 / 72, Number(m[2]) * 25.4 / 72]);
+}
+async function decodeQr(el: import("@playwright/test").Locator) {
+  const px = await el.evaluate(async (svg) => {
+    const img = new Image(); const n = 300;
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+    await img.decode();
+    const c = document.createElement("canvas"); c.width = n; c.height = n;
+    const g = c.getContext("2d")!; g.fillStyle = "#fff"; g.fillRect(0, 0, n, n); g.drawImage(img, 0, 0, n, n);
+    return Array.from(g.getImageData(0, 0, n, n).data);
+  });
+  return jsQR(Uint8ClampedArray.from(px), 300, 300)?.data ?? null;
+}
+
+test("QR labels print at the template's real size: A4, A5 and thermal; pages = ceil(units / (rows × columns))", async ({ page, browserName }, info) => {
+  test.skip(browserName !== "chromium", "PDF output is Chromium-only");
+  await login(page, "admin");
+  await page.goto("./#/admin/labels?store=DS5");
+  await expect(page.getByTestId("label-page")).toHaveCount(2);                          // 9 units, 2 × 3 per A4 page
+  await expect(page.getByTestId("label-summary")).toContainText("9");
+  const cases: [string, number, number, number][] = [
+    ["1b000001-0000-4000-8000-000000000000", 210, 297, 2],                               // A4 steel plates, 6 per page
+    ["1b000002-0000-4000-8000-000000000000", 148, 210, 2],                               // A5, 8 per page
+    ["1b000003-0000-4000-8000-000000000000", 100, 70, 9],                                // thermal 100 × 70 mm, one per page
+  ];
+  for (const [id, w, h, pages] of cases) {
+    await page.getByTestId("label-template").selectOption(id);
+    await expect(page.getByTestId("label-page")).toHaveCount(pages);
+    await page.emulateMedia({ media: "print" });
+    // every label sits inside its page: nothing overflows, so no label is split between two pages
+    const fits = await page.getByTestId("label-page").evaluateAll((ps) => ps.every((p) => p.scrollHeight <= p.clientHeight + 1 && p.scrollWidth <= p.clientWidth + 1));
+    expect(fits, id).toBe(true);
+    const first = page.getByTestId("label-page").first().locator("[data-testid^='plate-']").first();
+    expect(await decodeQr(first.locator("svg")), id).toMatch(/^https:\/\/talabat-maintenan\.mafsm1133\.workers\.dev\/u\/[0-9a-f-]{36}$/);
+    const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true });
+    const sizes = pdfPageSizes(pdf);
+    expect(sizes.length, id).toBe(pages);
+    for (const [pw, ph] of sizes) { expect(Math.abs(pw - w), `${id} width ${pw}`).toBeLessThan(0.5); expect(Math.abs(ph - h), `${id} height ${ph}`).toBeLessThan(0.5); }
+    await page.emulateMedia({ media: "screen" });
+  }
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-labels-thermal.png`, fullPage: true });
+});
+
+test("label designer: sizes checked like the database, saved through the RPC with a reason; a printer cannot design", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("./#/admin/labels?store=DS5");
+  await page.getByTestId("tpl-new").click();
+  const d = page.getByTestId("label-designer");
+  await page.getByTestId("lt-name").fill("ملصقات الكبائن");
+  await page.getByTestId("lt-page").selectOption("A5");
+  await expect(page.getByTestId("lt-problem")).toBeVisible();                            // plates 92 × 69 do not fit A5 in 2 × 3
+  await page.getByTestId("lt-style").selectOption("plain");
+  await page.getByTestId("lt-label_w").fill("64"); await page.getByTestId("lt-label_h").fill("45");
+  await page.getByTestId("lt-rows").fill("4"); await page.getByTestId("lt-gap").fill("4"); await page.getByTestId("lt-margin").fill("8");
+  await page.getByTestId("lt-qr").fill("8");
+  await expect(page.getByTestId("lt-problem")).toContainText("12");                       // the QR must stay readable
+  await page.getByTestId("lt-qr").fill("30");
+  await expect(page.getByTestId("lt-problem")).toHaveCount(0);
+  await page.getByTestId("lt-dir").selectOption("ar-rtl");
+  await expect(d.locator(".label-plain")).toHaveAttribute("dir", "rtl");
+  await expect(page.getByTestId("lt-save")).toBeDisabled();                              // a reason is required
+  await page.getByTestId("lt-reason").fill("ملصقات صغيرة للكبائن");
+  rpcCalls.length = 0;
+  await page.getByTestId("lt-save").click();
+  await expect.poll(() => rpcCalls.find((c) => c.fn === "save_label_template")?.body).toEqual({ p: expect.objectContaining({
+    id: null, name: "ملصقات الكبائن", reason: "ملصقات صغيرة للكبائن",
+    spec: expect.objectContaining({ page: "A5", page_w: 148, page_h: 210, label_w: 64, label_h: 45, cols: 2, rows: 4, qr: 30, style: "plain", dir: "rtl", lang: "ar" }) }) });
+  await noHorizontalOverflow(page);
+});
+
+test("labels follow permissions: none → no screen; labels.print → print in scope, no designer, no address setting", async ({ page }) => {
+  await login(page, "el");
+  await page.goto("./#/admin/labels?store=DS5");
+  await expect(page).not.toHaveURL(/admin\/labels/);
+  permsOverride.el = ["labels.print", "equipment.view"];
+  try {
+    await page.goto("./#/m"); await page.reload();
+    await expect(page.locator('a[href="#/admin/labels"]').first()).toBeAttached();             // the menu offers it (under "more" on phones)
+    await page.goto("./#/admin/labels");
+    await expect(page).toHaveURL(/#\/admin\/labels/);
+    await page.getByTestId("label-branch").selectOption("DS5");
+    await expect(page.getByTestId("plate-DB-1")).toBeVisible();                               // the electrical board of the zone only
+    await expect(page.locator("[data-testid^='plate-RE']")).toHaveCount(0);
+    await expect(page.getByTestId("tpl-new")).toHaveCount(0);
+    await expect(page.getByTestId("resolver-card")).toHaveCount(0);
+  } finally { delete permsOverride.el; }
+});
+
+test("the admin sets the permanent QR address (https host only); #/u/<id> opens the unit", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("./#/admin/labels?store=DS5");
+  await page.getByTestId("resolver-card").locator("summary").click();
+  await page.getByTestId("resolver-url").fill("http://qr.example.com");
+  await expect(page.getByTestId("resolver-save")).toBeDisabled();
+  await page.getByTestId("resolver-url").fill("https://qr.example.com/u");
+  await expect(page.getByTestId("resolver-save")).toBeDisabled();
+  await page.getByTestId("resolver-url").fill("https://qr.example.com");
+  writes.length = 0;
+  await page.getByTestId("resolver-save").click();
+  await expect.poll(() => writes.find((w) => w.table === "label_settings")?.body).toEqual({ resolver_url: "https://qr.example.com" });
+  await page.goto("./#/u/A0000001-0000-4000-8000-000000000000");
+  await expect(page).toHaveURL(/#\/asset\/a0000001-0000-4000-8000-000000000000$/);
+});
+
+test("before migration 36 the admin still prints plates with the permanent address", async ({ page }) => {
+  missingRpc.add("label_data");
+  try {
+    await login(page, "admin");
+    await page.goto("./#/admin/labels?store=DS5");
+    await expect(page.getByTestId("plate-RE-1")).toContainText("DS5 - RE1");
+    expect(await decodeQr(page.getByTestId("plate-RE-1").locator("svg"))).toBe("https://talabat-maintenan.mafsm1133.workers.dev/u/a0000001-0000-4000-8000-000000000000");
+  } finally { missingRpc.delete("label_data"); }
 });
 
 test("admin drill-down: zones → zone → branch → unit history, with filtered lists", async ({ page }, info) => {

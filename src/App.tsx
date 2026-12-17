@@ -1,9 +1,10 @@
 import { lazy, Suspense, type ReactNode } from "react";
-import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
+import { HashRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
 import { useAuth } from "./lib/auth";
 import { Loading } from "./components/ui";
 import { MAINT_ROLES, type Role } from "./lib/types";
 import { BUILTIN_PERMS, useMyAccess } from "./lib/access";
+import { assetIdFromQr } from "./lib/labels";
 import Login from "./pages/Login";
 import ChangePassword from "./pages/ChangePassword";
 
@@ -64,6 +65,11 @@ function Only({ roles, perm, children }: { roles: Role[]; perm?: string | string
     : perms.some((p) => mine.has(p) && (staff.role === "custom" || !builtin.includes(p)));
   return ok ? <>{children}</> : <Navigate to={homeOf(staff.role)} replace />;
 }
+/** #/u/<unit id> → the unit page (sign-in and permissions apply there); anything else → home */
+function UnitLink() {
+  const { id } = useParams(); const unit = assetIdFromQr(id ?? "");
+  return <Navigate to={unit ? `/asset/${unit}` : "/"} replace />;
+}
 const AdminOnly = ({ children }: { children: ReactNode }) => <Only roles={["admin"]}>{children}</Only>;
 const FireOnly = ({ children }: { children: ReactNode }) => <Only roles={["admin", "technician"]}>{children}</Only>;
 const MaintOnly = ({ children }: { children: ReactNode }) => <Only roles={MAINT_ROLES}>{children}</Only>;
@@ -96,7 +102,9 @@ export default function App() {
           <Route path="/admin/weekly" element={<AdminOnly><Weekly /></AdminOnly>} />
           <Route path="/admin/performance" element={<AdminOnly><Performance /></AdminOnly>} />
           <Route path="/admin/due" element={<AdminOnly><Due /></AdminOnly>} />
-          <Route path="/admin/labels" element={<AdminOnly><Labels /></AdminOnly>} />
+          <Route path="/admin/labels" element={<Only roles={["admin"]} perm="labels.print"><Labels /></Only>} />
+          {/* the permanent QR address opened inside the app (e.g. a link pasted into the app): same unit page */}
+          <Route path="/u/:id" element={<UnitLink />} />
           <Route path="/admin/notifications" element={<AdminOnly><NotificationMonitor /></AdminOnly>} />
           <Route path="/admin/branch/:code" element={<AdminOnly><BranchPage /></AdminOnly>} />
           <Route path="/admin/zone/:id" element={<AdminOnly><ZonePage /></AdminOnly>} />

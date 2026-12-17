@@ -1,0 +1,11 @@
+[
+ { "id": "1b000001-0000-4000-8000-000000000000", "name": "لوحة معدنية (A4)", "is_default": true, "active": true,
+   "spec": { "page": "A4", "page_w": 210, "page_h": 297, "label_w": 92, "label_h": 69, "cols": 2, "rows": 3, "gap": 6, "margin": 10, "qr": 24, "title_pt": 30, "sub_pt": 15,
+             "logo": true, "border": true, "style": "plate", "dir": "ltr", "lang": "en", "lines": ["store_code", "name"] } },
+ { "id": "1b000002-0000-4000-8000-000000000000", "name": "A5 أبيض", "is_default": false, "active": true,
+   "spec": { "page": "A5", "page_w": 148, "page_h": 210, "label_w": 64, "label_h": 45, "cols": 2, "rows": 4, "gap": 4, "margin": 8, "qr": 30, "title_pt": 16, "sub_pt": 9,
+             "logo": false, "border": true, "style": "plain", "dir": "rtl", "lang": "ar", "lines": ["label", "store_name", "type"] } },
+ { "id": "1b000003-0000-4000-8000-000000000000", "name": "حراري 100×70", "is_default": false, "active": true,
+   "spec": { "page": "custom", "page_w": 100, "page_h": 70, "label_w": 100, "label_h": 70, "cols": 1, "rows": 1, "gap": 0, "margin": 0, "qr": 40, "title_pt": 22, "sub_pt": 11,
+             "logo": true, "border": false, "style": "plain", "dir": "ltr", "lang": "en", "lines": ["store_code", "label", "type"] } }
+]
