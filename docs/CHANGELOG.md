@@ -1,5 +1,28 @@
 # CHANGELOG
 
+## 1.21.0 — 2026-12-17 (maintenance & facilities policies)
+- New admin page "إعدادات الصيانة والمرافق / Maintenance & Facilities Settings": plan intervals per unit type in days / weeks / months, approval, next-due basis (last service | fixed schedule), change effect (now | next cycle), own interval for one unit, inactive branches (impact + reason before reactivating), fault closing policy, audits counting as service, maintenance-manager capabilities and scope, notifications. All stored in the database, enforced by the server, validated, audit-logged, with "restore defaults" per section.
+- Existing plans are marked "needs approval" and give no due dates until approved (their values are kept).
+- Fault closing: direct | maintenance manager approves | admin approves (default: manager). New status "waiting for closing approval"; approve / return with a reason; repair photos before and after; optional photo requirements. Technician performance credits the technician.
+- New role "Maintenance manager" scoped per person (sections, zones, branches; deny wins), with its own home (pending closings, audits to review, faults, due units, team). Cannot reach admin functions (checked in the database).
+- Branches are switched on / off through a confirmation showing what they carry and a required reason.
+- Dialogs are rendered at page level (a dialog inside a card could be covered by the next card).
+- Migrations 26 (role value) and 27 (additive). SQL file 99f (63 checks); SQL files 50 / 60 / 99b pinned to the flows they cover. Report: docs/POLICIES_REPORT_AR.md.
+
+## 1.20.1 — 2026-12-17 (production history and fire-safety zone access)
+- The hand-applied production migration 20261212212748 (fire_safety_multi_zone_assignments: table fire_staff_zones, can_access_store reads it) is now in the repo, unchanged, so the repo matches production.
+- Fix (migration 25): since that change, a fire-safety technician moved to a zone from the Users screen got no zone access, and technicians stopped seeing their own past inspections. The zone saved in the app is now mirrored into fire_staff_zones (old zone switched off, extra zones kept); own inspections are readable again; zone assignment changes are audit-logged. SQL file 99e (8 checks).
+
+## 1.20.0 — 2026-12-17 (flexible audits, audit templates, audit settings)
+- Technicians (refrigeration / AC) start an audit at any time on any unit in their scope: branch → unit → template → checklist. Answers: OK / problem / N/A, readings (with optional limits — outside = problem), text, choices; per-item note and photos. Save as draft and continue later, or send.
+- Sent audits wait for an admin's review (per template, or always / never from Settings): approve, or return with a reason; the technician fixes and resends. Nobody approves their own audit (optional setting). Every step is in an append-only audit history.
+- A failed item can open a fault on the same unit and branch, linked to the audit (no re-typing); notified to the zone's technicians of the section, the branch manager and the admins.
+- Admin page "Audit templates": build checklists without code (add / remove / reorder items, answer types, photo and note rules, section and unit types, review needed). Old audits keep their own copy of the items. Two starter templates (no invented temperature limits).
+- Settings: audit review mode, drafts, self-review, photos per item, restore defaults (settings only). Every setting is validated by the database before it is saved.
+- Branch managers see their branch's audits; unit history lists the unit's audits; notifications open the audit.
+- Migration 24 (additive). SQL file 99d (75 checks). Migration 05: allowed setting keys widened so re-running the migrations stays possible (no effect where 05 is already applied).
+- Arabic guides: docs/TECHNICIAN_USER_GUIDE_AR.md, MANAGER_USER_GUIDE_AR.md, ADMIN_USER_GUIDE_AR.md, COMPLETE_USER_MANUAL_AR.md, KNOWN_ISSUES_AR.md, FINAL_HANDOFF_AR.md. Read-only production checks: supabase/diagnostics/24_readonly_checks.sql.
+
 ## 1.19.1 — 2026-12-12 (zones of refrigeration / AC technicians from the user form)
 - Fix: a refrigeration or AC technician created with a zone on the Users form did not appear under Equipment → Zone technicians and saw "no zone assigned" (the form saved only the electrical technicians' zone field).
 - Users form: for a refrigeration / AC technician the zone field is now "Zones" — pick one or more; saving writes exactly those zone assignments (added and removed) in the technician's section. The zone limit still applies. The users list shows each technician's zones.

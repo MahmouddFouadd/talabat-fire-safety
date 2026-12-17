@@ -315,7 +315,8 @@ test("refrigeration technician: zone faults, notification, repair and resolve", 
   expect(r.fault_id).toBe("f0000001-0000-4000-8000-000000000000");
   expect(r.notes).toBe("تغيير ريليه الكمبروسر");
   expect(r.photos).toHaveLength(1);
-  await page.getByTestId("fault-actions").getByRole("button", { name: "اتحل" }).click();
+  // Settings → fault closing "manager" (the default): the technician asks to close; the server turns "resolved" into a request
+  await page.getByTestId("fault-actions").getByRole("button", { name: "اطلب الإغلاق" }).click();
   await expect(page.getByTestId("status-save")).toBeDisabled();               // resolution notes required
   await page.getByTestId("status-note").fill("اتصلحت واتجربت");
   await page.getByTestId("status-save").click();
@@ -423,13 +424,19 @@ test("AC technician records periodic maintenance with a photo only", async ({ pa
 
 test("admin sets preventive maintenance intervals; unit history shows audits and due status", async ({ page }) => {
   await login(page, "admin");
-  await page.goto("./#/admin/assets?tab=plans");
-  await expect(page.getByTestId("plan-RE")).toContainText("كل كام يوم: 7");
-  await expect(page.getByTestId("plan-FR")).toContainText("مش محددة");
-  writes.length = 0;
-  await page.getByTestId("plan-FR").getByRole("textbox").fill("14");
-  await page.getByTestId("plan-FR").getByRole("button", { name: "حفظ" }).click();
-  await expect.poll(() => writes.find((w) => w.table === "maintenance_plans")?.body).toEqual({ type_code: "FR", interval_days: 14, active: true });
+  await page.goto("./#/admin/assets?tab=plans");                             // the old tab is read-only and points to the settings page
+  await expect(page.getByTestId("plan-RE")).toContainText("محتاجة اعتماد");
+  await page.getByTestId("open-maint-settings").click();
+  await expect(page).toHaveURL(/#\/admin\/maintenance-settings/);
+  await expect(page.getByTestId("plans-unapproved")).toBeVisible();          // today's values are not treated as approved
+  await expect(page.getByTestId("plan-RE-needs")).toBeVisible();
+  rpcCalls.length = 0;
+  await page.getByTestId("plan-FR").getByRole("spinbutton").fill("2");
+  await page.getByTestId("plan-FR").getByLabel("unit FR").selectOption("week");
+  await page.getByTestId("plan-FR-approved").check();
+  await page.getByTestId("plan-FR-save").click();
+  await expect.poll(() => rpcCalls.find((c) => c.fn === "save_maintenance_plan")?.body.p).toMatchObject(
+    { type_code: "FR", interval_value: 2, interval_unit: "week", approved: true, active: true, due_basis: "last_service", change_effect: "immediate" });
   await noHorizontalOverflow(page);
   await page.goto("./#/asset/a0000004-0000-4000-8000-000000000000");
   await expect(page.getByTestId("history-due")).toContainText("مستحقة");
@@ -999,4 +1006,164 @@ test("technician performance before migration 22: says what is missing", async (
     await page.goto("./#/admin/performance");
     await expect(page.getByText(/محتاج تحديث قاعدة البيانات/)).toBeVisible();
   } finally { missingRpc.delete("tech_performance"); }
+});
+
+/* ── flexible checklist audits (migration 24) ── */
+test("refrigeration technician starts an audit at any time: branch → unit → template → checklist", async ({ page }, info) => {
+  await login(page, "rf");
+  await page.getByTestId("home-audit").click();
+  await expect(page).toHaveURL(/#\/audits\/new/);
+  await page.getByTestId("pick-store-DS5").click();
+  await page.getByTestId("pick-asset-RE-1").click();
+  await page.getByTestId("pick-template").first().click();
+  const ed = page.getByTestId("audit-editor");
+  await expect(ed).toBeVisible();
+  rpcCalls.length = 0;
+  await page.getByTestId("audit-submit").click();                                   // nothing answered yet
+  await expect(ed.getByText("البند ده مطلوب.").first()).toBeVisible();
+  expect(rpcCalls.find((c) => c.fn === "save_checklist_audit")).toBeUndefined();
+  await page.getByTestId("audit-item-1").getByRole("textbox").first().fill("6.5");
+  await page.getByTestId("audit-item-2").getByRole("radio", { name: "فيه مشكلة" }).click();
+  await page.getByTestId("audit-item-3").getByRole("radio", { name: "سليم" }).click();
+  await page.getByTestId("audit-item-4").getByRole("radio", { name: "سليم" }).click();
+  await page.getByTestId("audit-submit").click();
+  await expect(page.getByTestId("audit-item-2").getByText("اكتب ملاحظة لأن البند فيه مشكلة.")).toBeVisible();
+  await page.getByTestId("audit-item-2").getByRole("textbox").first().fill("الكاوتش مقطوع");
+  await page.getByTestId("audit-submit").click();
+  await expect(page.getByTestId("audit-item-2").getByText("الصورة مطلوبة للبند ده.")).toBeVisible();   // photo on a problem
+  await page.getByTestId("audit-photo-2-input").setInputFiles(JPEG);
+  await page.getByTestId("audit-photo-4-input").setInputFiles({ ...JPEG, name: "g.jpg" });
+  await page.getByTestId("open-fault").check();
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-rf-checklist-audit.png`, fullPage: true });
+  uploads.length = 0;
+  await page.getByTestId("audit-submit").click();
+  await expect.poll(() => rpcCalls.find((c) => c.fn === "save_checklist_audit")?.body).toBeTruthy();
+  const p = rpcCalls.find((c) => c.fn === "save_checklist_audit")!.body.p as { asset_id: string; submit: boolean; create_fault: boolean; template_id: string;
+    answers: { value: string | null; note: string | null; photos: string[] }[] };
+  expect(p).toMatchObject({ asset_id: "a0000001-0000-4000-8000-000000000000", submit: true, create_fault: true, template_id: "7a000001-0000-4000-8000-000000000000" });
+  expect(p.answers.map((a) => a.value)).toEqual(["6.5", "fail", "pass", "pass"]);
+  expect(p.answers[1]).toMatchObject({ note: "الكاوتش مقطوع" });
+  expect(p.answers.map((a) => a.photos.length)).toEqual([0, 1, 0, 1]);
+  expect(uploads).toHaveLength(2);
+  await expect(page).toHaveURL(/#\/audits\/ca000001/);
+});
+
+test("refrigeration technician saves an audit as a draft", async ({ page }) => {
+  await login(page, "rf");
+  await page.goto("./#/audits/new?asset=a0000001-0000-4000-8000-000000000000&template=7a000001-0000-4000-8000-000000000000");
+  await page.getByTestId("audit-item-2").getByRole("radio", { name: "سليم" }).click();
+  rpcCalls.length = 0;
+  await page.getByTestId("audit-draft").click();                                    // a draft does not need every answer
+  await expect.poll(() => rpcCalls.find((c) => c.fn === "save_checklist_audit")?.body).toBeTruthy();
+  expect((rpcCalls.find((c) => c.fn === "save_checklist_audit")!.body.p as { submit: boolean }).submit).toBe(false);
+});
+
+test("admin reviews a sent audit: a return needs a reason; approve asks first", async ({ page }, info) => {
+  await login(page, "admin");
+  await page.goto("./#/audits?status=submitted");
+  await page.getByTestId("audit-list").getByText("RE-2").click();
+  await expect(page.getByTestId("audit-view")).toContainText("الكاوتش مقطوع من تحت");
+  await expect(page.getByTestId("audit-head")).toContainText("مستني المراجعة");
+  rpcCalls.length = 0;
+  await page.getByTestId("review-return").click();
+  await expect(page.getByTestId("review-box").getByText("مطلوب")).toBeVisible();
+  expect(rpcCalls.find((c) => c.fn === "review_checklist_audit")).toBeUndefined();
+  await page.getByTestId("review-note").fill("صوّر الكاوتش من قريب");
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-admin-audit-review.png`, fullPage: true });
+  await page.getByTestId("review-return").click();
+  await expect.poll(() => rpcCalls.find((c) => c.fn === "review_checklist_audit")?.body).toMatchObject({ p_decision: "return", p_note: "صوّر الكاوتش من قريب" });
+});
+
+test("admin builds an audit template without code changes", async ({ page }, info) => {
+  await login(page, "admin");
+  await page.goto("./#/admin/audit-templates");
+  await expect(page.getByTestId("template-list")).toContainText("فحص تبريد عام");
+  await page.getByTestId("new-template").click();
+  const ed = page.getByTestId("template-editor");
+  await ed.getByLabel("الاسم بالعربي").fill("فحص الغرفة");
+  await ed.getByLabel("الاسم بالإنجليزي").fill("Room check");
+  await page.getByTestId("tpl-item-1").getByLabel("اسم البند (عربي)").fill("حرارة الغرفة");
+  await page.getByTestId("tpl-item-1").getByLabel("اسم البند (English)").fill("Room temperature");
+  await page.getByTestId("tpl-item-1").getByLabel("نوع الإجابة").selectOption("number");
+  await page.getByTestId("add-item").click();
+  await page.getByTestId("tpl-item-2").getByLabel("اسم البند (عربي)").fill("الباب");
+  await page.getByTestId("tpl-item-2").getByLabel("اسم البند (English)").fill("Door");
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-admin-audit-template.png`, fullPage: true });
+  rpcCalls.length = 0;
+  await page.getByTestId("save-template").click();
+  await expect.poll(() => rpcCalls.find((c) => c.fn === "save_audit_template")?.body).toBeTruthy();
+  const p = rpcCalls.find((c) => c.fn === "save_audit_template")!.body.p as { name_ar: string; items: { label_ar: string; answer: string }[] };
+  expect(p.name_ar).toBe("فحص الغرفة");
+  expect(p.items.map((i) => [i.label_ar, i.answer])).toEqual([["حرارة الغرفة", "number"], ["الباب", "pass_fail"]]);
+});
+
+test("audit pages fit a phone and the settings card is there", async ({ page }, info) => {
+  await login(page, "admin");
+  for (const [hash, name] of [["#/audits", "audits"], ["#/admin/audit-templates", "audit-templates"], ["#/admin/settings", "settings-audits"]]) {
+    await page.goto(`./${hash}`);
+    await expect(page.locator("main h1")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await noHorizontalOverflow(page);
+    await page.screenshot({ path: `test-results/shots/${info.project.name}-${name}.png`, fullPage: true });
+  }
+  await expect(page.getByTestId("audit-settings")).toContainText("مراجعة الفحوصات");
+});
+
+/* ── maintenance & facilities policies (migration 27) ── */
+test("admin: maintenance settings — closing policy, branch reactivation with impact and reason", async ({ page }, info) => {
+  await login(page, "admin");
+  await page.goto("./#/admin/maintenance-settings");
+  await expect(page.getByTestId("fc-manager")).toHaveAttribute("aria-checked", "true");      // default: manager approves
+  writes.length = 0;
+  await page.getByTestId("fc-admin").click();
+  await page.getByTestId("set-fault_close_require_photo").check();
+  await page.getByTestId("sec-fault-close-save").click();
+  await expect.poll(() => writes.find((w) => w.table === "app_settings")?.body).toEqual(expect.arrayContaining([
+    { key: "fault_close_policy", value: "admin" }, { key: "fault_close_require_photo", value: true }]));
+  await expect(page.getByTestId("sec-stores")).toContainText("Mall of Arabia");
+  await page.getByTestId("reactivate-DS99").click();
+  await expect(page.getByTestId("store-impact")).toContainText("14");                      // what the branch carries, before confirming
+  rpcCalls.length = 0;
+  await page.getByTestId("store-active-confirm").click();
+  await expect(page.getByTestId("store-impact")).toContainText("اكتب السبب");               // a reason is required
+  expect(rpcCalls.find((c) => c.fn === "admin_set_store_active")).toBeUndefined();
+  await page.getByTestId("store-active-reason").fill("رجع يشتغل");
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-maint-settings-reactivate.png` });
+  await page.getByTestId("store-active-confirm").click();
+  await expect.poll(() => rpcCalls.find((c) => c.fn === "admin_set_store_active")?.body).toEqual({ p_store: "DS99", p_active: true, p_reason: "رجع يشتغل" });
+  await page.goto("./#/admin/maintenance-settings");
+  await page.waitForLoadState("networkidle");
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-maint-settings.png`, fullPage: true });
+});
+
+test("admin approves or returns a closing request", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("./#/faults/f000000a-0000-4000-8000-000000000000");
+  await expect(page.getByTestId("close-pending")).toContainText("غيرت الثرموستات");
+  rpcCalls.length = 0;
+  await page.getByTestId("return-close").click();
+  await expect(page.getByTestId("close-review-save")).toBeDisabled();                     // returning needs a reason
+  await page.getByTestId("close-review-note").fill("صوّر بعد التشغيل");
+  await page.getByTestId("close-review-save").click();
+  await expect.poll(() => rpcCalls.find((c) => c.fn === "review_fault_close")?.body)
+    .toEqual({ p_fault: "f000000a-0000-4000-8000-000000000000", p_decision: "return", p_note: "صوّر بعد التشغيل" });
+});
+
+test("maintenance manager: own overview, scope only, no admin pages", async ({ page }, info) => {
+  await login(page, "mm");
+  await expect(page.getByTestId("manager-kpis")).toBeVisible();
+  await expect(page.getByTestId("my-team")).toContainText("Karim");
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-mm-home.png`, fullPage: true });
+  await page.goto("./#/performance");                                                       // the performance report, scoped by the database
+  await expect(page.locator("main h1")).toContainText("أداء الفنيين");
+  await page.goto("./#/admin/maintenance-settings");
+  await expect(page).toHaveURL(/#\/m$/);                                                  // admin pages send the manager home
+  await page.goto("./#/admin/staff");
+  await expect(page).toHaveURL(/#\/m$/);
 });

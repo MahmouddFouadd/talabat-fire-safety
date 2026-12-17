@@ -13,8 +13,9 @@ export const USERS = {
   bm: "00000000-0000-0000-0000-0000000000b1",
   rf: "00000000-0000-0000-0000-0000000000c1",
   ac: "00000000-0000-0000-0000-0000000000d1",
+  mm: "00000000-0000-0000-0000-0000000000e1",
 };
-const LOGIN: Record<keyof typeof USERS, string> = { admin: "admin01", tech: "tech002", bm: "bm1", rf: "rf1", ac: "ac1" };
+const LOGIN: Record<keyof typeof USERS, string> = { admin: "admin01", tech: "tech002", bm: "bm1", rf: "rf1", ac: "ac1", mm: "mm1" };
 type Row = Record<string, unknown>;
 
 /** dashboard views "stored on the server": shared by every page / browser context of a test worker,
@@ -80,6 +81,7 @@ function maintScope(uid: string): { stores: Set<string>; category: string | null
   const me = (fx("staff") as Row[]).find((s) => s.auth_user_id === uid);
   if (!me || me.role === "admin" || me.role === "technician") return null;
   if (me.role === "branch_manager") return { stores: new Set(me.branch_code ? [String(me.branch_code)] : []), category: null };
+  if (me.role === "maintenance_manager") return { stores: new Set((fx("stores") as Row[]).map((s) => String(s.store_code))), category: null };   // fixture scope: all zones
   const d = me.role === "ac_tech" ? "ac" : "refrigeration";
   const zones = new Set((fx("zone_technicians") as Row[]).filter((z) => z.staff_id === me.id && z.discipline === d).map((z) => z.zone_id));
   return { stores: new Set((fx("stores") as Row[]).filter((s) => zones.has(s.zone_id)).map((s) => String(s.store_code))), category: d };
@@ -101,11 +103,12 @@ function applyFilters(rows: Record<string, unknown>[], params: URLSearchParams, 
     if (table === "stores" || table === "v_store_status") out = out.filter((r) => scope.stores.has(String(r.store_code)));
     else if (table === "staff") out = out.filter((r) => r.auth_user_id === uid);
     else if (table === "zone_technicians") out = out.filter((r) => r.staff_id === me.id);
-    else if (["assets", "asset_faults", "asset_maintenance", "asset_audits"].includes(table))
+    else if (["assets", "asset_faults", "asset_maintenance", "asset_audits", "checklist_audits"].includes(table))
       // faults carry no category column: they belong to their unit's (AC units → AC technicians, the rest → refrigeration)
       out = out.filter((r) => scope.stores.has(String(r.store_code)) && (!scope.category
         || (table === "asset_faults" ? (r.type_code === "AC" ? "ac" : "refrigeration") === scope.category : r.category === undefined || r.category === scope.category)));
-    else if (!["zones", "app_settings", "equipment_types", "notifications", "asset_fault_events", "asset_photos", "maintenance_plans", "dashboard_layouts"].includes(table)) out = [];
+    else if (!["zones", "app_settings", "equipment_types", "notifications", "asset_fault_events", "asset_photos", "maintenance_plans", "dashboard_layouts",
+      "audit_templates", "checklist_audit_events"].includes(table)) out = [];
   }
   if (table === "notifications") {
     const me = (fx("staff") as Row[]).find((s) => s.auth_user_id === uid);
@@ -184,13 +187,45 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
       try { rpcCalls.push({ fn, body: JSON.parse(req.postData() ?? "{}") }); } catch { /* not JSON */ }
       if (fn === "submit_inspection") return json({ id: "11111111-1111-1111-1111-111111111111", code: "INS-TEST-0001", overall: "warn", issues: [{ equipment: "p6", priority: "medium" }], replayed: false });
       if (fn === "update_issue" || fn === "update_fault") return json(null, 204);
+      if (fn === "save_checklist_audit") {
+        const p = (rpcCalls[rpcCalls.length - 1].body as { p: { submit?: boolean; create_fault?: boolean } }).p;
+        // answers with the audit in the fixtures, so the app can open the saved audit
+        return json({ id: "ca000001-0000-4000-8000-000000000000", code: "AU-261217-NEW01", status: p.submit ? "submitted" : "draft", result: p.submit ? (p.create_fault ? "fault" : "ok") : null,
+          fault_id: null, fault_code: p.create_fault ? "RF-261217-NEW02" : null, replayed: false });
+      }
+      if (fn === "review_checklist_audit") {
+        if (me_(uid)?.role !== "admin") return json({ code: "P0001", message: "NOT_AUTHORIZED" }, 400);
+        const b = rpcCalls[rpcCalls.length - 1].body as { p_id: string; p_decision: string };
+        return json({ id: b.p_id, status: b.p_decision === "approve" ? "approved" : "returned" });
+      }
+      if (fn === "save_audit_template") return json("7a000009-0000-4000-8000-000000000000");
+      if (fn === "save_maintenance_plan") return me_(uid)?.role === "admin" ? json(null, 204) : json({ code: "P0001", message: "NOT_AUTHORIZED" }, 400);
+      if (fn === "review_fault_close") {
+        const b = rpcCalls[rpcCalls.length - 1].body as { p_fault: string; p_decision: string };
+        return json({ id: b.p_fault, status: b.p_decision === "approve" ? "resolved" : "in_progress" });
+      }
+      if (fn === "store_impact" || fn === "admin_set_store_active") {
+        if (me_(uid)?.role !== "admin") return json({ code: "P0001", message: "NOT_AUTHORIZED" }, 400);
+        const code = String((rpcCalls[rpcCalls.length - 1].body as { p_store: string }).p_store);
+        const st = (fx("stores") as Row[]).find((x) => x.store_code === code);
+        const n = (t: string) => (fx(t) as Row[]).filter((x) => x.store_code === code).length;
+        return json({ store_code: code, name: st?.name, active: fn === "admin_set_store_active" ? true : st?.active, assets: code === "DS99" ? 14 : n("assets"),
+          assets_active: code === "DS99" ? 14 : n("assets"), faults: n("asset_faults"), faults_open: 0, maintenance: 0, audits: 0, inspections: 0, changed: fn === "admin_set_store_active" });
+      }
+      if (fn === "my_team") {
+        const scope = maintScope(uid);
+        return json((fx("staff") as Row[]).filter((x) => x.role === "refrigeration_tech" || x.role === "ac_tech")
+          .filter((x) => !scope || (fx("zone_technicians") as Row[]).some((z) => z.staff_id === x.id))
+          .map((x) => ({ staff_id: x.id, full_name: x.full_name, role: x.role, active: x.active, zones: ["Zone 1"] })));
+      }
+      if (fn === "admin_reset_settings") return json(4);
       if (fn === "report_fault") {
         const b = rpcCalls[rpcCalls.length - 1].body as { p?: { asset_id?: string } };
         const ac = (fx("assets") as Row[]).find((a) => a.id === b.p?.asset_id)?.type_code === "AC";
         return json({ id: "f0000001-0000-4000-8000-000000000000", code: ac ? "AC-261212-NEW01" : "RF-261212-NEW01", replayed: false, notified: ac ? 2 : 3 });
       }
       if (fn === "tech_performance") {
-        if (me_(uid)?.role !== "admin") return json({ code: "P0001", message: "NOT_AUTHORIZED" }, 400);
+        if (me_(uid)?.role !== "admin" && me_(uid)?.role !== "maintenance_manager") return json({ code: "P0001", message: "NOT_AUTHORIZED" }, 400);
         if (missingRpc.has(fn)) return json({ code: "PGRST202", message: "Could not find the function public.tech_performance" }, 404);
         const b = rpcCalls[rpcCalls.length - 1].body as { p_from: string; p_to: string; p_category: string | null };
         if (b.p_from > b.p_to) return json({ code: "P0001", message: "INVALID_RANGE" }, 400);

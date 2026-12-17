@@ -8,8 +8,10 @@ import { useAssetHistory } from "../../lib/maint";
 import { useI18n, type TKey } from "../../lib/i18n";
 import { FaultStatusPill, useWhen } from "./Faults";
 import type { DueStatus } from "../../lib/types";
+import { useChecklistAudits } from "../../lib/audits";
+import { AuditResultPill, AuditStatusPill } from "../audits/Audits";
 
-const DUE_PILL: Record<DueStatus, string> = { ok: "p-ok", due: "p-warn", overdue: "p-bad", no_plan: "p-none" };
+const DUE_PILL: Record<DueStatus, string> = { ok: "p-ok", due: "p-warn", overdue: "p-bad", no_plan: "p-none", unapproved: "p-info" };
 export function DuePill({ s }: { s: DueStatus }) {
   const { t } = useI18n();
   return <span className={`pill ${DUE_PILL[s]}`} data-due={s}>{t(`due_${s}` as TKey)}</span>;
@@ -21,6 +23,7 @@ export default function AssetHistory() {
   const { t, nf, lang } = useI18n();
   const { staff } = useAuth();
   const h = useAssetHistory(id);
+  const checks = useChecklistAudits({ asset: id ?? null });
   const when = useWhen();
   const title = t("unitHistory");
   if (h.isLoading) return <Shell title={title}><Loading /></Shell>;
@@ -35,6 +38,7 @@ export default function AssetHistory() {
     <Shell title={`${a.label} · ${store?.name ?? a.store_code}`}
       actions={<>
         {staff?.role === "branch_manager" && a.active && <Link className="btn pri" to={`/faults/new?asset=${a.id}`}><Icon name="bell" size={16} />{t("reportFault")}</Link>}
+        {canService && <Link className="btn" to={`/audits/new?asset=${a.id}`} data-testid="start-audit"><Icon name="inspections" size={16} />{t("startAudit")}</Link>}
         {canService && <Link className="btn pri" to={`/service/${a.id}`} data-testid="do-service"><Icon name="wrench" size={16} />{t(fridge ? "doAudit" : "doPeriodic")}</Link>}
       </>}>
       <div className="grid" style={{ maxWidth: 900 }}>
@@ -115,6 +119,21 @@ export default function AssetHistory() {
             )}
           </section>
         )}
+
+        <section className="card glass" style={{ padding: 16 }}>
+          <h3 style={{ marginTop: 0 }}>{t("auditsOfUnit")}</h3>
+          {checks.isLoading ? <Loading /> : checks.error ? <ErrorBox error={checks.error} onRetry={() => checks.refetch()} /> : !checks.data?.length ? <Empty text={t("noAudits")} /> : (
+            <div className="rowlist" data-testid="history-checklists">
+              {checks.data.map((c) => (
+                <Link key={c.id} to={`/audits/${c.id}`} className="rowitem">
+                  <span style={{ minWidth: 0 }}><b>{lang === "ar" ? c.template_name_ar : c.template_name_en}</b><br />
+                    <span className="code">{c.audit_code} · {c.performer_name} · {when(c.submitted_at ?? c.updated_at)}</span></span>
+                  <span style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}><AuditResultPill r={c.result} /><AuditStatusPill s={c.status} /></span>
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
 
         {maintenance.some((m) => !m.fault_id) && (
           <section className="card glass" style={{ padding: 16 }}>

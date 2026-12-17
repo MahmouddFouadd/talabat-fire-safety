@@ -9,6 +9,7 @@ import { download } from "../../lib/csv";
 import type { EquipmentType } from "../../lib/types";
 import { EqIcon, ICON_KEYS } from "../../components/EqIcon";
 import { Modal, useConfirm } from "../../components/ui";
+import { useResetSettings } from "../../lib/audits";
 
 const TEXT_KEYS = ["app_name_ar", "app_name_en", "login_message_ar", "login_message_en"] as const;
 
@@ -77,6 +78,7 @@ export default function Settings() {
         <div style={{ display: "flex", justifyContent: "flex-end" }}><button className="btn pri" disabled={busy} onClick={saveSettings}>{t("save")}</button></div>
       </section>
 
+      <AuditSettingsCard />
       <EquipmentTypesCard />
       <section className="card glass" style={{ marginTop: 16 }}>
         <h3 className="ttl">{t("backup")}</h3>
@@ -182,5 +184,52 @@ function AddEqType({ onClose, nextSort }: { onClose: () => void; nextSort: numbe
         <p className="code" style={{ margin: 0 }}>{t("assignHint")}</p>
       </div>
     </Modal>
+  );
+}
+
+const AUDIT_KEYS = ["audit_review_mode", "audit_allow_drafts", "audit_self_review", "audit_max_photos"] as const;
+/* Audits: review policy, drafts, segregation of duties, photo limit. Validated again by the database; changes are audit-logged. */
+export function AuditSettingsCard() {
+  const { t } = useI18n(); const settings = useSettings(); const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast();
+  const reset = useResetSettings(); const { ask, node } = useConfirm();
+  const [f, setF] = useState<Record<string, unknown>>({}); const [busy, setBusy] = useState(false);
+  useEffect(() => { if (settings.data) setF(settings.data); }, [settings.data]);
+  const mode = String(f.audit_review_mode ?? "template"); const maxPh = Number(f.audit_max_photos ?? 4);
+  async function save() {
+    if (!(Number.isInteger(maxPh) && maxPh >= 1 && maxPh <= 10)) return toastErr(new Error("INVALID_SETTING"));
+    setBusy(true);
+    const rows = [{ key: "audit_review_mode", value: mode }, { key: "audit_allow_drafts", value: f.audit_allow_drafts !== false },
+      { key: "audit_self_review", value: f.audit_self_review === true }, { key: "audit_max_photos", value: maxPh }];
+    const { error } = await supabase.from("app_settings").upsert(rows);
+    setBusy(false);
+    if (error) return toastErr(error);
+    await inv("settings"); toast(t("saved"), "ok");
+  }
+  async function restore() {
+    if (!(await ask(t("resetConfirm"), true))) return;
+    try { await reset.mutateAsync([...AUDIT_KEYS]); toast(t("saved"), "ok"); } catch (e) { toastErr(e); }
+  }
+  return (
+    <section className="card glass" style={{ marginTop: 16 }} data-testid="audit-settings">
+      <h3 className="ttl">{t("auditSettings")}</h3>
+      <div className="q">{t("reviewMode")}</div>
+      <div className="chips" role="radiogroup" aria-label={t("reviewMode")}>
+        {(["template", "always", "never"] as const).map((v) => (
+          <button key={v} type="button" role="radio" aria-checked={mode === v} aria-pressed={mode === v} className="chip c-ok" onClick={() => setF({ ...f, audit_review_mode: v })}>{t(`rm_${v}`)}</button>
+        ))}
+      </div>
+      <p className="code" style={{ margin: "6px 0 10px" }}>{t("rmHint")}</p>
+      <label className="check"><input type="checkbox" checked={f.audit_allow_drafts !== false} onChange={(e) => setF({ ...f, audit_allow_drafts: e.target.checked })} />{t("allowDrafts")}</label>
+      <label className="check"><input type="checkbox" checked={f.audit_self_review === true} onChange={(e) => setF({ ...f, audit_self_review: e.target.checked })} />{t("selfReview")}</label>
+      <div className="grid g2" style={{ marginTop: 8 }}>
+        <Field label={t("maxPhotos")} hint="1 – 10"><input className="input num" type="number" min={1} max={10} value={String(f.audit_max_photos ?? 4)} onChange={(e) => setF({ ...f, audit_max_photos: e.target.value })} /></Field>
+      </div>
+      <p className="code" style={{ margin: "6px 0 10px" }}>{t("settingsLogged")}</p>
+      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
+        <button className="btn" disabled={busy || reset.isPending} onClick={restore}>{t("resetDefaults")}</button>
+        <button className="btn pri" disabled={busy} onClick={save}>{t("save")}</button>
+      </div>
+      {node}
+    </section>
   );
 }

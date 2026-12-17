@@ -133,7 +133,8 @@ function StaffForm({ s, onClose }: { s: StaffT | null; onClose: () => void }) {
                 ))}
               </div>
             </Field>
-          ) : <Field label={t("zone")}><select className="input" value={f.zone_id} onChange={(e) => setF({ ...f, zone_id: e.target.value })}><option value="">—</option>{zones.data?.map((z) => <option key={z.id} value={z.id}>{zoneName(z.id)}</option>)}</select></Field>}
+          ) : f.role === "maintenance_manager" ? <p className="code" style={{ margin: 0 }} data-testid="mm-scope-hint">{t("mmHint")} → {t("maintSettings")}</p>
+          : <Field label={t("zone")}><select className="input" value={f.zone_id} onChange={(e) => setF({ ...f, zone_id: e.target.value })}><option value="">—</option>{zones.data?.map((z) => <option key={z.id} value={z.id}>{zoneName(z.id)}</option>)}</select></Field>}
           <Field label={t("phone")} hint={t("phoneLoginHint")}><input className="input" dir="ltr" inputMode="tel" maxLength={30} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
         </div>
       </Modal>

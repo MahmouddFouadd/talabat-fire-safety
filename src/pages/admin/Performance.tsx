@@ -6,6 +6,7 @@ import { Icon } from "../../components/icons";
 import { useTechPerformance } from "../../lib/maint";
 import { addDays, cairoToday, weekStartOf } from "../../lib/week";
 import { useI18n, type TKey } from "../../lib/i18n";
+import { useAuth } from "../../lib/auth";
 import type { TechPerf } from "../../lib/types";
 
 const SECTIONS = ["refrigeration", "ac"] as const;
@@ -34,13 +35,14 @@ export default function Performance() {
   const perf = useTechPerformance(from, to, disc);
   const set = (ch: Record<string, string | null>) => { const n = new URLSearchParams(sp); for (const [k, v] of Object.entries(ch)) { if (v) n.set(k, v); else n.delete(k); } setSp(n, { replace: true }); };
   const title = t("techPerformance");
+  const home = useAuth().staff?.role === "maintenance_manager" ? "/m" : "/admin";   // a manager's report is limited to their scope by the database
   const groups = SECTIONS.filter((d) => !disc || d === disc)
     .map((d) => ({ d, rows: (perf.data?.techs ?? []).filter((r) => r.discipline === d) }))
     .filter((g) => g.rows.length);
 
   return (
     <Shell title={title}>
-      <Crumbs items={[{ to: "/admin", label: t("dashboard") }, { label: title }]} />
+      <Crumbs items={[{ to: home, label: t(home === "/m" ? "managerHome" : "dashboard") }, { label: title }]} />
       <p className="muted" style={{ marginTop: 0 }}>{t("perfHint")}</p>
       <div className="segpills" role="group" aria-label={t("dashSection")} style={{ marginBottom: 8 }} data-testid="perf-sections">
         {([null, ...SECTIONS] as (Sec | null)[]).map((x) => (

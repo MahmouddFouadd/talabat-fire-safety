@@ -7,7 +7,9 @@
 alter table public.app_settings drop constraint if exists app_settings_key_check;
 alter table public.app_settings add constraint app_settings_key_check check (key in (
   'app_name_ar','app_name_en','login_message_ar','login_message_en',
-  'overdue_days','require_remarks_on_issue','session_idle_minutes','week_deadline_dow','tech_store_scope'));
+  'overdue_days','require_remarks_on_issue','session_idle_minutes','week_deadline_dow','tech_store_scope',
+  -- keys added by migration 24; listed here too so re-running this file never rejects their rows
+  'audit_review_mode','audit_allow_drafts','audit_self_review','audit_max_photos')) not valid;   -- not valid: keys added by later migrations stay valid when this file is re-run
 insert into public.app_settings(key, value) values ('tech_store_scope', '"assigned"') on conflict (key) do nothing;
 
 create or replace function public.can_access_store(p_store text) returns boolean

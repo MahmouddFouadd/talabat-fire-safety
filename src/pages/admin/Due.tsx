@@ -8,7 +8,7 @@ import { useI18n, type TKey } from "../../lib/i18n";
 import type { DueStatus } from "../../lib/types";
 import { DuePill } from "../maint/AssetHistory";
 
-const STATUSES: DueStatus[] = ["overdue", "due", "ok", "no_plan"];
+const STATUSES: DueStatus[] = ["overdue", "due", "ok", "unapproved", "no_plan"];
 
 /** Admin: preventive-maintenance status per unit (from maintenance_due), filtered by ?category=&status=&zone= — the dashboard's due figures open here. */
 export default function Due() {

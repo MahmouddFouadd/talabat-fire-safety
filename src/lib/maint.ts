@@ -114,8 +114,13 @@ export function useFaultMutations() {
         q(supabase.rpc("update_fault", { p_fault: a.id, p_status: a.status, p_note: a.note })),
       onSuccess: done,
     }),
+    reviewClose: useMutation({
+      mutationFn: (a: { id: string; decision: "approve" | "return"; note: string | null }) =>
+        q(supabase.rpc("review_fault_close", { p_fault: a.id, p_decision: a.decision, p_note: a.note })),
+      onSuccess: done,
+    }),
     repair: useMutation({
-      mutationFn: (p: { client_id: string; fault_id: string | null; asset_id: string; notes: string; photos: string[] }) =>
+      mutationFn: (p: { client_id: string; fault_id: string | null; asset_id: string; notes: string; photos: string[]; before_photos?: string[] }) =>
         q<{ id: string }>(supabase.rpc("add_repair", { p })),
       onSuccess: done,
     }),
