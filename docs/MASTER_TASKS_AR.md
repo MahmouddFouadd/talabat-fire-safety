@@ -10,7 +10,7 @@
 | #46 / Migration 33 | `main` عند `3d51b2f` | ✅ | ✅ SQL 790 | ✅ | ✅ | ✅ حسب سجل DEPLOY run `50097539559` (`Applying migration 20261217000033_dynamic_access.sql... Finished supabase db push.`) | ✅ **Production verified** (17 ديسمبر: سجل DEPLOY run `50097539559` + فحوصك كلها `true` + سجل الـ migrations: آخر واحدة `20261217000033 dynamic_access`، ومفيش 34–36) |
 | #47 / Migration 34 | `claude/dynamic-departments` عند `569853d` | ✅ | ✅ SQL 868، E2E 405 (5 أجهزة)، unit 20 | ✅ run `50118382048` (web: unit 20 + E2E 567 من غير skip؛ database: SQL 868 + rollback rehearsal 34) + Android run `50118381875` + Workers Build | ❌ | ❌ | ❌ |
 | #48 / Migration 35 (مبني على #47) | `claude/team-scope` عند `2e480d0` | ✅ | ✅ SQL 928، unit 24 | ✅ run `50118995898` (web: unit 24 + E2E 581؛ database: SQL 928 + rollback rehearsal 34 و35) + Android run `50118995214` + Workers Build | ❌ | ❌ | ❌ |
-| #49 / Migration 36 | `claude/qr-labels` عند `966d208` | ✅ | ✅ SQL 853، unit 44، E2E 425 (5 أجهزة، 0 skipped) — `docs/prs/PR3_QR_LABELS_AR.md` § 10 | ⏳ آخر نتيجة في التقرير النهائي (اللي قبلها `d394146` فشل على Safari — اتصلّح) | ❌ | ❌ | ❌ |
+| #49 / Migration 36 | `claude/qr-labels` عند `966d208` | ✅ | ✅ SQL 853، unit 44، E2E 425 (5 أجهزة، 0 skipped) — `docs/prs/PR3_QR_LABELS_AR.md` § 10 | ✅ run `50155107171` (web: E2E 593 ناجح + 2 skipped [PDF على WebKit]، ومنهم Safari iPhone/iPad؛ database: SQL 853 + rollback rehearsal 36) + Android run `50155107175` + Workers Build | ❌ | ❌ | ❌ |
 | #50 (التوثيق ده) | `claude/tracker-m33-applied` | ✅ | — | ⏳ | ❌ | — | — |
 
 **سجل الـ migrations على Production (نتيجة الاستعلام اللي شغّلته، 17 ديسمبر):**
