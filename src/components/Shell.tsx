@@ -10,6 +10,7 @@ import { Modal } from "./ui";
 import { PinDialog } from "./PinDialog";
 import type { Role } from "../lib/types";
 import { DISC_ICON, DISC_LABEL, roleDiscipline } from "../lib/discipline";
+import { useTeamMembers, useTeamSettings } from "../lib/teams";
 import { useCan } from "../lib/access";
 
 type Item = { to: string; key: TKey; icon: string; sec?: TKey };
@@ -19,6 +20,7 @@ const ADMIN: Item[] = [
   { to: "/admin/stores", key: "stores", icon: "stores", sec: "sec_general" },
   { to: "/admin/zones", key: "zones", icon: "zones", sec: "sec_general" },
   { to: "/admin/staff", key: "staff", icon: "staff", sec: "sec_general" },
+  { to: "/teams", key: "tm_teams", icon: "staff", sec: "sec_general" },
   { to: "/admin/weekly", key: "weeklyAchievement", icon: "check", sec: "sec_general" },
   { to: "/admin/issues", key: "issues", icon: "issues", sec: "sec_fire" },
   { to: "/admin/inspections", key: "inspections", icon: "inspections", sec: "sec_fire" },
@@ -98,11 +100,15 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
   const { staff, signOut } = useAuth();
   const isAdmin = staff?.role === "admin";
   const can = useCan();
+  // team leads reach their team when the admin lets leads manage members (migration 35)
+  const tm = useTeamMembers(); const tset = useTeamSettings();
+  const leads = !!tset.data?.leads && (tm.data ?? []).some((x) => x.staff_id === staff?.id && x.role === "lead" && !x.left_at);
   // screens opened by permissions the admin gave (any role except the main admin, who has the full menu)
   const granted: Item[] = isAdmin || !staff ? [] : ([
     (can("equipment.register") || can("equipment.edit") || can("equipment.activate") || can("equipment.catalog")) && { to: "/admin/assets", key: "maintEquipment", icon: "fridge" },
     can("maintenance.plans") && { to: "/plans", key: "secPlans", icon: "timeline" },
     can("audits.templates") && { to: "/admin/audit-templates", key: "auditTemplates", icon: "audit" },
+    (can("team.manage") || leads) && { to: "/teams", key: "tm_teams", icon: "staff" },
   ] as (Item | false)[]).filter((x): x is Item => !!x);
   const base = isAdmin ? ADMIN : staff?.role === "technician" || !staff ? TECH : maintNav(staff.role, can);
   const items = [...base.filter((i) => i.to !== "/inbox"), ...granted.filter((g) => !base.some((b) => b.to === g.to)), ...base.filter((i) => i.to === "/inbox")];

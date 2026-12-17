@@ -6,6 +6,7 @@ import { Icon } from "../../components/icons";
 import { useI18n, type TKey } from "../../lib/i18n";
 import { useStaff, useStores, useZones } from "../../lib/api";
 import { useDepartments } from "../../lib/filters";
+import { useTeams } from "../../lib/teams";
 import { useCatalog } from "../../lib/catalog";
 import { useAssets } from "../../lib/maint";
 import {
@@ -210,6 +211,7 @@ function PermMatrix({ value, onChange, testId = "perm" }: { value: PermMap; onCh
     another department, a single unit) is listed below it, so no saved rule is hidden. */
 function ScopeEditor({ value, onChange, modes, testId }: { value: Scope[]; onChange: (s: Scope[]) => void; modes?: boolean; testId: string }) {
   const { t, lang } = useI18n(); const depts = useDepartments(); const zones = useZones(); const stores = useStores(); const cat = useCatalog(); const units = useAssets(null);
+  const teams = useTeams();
   const effectOf = (kind: Scope["kind"], v: string) => value.find((s) => s.kind === kind && s.value === v)?.effect ?? null;
   const set = (kind: Scope["kind"], v: string, effect: Effect | null) =>
     onChange([...value.filter((s) => !(s.kind === kind && s.value === v)), ...(effect ? [{ kind, value: v, effect }] : [])]);
@@ -226,6 +228,7 @@ function ScopeEditor({ value, onChange, modes, testId }: { value: Scope[]; onCha
     "dept|*", ...deptList.map((d) => `dept|${d.code}`), "zone|*", ...zoneList.map((z) => `zone|${z.id}`),
     ...types.map((n) => `type|${n.code}`), ...value.filter((s) => s.kind === "store" || s.kind === "asset").map((s) => `${s.kind}|${s.value}`),
     ...(modes ? ["mode|assigned_only", "mode|own_only"] : []),
+    ...((teams.data ?? []).length ? ["team|*", ...(teams.data ?? []).map((x) => `team|${x.id}`)] : []),
   ]);
   const hidden = value.filter((s) => !shown.has(`${s.kind}|${s.value}`));
   const chip = (kind: Scope["kind"], v: string, label: string, denyable = true) => {
@@ -241,6 +244,7 @@ function ScopeEditor({ value, onChange, modes, testId }: { value: Scope[]; onCha
     if (s.kind === "zone") { const z = (zones.data ?? []).find((x) => x.id === s.value); return z ? nm(z) : s.value; }
     if (s.kind === "type") { const n = (cat.data ?? []).find((x) => x.code === s.value); return n ? `${nm(n)} (${n.code})` : s.value; }
     if (s.kind === "mode") return t(`ac_mode_${s.value}` as TKey);
+    if (s.kind === "team") { const x = (teams.data ?? []).find((y) => y.id === s.value); return s.value === "*" ? t("tm_anyTeam") : x ? x.name : s.value.slice(0, 8); }
     return s.value;
   };
   return (
@@ -248,6 +252,11 @@ function ScopeEditor({ value, onChange, modes, testId }: { value: Scope[]; onCha
       <p className="code" style={{ margin: 0 }}>{t("ac_chipHint")}</p>
       <Field label={t("departments")}><div className="chips">{chip("dept", "*", t("allDepts"))}{deptList.map((d) => chip("dept", d.code, nm(d)))}</div></Field>
       <Field label={t("zones")}><div className="chips">{chip("zone", "*", t("ac_allZones"))}{zoneList.map((z) => chip("zone", z.id, nm(z)))}</div></Field>
+      {(teams.data ?? []).length > 0 && (
+        <Field label={t("tm_teams")} hint={t("tm_scopeHint")}>
+          <div className="chips">{chip("team", "*", t("tm_anyTeam"))}{(teams.data ?? []).filter((x) => x.active).map((x) => chip("team", x.id, `${x.name} · ${(depts.data ?? []).find((d) => d.code === x.department)?.[lang === "ar" ? "name_ar" : "name_en"] ?? x.department}`))}</div>
+        </Field>
+      )}
       <Field label={t("ac_branches")} hint={t("ac_branchesHint")}>
         <div className="chips">
           {value.filter((s) => s.kind === "store").map((s) => chip("store", s.value, s.value))}

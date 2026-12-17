@@ -1275,6 +1275,49 @@ test("a configured department appears on the dashboard, and its units open the s
   await expect.poll(() => rpcCalls.some((c) => c.fn === "maintenance_due" && c.body.p_category === "electrical")).toBe(true);
 });
 
+test("teams: leads OFF by default, the admin switches it; every change needs a reason; the history stays", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("./#/teams");
+  await expect(page.getByTestId("tm-leads-toggle")).not.toBeChecked();                      // OFF by default
+  await expect(page.getByTestId("team-RF-1")).toContainText("Karim");
+  await expect(page.getByTestId("team-RF-1").locator(".chips").first()).not.toContainText("Mostafa");   // left: only in the history
+  await page.getByTestId("team-RF-1").locator("summary").click();
+  await expect(page.getByTestId("team-RF-1")).toContainText("moved to zone 2");
+  await expect(page.getByTestId("tm-create")).toBeDisabled();
+  await page.getByTestId("tm-new-name").fill("RF-2");
+  await page.getByTestId("tm-new-dept").selectOption("refrigeration");
+  await expect(page.getByTestId("tm-create")).toBeDisabled();                                 // no reason yet
+  await expect(page.getByTestId("tm-add-RF-1")).toBeDisabled();
+  await page.getByTestId("tm-reason").fill("فريق المنطقة التانية");
+  rpcCalls.length = 0; writes.length = 0;
+  await page.getByTestId("tm-create").click();
+  await expect.poll(() => rpcCalls.find((c) => c.fn === "save_team")?.body).toEqual({ p: { name: "RF-2", department: "refrigeration", reason: "فريق المنطقة التانية" } });
+  await page.getByTestId("tm-add-RF-1").selectOption("e1000000-0000-4000-8000-000000000001|member");
+  await expect.poll(() => rpcCalls.find((c) => c.fn === "add_team_member")?.body).toEqual({ p: { team_id: "7e000001-0000-4000-8000-000000000000",
+    staff_id: "e1000000-0000-4000-8000-000000000001", role: "member", reason: "فريق المنطقة التانية" } });
+  await page.getByTestId("tm-leads-toggle").click();
+  await expect.poll(() => writes.find((w) => w.table === "team_settings")?.body).toEqual({ leads_manage_members: true });
+  await noHorizontalOverflow(page);
+});
+
+test("a role scope can name a team (ALLOW or DENY); the performance page filters by team", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("./#/admin/access");
+  await page.getByTestId("role-new").click();
+  const ed = page.getByTestId("role-scope");
+  await ed.getByTestId("role-scope-team-7e000001-0000-4000-8000-000000000000").click();
+  await expect(ed.getByTestId("role-scope-team-7e000001-0000-4000-8000-000000000000")).toHaveAttribute("data-state", "allow");
+  await ed.getByTestId("role-scope-team-7e000001-0000-4000-8000-000000000000").click();
+  await expect(ed.getByTestId("role-scope-team-7e000001-0000-4000-8000-000000000000")).toHaveAttribute("data-state", "deny");
+  await page.goto("./#/admin/performance?p=30");
+  await expect(page.getByTestId("perf-refrigeration")).toContainText("Mostafa");
+  await page.getByTestId("perf-team").selectOption("7e000001-0000-4000-8000-000000000000");
+  await expect(page).toHaveURL(/team=7e000001/);
+  await expect(page.getByTestId("perf-refrigeration")).toContainText("Karim");
+  await expect(page.getByTestId("perf-refrigeration")).not.toContainText("Mostafa");       // left the team
+  await expect(page.getByTestId("perf-ac")).toHaveCount(0);
+});
+
 test("equipment catalog: the admin adds a system and a type for electrical without code changes", async ({ page }) => {
   await login(page, "admin");
   await page.goto("./#/admin/assets?tab=catalog");

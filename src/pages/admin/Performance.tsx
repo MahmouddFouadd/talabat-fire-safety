@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from "react-router-dom";
 import { FilterBar } from "../../components/FilterBar";
-import { useScope } from "../../lib/filters";
+import { unitDepts, useDepartments, useScope } from "../../lib/filters";
+import { useTeamMembers, useTeams } from "../../lib/teams";
 import { useZones } from "../../lib/api";
 import { Shell } from "../../components/Shell";
 import { Crumbs } from "../../components/Crumbs";
@@ -12,8 +13,6 @@ import { useI18n, type TKey } from "../../lib/i18n";
 import { useAuth } from "../../lib/auth";
 import type { TechPerf } from "../../lib/types";
 
-const SECTIONS = ["refrigeration", "ac"] as const;
-type Sec = (typeof SECTIONS)[number];
 const PRESETS = ["week", "4w", "30", "90"] as const;
 type Preset = (typeof PRESETS)[number];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -29,10 +28,18 @@ export function presetRange(p: Preset, today = cairoToday()): [string, string] {
     repairs, audits and periodic service, what is still open in their zones, and the last eight weeks.
     Figures come from tech_performance (migration 22), counted from the permanent records. URL: ?disc=&p=&from=&to= */
 export default function Performance() {
-  const { t, nf } = useI18n();
+  const { t, nf, lang } = useI18n();
   const [sp, setSp] = useSearchParams();
+  // sections: every equipment department (Settings → Departments); before migration 34 the database takes refrigeration / AC only
+  const depts = useDepartments();
+  const units = unitDepts(depts.data).filter((d) => d.configurable !== false || d.code === "refrigeration" || d.code === "ac");
+  const SECTIONS = units.map((d) => d.code);
   const scope = useScope(SECTIONS); const zones = useZones();
-  const disc = scope.dept as Sec | null;
+  const disc = scope.dept;
+  // team filter (migration 35): technicians who are current members of the chosen team
+  const teams = useTeams(); const members = useTeamMembers();
+  const team = (teams.data ?? []).find((x) => x.id === sp.get("team")) ?? null;
+  const inTeam = (id: string) => !team || (members.data ?? []).some((m) => m.team_id === team.id && m.staff_id === id && !m.left_at);
   const zoneCode = zones.data?.find((z) => z.id === scope.zone)?.code ?? null;
   const custom = DATE.test(sp.get("from") ?? "") && DATE.test(sp.get("to") ?? "");
   const preset: Preset | "custom" = custom ? "custom" : (PRESETS as readonly string[]).includes(sp.get("p") ?? "") ? (sp.get("p") as Preset) : "week";
@@ -42,7 +49,7 @@ export default function Performance() {
   const title = t("techPerformance");
   const home = useAuth().staff?.role === "maintenance_manager" ? "/m" : "/admin";   // a manager's report is limited to their scope by the database
   const groups = SECTIONS.filter((d) => !disc || d === disc)
-    .map((d) => ({ d, rows: (perf.data?.techs ?? []).filter((r) => r.discipline === d && (!zoneCode || r.zones.includes(zoneCode))) }))
+    .map((d) => ({ d, rows: (perf.data?.techs ?? []).filter((r) => r.discipline === d && (!zoneCode || r.zones.includes(zoneCode)) && inTeam(r.staff_id)) }))
     .filter((g) => g.rows.length);
 
   return (
@@ -64,12 +71,18 @@ export default function Performance() {
             <input type="date" className="input" style={{ width: "auto" }} aria-label={t("weekTo")} value={to} min={from} onChange={(e) => e.target.value && set({ to: e.target.value })} data-testid="perf-to" />
           </span>
         ) : <b className="num" data-testid="perf-range">{from} → {to}</b>}
+        {(teams.data ?? []).length > 0 && (
+          <select className="input" style={{ width: "auto", minHeight: 38 }} aria-label={t("tm_team")} value={team?.id ?? ""} onChange={(e) => set({ team: e.target.value || null })} data-testid="perf-team">
+            <option value="">{t("tm_allTeams")}</option>
+            {(teams.data ?? []).filter((x) => x.active && (!disc || x.department === disc)).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        )}
       </div>
       {perf.isLoading ? <Loading /> : perf.error ? <ErrorBox error={perf.error} onRetry={() => perf.refetch()} />
         : groups.length === 0 ? <Empty /> : groups.map((g) => (
           <section key={g.d} style={{ marginBottom: 16 }} data-testid={`perf-${g.d}`}>
             <h3 style={{ margin: "0 0 8px", display: "flex", gap: 8, alignItems: "center" }}>
-              <Icon name={g.d === "ac" ? "ac" : "fridge"} size={18} />{t(`disc_${g.d}` as TKey)}
+              <Icon name={units.find((u) => u.code === g.d)?.icon ?? "wrench"} size={18} />{g.d === "refrigeration" || g.d === "ac" ? t(`disc_${g.d}` as TKey) : (() => { const u = units.find((x) => x.code === g.d); return u ? (lang === "ar" ? u.name_ar : u.name_en) : g.d; })()}
               <span className="code num">{nf(g.rows.reduce((n, r) => n + r.resolved, 0))} {t("pfResolved")}</span>
             </h3>
             <div className="grid g2">{g.rows.map((r) => <TechCard key={r.staff_id} r={r} from={from} to={to} />)}</div>
