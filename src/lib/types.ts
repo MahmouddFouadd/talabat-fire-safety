@@ -7,8 +7,6 @@ export const MAINT_ROLES: Role[] = ["branch_manager", "refrigeration_tech", "ac_
     admin-managed catalog (migration 31). Built-in ones are listed below; any other code is valid. */
 export type AssetCategory = string;
 export type AssetType = string;
-export const FRIDGE_TYPES: AssetType[] = ["RE", "FR", "WC", "WF", "FRESH"];
-export const FRIDGE_MAX = 15;
 export interface Asset { id: string; store_code: string; category: AssetCategory; type_code: AssetType; number: number; label: string; active: boolean; notes: string | null; created_at: string;
   name?: string | null; brand?: string | null; model?: string | null; serial_no?: string | null; install_date?: string | null; specs?: Record<string, string> | null; }
 export interface ZoneTech { zone_id: string; staff_id: string; discipline: AssetCategory; assigned_at: string; assigned_by: string | null; }

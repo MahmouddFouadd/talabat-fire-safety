@@ -9,8 +9,11 @@ async function q<T>(p: PromiseLike<{ data: unknown; error: unknown }>): Promise<
   if (error) throw error;
   return data as T;
 }
+/** the built-in types keep their familiar order; any other type (from the catalog) follows, by department then code */
 const TYPE_ORDER: Record<AssetType, number> = { RE: 1, FR: 2, WC: 3, WF: 4, FRESH: 5, AC: 6 };
-export const sortAssets = (a: Asset, b: Asset) => a.store_code.localeCompare(b.store_code) || TYPE_ORDER[a.type_code] - TYPE_ORDER[b.type_code] || a.number - b.number;
+const typeRank = (t: AssetType) => TYPE_ORDER[t] ?? 100;
+export const sortAssets = (a: Asset, b: Asset) => a.store_code.localeCompare(b.store_code) || typeRank(a.type_code) - typeRank(b.type_code)
+  || a.category.localeCompare(b.category) || a.type_code.localeCompare(b.type_code) || a.number - b.number;
 
 export const useAssets = (store?: string | null) => useQuery({
   queryKey: ["assets", store ?? "*"],
