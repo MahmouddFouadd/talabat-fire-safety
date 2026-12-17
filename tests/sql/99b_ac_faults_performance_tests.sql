@@ -1,6 +1,8 @@
 -- AC faults and technician performance (migration 22). Runs after 50 (uses its users, zones and units); everything is rolled back.
 \set ON_ERROR_STOP 1
 reset role; reset request.jwt.claim.sub; reset request.jwt.claim.role;
+-- this file tests the direct-close flow (Settings → fault closing: technician closes); approval flows: SQL file 99f
+update public.app_settings set value = '"direct"' where key = 'fault_close_policy';
 create or replace function pg_temp.as_user(uid text) returns void language plpgsql as $$
 begin perform set_config('request.jwt.claim.sub', uid, false); perform set_config('request.jwt.claim.role','authenticated', false); end $$;
 create or replace function pg_temp.expect(ok boolean, msg text) returns void language plpgsql as $$

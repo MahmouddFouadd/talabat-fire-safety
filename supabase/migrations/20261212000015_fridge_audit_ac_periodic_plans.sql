@@ -153,7 +153,9 @@ end $$;
 -- ── preventive maintenance: last service and next due date per unit in the caller's scope ──
 -- last service = latest audit (refrigeration) or periodic maintenance (AC); due = last + plan interval;
 -- a unit never serviced is due now when a plan exists.
-create or replace function public.maintenance_due(p_category text default null) returns table (
+-- (dropped first: migration 27 adds columns; dropping keeps re-running every migration possible)
+drop function if exists public.maintenance_due(text);
+create function public.maintenance_due(p_category text default null) returns table (
   asset_id uuid, store_code text, store_name text, zone_id uuid, category text, type_code text, label text,
   last_service timestamptz, interval_days int, due_date date, days_overdue int, status text)
 language sql stable security definer set search_path = public as $$

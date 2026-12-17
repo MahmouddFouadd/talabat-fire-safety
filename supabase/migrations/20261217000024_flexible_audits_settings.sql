@@ -172,7 +172,7 @@ alter table public.app_settings drop constraint if exists app_settings_key_check
 alter table public.app_settings add constraint app_settings_key_check check (key in (
   'app_name_ar', 'app_name_en', 'login_message_ar', 'login_message_en',
   'overdue_days', 'require_remarks_on_issue', 'session_idle_minutes', 'week_deadline_dow', 'tech_store_scope',
-  'audit_review_mode', 'audit_allow_drafts', 'audit_self_review', 'audit_max_photos'));
+  'audit_review_mode', 'audit_allow_drafts', 'audit_self_review', 'audit_max_photos')) not valid;   -- not valid: keys added by later migrations stay valid when this file is re-run
 
 -- default value of every setting the app knows (used by the reset and as the fallback when a row is missing)
 create or replace function public.setting_defaults() returns jsonb language sql immutable as $$

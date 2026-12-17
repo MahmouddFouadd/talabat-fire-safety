@@ -77,7 +77,7 @@ reset role;
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
 set role authenticated;
 select pg_temp.expect((select count(*) = 0 from public.maintenance_due(null) where status <> 'no_plan'), 'without a plan no unit is due (no invented intervals)');
-insert into public.maintenance_plans(type_code, interval_days) values ('RE', 7), ('AC', 30);
+insert into public.maintenance_plans(type_code, interval_days, approved) values ('RE', 7, true), ('AC', 30, true);   -- approved plans (unapproved ones give no dates: SQL file 99f)
 select pg_temp.expect((select updated_by = public.current_staff_id() from public.maintenance_plans where type_code = 'RE'), 'plan records who set it');
 select pg_temp.expect((select status = 'ok' and due_date = public.cairo_today() + 7 from public.maintenance_due('refrigeration') where asset_id = current_setting('t.re2')::uuid),
   'audited unit is due one interval after the audit');
