@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { TypeName } from "../../components/TypeName";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Field, Loading, Modal, useErrorToast, useToast } from "../../components/ui";
@@ -71,7 +72,7 @@ export default function Faults() {
       {staff?.role !== "branch_manager" && (
         <FilterBar sources={["assets"]} testId="faults-filter" extra={<>
           {f.by && <button className="pill p-info" onClick={() => { const n = new URLSearchParams(sp); ["by", "rfrom", "rto", "who"].forEach((k) => n.delete(k)); setSp(n, { replace: true }); }} data-testid="clear-by">{t("resolvedBy")}: {sp.get("who") ?? "…"}{f.rfrom ? ` · ${f.rfrom} → ${f.rto ?? ""}` : ""} ×</button>}
-          {f.type && <button className="pill p-info" onClick={() => set("type", null)} data-testid="clear-type">{t(`t_${f.type}` as TKey)} ×</button>}
+          {f.type && <button className="pill p-info" onClick={() => set("type", null)} data-testid="clear-type"><TypeName code={f.type} /> ×</button>}
           {repeat && <button className="pill p-warn" onClick={() => set("repeat", null)} data-testid="clear-repeat">{t("repeatFaults")} ×</button>}
         </>} />
       )}

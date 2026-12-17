@@ -2,11 +2,14 @@
 export type Role = "admin" | "technician" | "branch_manager" | "refrigeration_tech" | "ac_tech" | "maintenance_manager";
 export const ROLES: Role[] = ["admin", "maintenance_manager", "technician", "branch_manager", "refrigeration_tech", "ac_tech"];
 export const MAINT_ROLES: Role[] = ["branch_manager", "refrigeration_tech", "ac_tech", "maintenance_manager"];
-export type AssetCategory = "refrigeration" | "ac";
-export type AssetType = "RE" | "FR" | "WC" | "WF" | "FRESH" | "AC";
-export const FRIDGE_TYPES: Exclude<AssetType, "AC">[] = ["RE", "FR", "WC", "WF", "FRESH"];
+/** A unit department (refrigeration, ac, or any added in Settings → Departments) and an equipment type from the
+    admin-managed catalog (migration 31). Built-in ones are listed below; any other code is valid. */
+export type AssetCategory = string;
+export type AssetType = string;
+export const FRIDGE_TYPES: AssetType[] = ["RE", "FR", "WC", "WF", "FRESH"];
 export const FRIDGE_MAX = 15;
-export interface Asset { id: string; store_code: string; category: AssetCategory; type_code: AssetType; number: number; label: string; active: boolean; notes: string | null; created_at: string; }
+export interface Asset { id: string; store_code: string; category: AssetCategory; type_code: AssetType; number: number; label: string; active: boolean; notes: string | null; created_at: string;
+  name?: string | null; brand?: string | null; model?: string | null; serial_no?: string | null; install_date?: string | null; specs?: Record<string, string> | null; }
 export interface ZoneTech { zone_id: string; staff_id: string; discipline: AssetCategory; assigned_at: string; assigned_by: string | null; }
 export type StoreStatus = "ok" | "issues" | "pending" | "overdue" | "never";
 export type IssueStatus = "open" | "assigned" | "in_progress" | "resolved" | "closed";

@@ -1,6 +1,42 @@
 [
- {"code": "fire", "name_ar": "السلامة من الحريق", "name_en": "Fire safety", "icon": "flame", "source": "fire", "builtin": true, "active": true, "sort": 10},
- {"code": "refrigeration", "name_ar": "التبريد والتجميد", "name_en": "Refrigeration", "icon": "fridge", "source": "assets", "builtin": true, "active": true, "sort": 20},
- {"code": "ac", "name_ar": "التكييف", "name_en": "Air conditioning", "icon": "ac", "source": "assets", "builtin": true, "active": true, "sort": 30},
- {"code": "electrical", "name_ar": "الكهرباء", "name_en": "Electrical", "icon": "bolt", "source": "none", "builtin": true, "active": true, "sort": 40}
+ {
+  "code": "fire",
+  "name_ar": "السلامة من الحريق",
+  "name_en": "Fire safety",
+  "icon": "flame",
+  "source": "fire",
+  "builtin": true,
+  "active": true,
+  "sort": 10
+ },
+ {
+  "code": "refrigeration",
+  "name_ar": "التبريد والتجميد",
+  "name_en": "Refrigeration",
+  "icon": "fridge",
+  "source": "assets",
+  "builtin": true,
+  "active": true,
+  "sort": 20
+ },
+ {
+  "code": "ac",
+  "name_ar": "التكييف",
+  "name_en": "Air conditioning",
+  "icon": "ac",
+  "source": "assets",
+  "builtin": true,
+  "active": true,
+  "sort": 30
+ },
+ {
+  "code": "electrical",
+  "name_ar": "الكهرباء",
+  "name_en": "Electrical",
+  "icon": "bolt",
+  "source": "assets",
+  "builtin": true,
+  "active": true,
+  "sort": 40
+ }
 ]

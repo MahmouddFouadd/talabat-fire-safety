@@ -1,5 +1,15 @@
 /* Texts of the maintenance & facilities policies (migration 27). Merged into the main dictionaries in i18n.tsx. */
 export const arPolicies = {
+  cat_tab: "دليل المعدات", cat_hint: "كل قسم له شجرة: تصنيف / نظام ← تصنيف فرعي ← نوع معدة. أي نوع تضيفه هنا يظهر في تسجيل الوحدات والأعطال والفحوصات وخطط الصيانة من غير أي تعديل في الكود. الأساسي مينفعش يتمسح، والمستخدم يتوقف بدل ما يتمسح.",
+  cat_addGroup: "إضافة تصنيف / نظام", cat_addType: "إضافة نوع معدة", cat_empty: "لسه مفيش تصنيفات أو أنواع في القسم ده — ابدأ بإضافة تصنيف أو نوع.",
+  cat_group: "تصنيف", cat_type: "نوع معدة", cat_code: "الكود", cat_codeHint: "2–10 حروف إنجليزية كبيرة، مبيتغيّرش بعد الحفظ (مثال: DB)",
+  cat_parent: "تابع لـ", cat_top: "— أعلى مستوى —", cat_max: "أقصى رقم للوحدة", cat_maxHint: "الوحدات بتترقّم من 1 لحد الرقم ده (مثال DB-1 … DB-20)", cat_sort: "الترتيب",
+  cat_noTypes: "مفيش أنواع معدات للقسم ده. ضيفها من تبويب «دليل المعدات».",
+  u_addUnit: "إضافة وحدة", u_name: "اسم المعدة", u_nameHint: "اختياري — مثال: اللوحة الرئيسية", u_brand: "الماركة", u_model: "الموديل", u_serial: "الرقم التسلسلي",
+  u_installDate: "تاريخ التركيب", u_specs: "بيانات إضافية", u_specKey: "البند (مثال: القدرة)", u_specValue: "القيمة (مثال: 400A)", u_addSpec: "إضافة بند",
+  plan_weekday: "يوم بداية الدورة", plan_nextSat: "أقرب سبت", plan_delete: "حذف الخطة", plan_deleteConfirm: "حذف خطة الصيانة لـ", plan_history: "سجل التغييرات", plan_noHistory: "مفيش تغييرات مسجلة",
+  plan_newFor: "خطة لنوع", plan_add: "إضافة خطة", plan_futureHint: "أي تغيير بيتطبق تلقائي على المواعيد الجاية (قائمة الصيانة المستحقة بتتحسب من الخطة الحالية).",
+  wd_0: "الأحد", wd_1: "الاثنين", wd_2: "الثلاثاء", wd_3: "الأربعاء", wd_4: "الخميس", wd_5: "الجمعة", wd_6: "السبت",
   filters: "الفلاتر", allDepts: "كل الأقسام", clearFilters: "مسح الفلاتر", activeFilters: "الفلاتر الشغالة", remove: "شيل",
   departments: "الأقسام", departmentsHint: "الأقسام دي بتظهر في فلتر القسم في كل التطبيق. القسم الجديد بيظهر في الفلاتر أول ما يبقى له معدات. الأقسام الأساسية مينفعش تتمسح (ممكن تتوقف).",
   deptCode: "الكود (إنجليزي صغير)", deptNameAr: "الاسم بالعربي", deptNameEn: "الاسم بالإنجليزي", deptAdd: "إضافة قسم", deptSource: "البيانات",
@@ -42,6 +52,16 @@ export const arPolicies = {
   pendingCloses: "طلبات إغلاق مستنية", managerHome: "متابعة الصيانة",
 };
 export const enPolicies: typeof arPolicies = {
+  cat_tab: "Equipment catalog", cat_hint: "Each department has a tree: category / system → sub-category → equipment type. Any type added here appears in unit registration, faults, audits and maintenance plans with no code change. Built-in ones cannot be deleted; anything in use is switched off instead.",
+  cat_addGroup: "Add category / system", cat_addType: "Add equipment type", cat_empty: "No categories or types in this department yet — start by adding one.",
+  cat_group: "Category", cat_type: "Equipment type", cat_code: "Code", cat_codeHint: "2–10 capital letters, fixed once saved (e.g. DB)",
+  cat_parent: "Belongs to", cat_top: "— Top level —", cat_max: "Highest unit number", cat_maxHint: "Units are numbered from 1 to this (e.g. DB-1 … DB-20)", cat_sort: "Order",
+  cat_noTypes: "No equipment types for this department. Add them under “Equipment catalog”.",
+  u_addUnit: "Add unit", u_name: "Unit name", u_nameHint: "Optional — e.g. Main board", u_brand: "Brand", u_model: "Model", u_serial: "Serial number",
+  u_installDate: "Install date", u_specs: "More data", u_specKey: "Item (e.g. rating)", u_specValue: "Value (e.g. 400A)", u_addSpec: "Add item",
+  plan_weekday: "Cycle start day", plan_nextSat: "Next Saturday", plan_delete: "Delete plan", plan_deleteConfirm: "Delete the maintenance plan for", plan_history: "Change history", plan_noHistory: "No changes recorded",
+  plan_newFor: "Plan for type", plan_add: "Add plan", plan_futureHint: "Every change applies automatically to future due dates (the due list is computed from the current plan).",
+  wd_0: "Sunday", wd_1: "Monday", wd_2: "Tuesday", wd_3: "Wednesday", wd_4: "Thursday", wd_5: "Friday", wd_6: "Saturday",
   filters: "Filters", allDepts: "All departments", clearFilters: "Clear filters", activeFilters: "Active filters", remove: "Remove",
   departments: "Departments", departmentsHint: "These departments appear in the department filter across the app. A new department appears in the filters once it has equipment. Built-in departments cannot be deleted (switch them off instead).",
   deptCode: "Code (lowercase English)", deptNameAr: "Arabic name", deptNameEn: "English name", deptAdd: "Add department", deptSource: "Data",

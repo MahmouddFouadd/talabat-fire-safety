@@ -1203,6 +1203,80 @@ test("admin manages departments; built-in ones cannot be deleted", async ({ page
   await expect.poll(() => writes.find((w) => w.table === "departments")?.body).toEqual(expect.objectContaining({ code: "plumbing", name_ar: "السباكة" }));
 });
 
+test("equipment catalog: the admin adds a system and a type for electrical without code changes", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("./#/admin/assets?tab=catalog");
+  await page.getByTestId("cat-dept-electrical").click();
+  const tree = page.getByTestId("cat-tree-electrical");
+  await expect(tree.getByTestId("cat-PWR")).toContainText("منظومة القوى");
+  await expect(tree.getByTestId("cat-DB")).toContainText("لوحة توزيع");
+  await expect(tree.getByTestId("cat-del-DB")).toBeVisible();                                     // added types can be removed
+  await page.getByTestId("cat-dept-ac").click();
+  await expect(page.getByTestId("cat-del-AC")).toHaveCount(0);                                    // built-in types cannot
+  await page.getByTestId("cat-dept-electrical").click();
+  writes.length = 0;
+  await page.getByTestId("cat-add-type").click();
+  await page.getByTestId("cat-code").fill("gen1");                                               // only capital letters are kept
+  await expect(page.getByTestId("cat-code")).toHaveValue("GEN");
+  await page.getByTestId("cat-ar").fill("مولد كهرباء");
+  await page.getByTestId("cat-en").fill("Generator");
+  await page.getByTestId("cat-parent").selectOption("PWR");
+  await page.getByTestId("cat-max").fill("5");
+  await page.getByTestId("cat-save").click();
+  await expect.poll(() => writes.find((w) => w.table === "asset_types")?.body).toEqual(expect.objectContaining({
+    code: "GEN", department: "electrical", kind: "type", parent_code: "PWR", name_ar: "مولد كهرباء", max_number: 5 }));
+  await noHorizontalOverflow(page);
+});
+
+test("units registry lists every catalog type; a unit keeps its own data", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("./#/admin/assets?store=DS5");
+  await expect(page.getByTestId("reg-dept-electrical")).toBeVisible();
+  const db = page.getByTestId("reg-DB");
+  await expect(db).toContainText("منظومة القوى");                                                // the path of the type
+  writes.length = 0;
+  await db.getByRole("button", { name: /^DB-1 / }).click();
+  await expect.poll(() => writes.find((w) => w.table === "assets")?.body).toEqual([{ store_code: "DS5", type_code: "DB", number: 1 }]);
+  await page.getByTestId("reg-RE").getByRole("button", { name: /^RE-2 / }).click();               // an existing unit opens its form
+  await page.getByTestId("asset-name").fill("تلاجة الألبان");
+  await page.getByTestId("asset-brand").fill("Frigoglass");
+  await page.getByTestId("asset-serial").fill("SN-77");
+  await page.getByTestId("asset-add-spec").click();
+  const spec = page.getByTestId("asset-specs").locator("input");
+  await spec.nth(0).fill("القدرة");
+  await spec.nth(1).fill("1.5 HP");
+  writes.length = 0;
+  await page.getByTestId("asset-save").click();
+  await expect.poll(() => writes.find((w) => w.table === "assets")?.body).toEqual(expect.objectContaining({
+    name: "تلاجة الألبان", brand: "Frigoglass", serial_no: "SN-77", specs: { "القدرة": "1.5 HP" } }));
+  await noHorizontalOverflow(page);
+});
+
+test("maintenance plans: any catalog type, day / week / month, weekly from Saturday, history and delete", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("./#/admin/maintenance-settings");
+  await expect(page.getByTestId("plans-dept-electrical").getByTestId("plan-DB")).toBeVisible();   // a type added in the catalog gets a plan row
+  const row = page.getByTestId("plan-DB");
+  await row.getByLabel("الفترة DB", { exact: true }).fill("1");
+  await row.locator("select").first().selectOption("week");
+  await row.locator("select").nth(1).selectOption("schedule");
+  await page.getByTestId("plan-DB-sat").click();
+  const anchor = await page.getByTestId("plan-DB-anchor").inputValue();
+  expect(new Date(`${anchor}T12:00:00Z`).getUTCDay()).toBe(6);                                   // the cycle starts on a Saturday
+  await expect(page.getByTestId("plan-DB-weekday")).toHaveValue("6");
+  rpcCalls.length = 0;
+  await page.getByTestId("plan-DB-save").click();
+  await expect.poll(() => (rpcCalls.find((c) => c.fn === "save_maintenance_plan")?.body as { p: Record<string, unknown> } | undefined)?.p).toEqual(expect.objectContaining({
+    type_code: "DB", interval_value: 1, interval_unit: "week", due_basis: "schedule", anchor_date: anchor }));
+  await page.getByTestId("plan-RE-history").click();
+  await expect(page.getByTestId("plan-RE-hist")).toContainText("interval_unit: day → month");
+  rpcCalls.length = 0;
+  await page.getByTestId("plan-RE-delete").click();
+  await page.getByRole("dialog").getByRole("button", { name: /تأكيد|نعم|حذف/ }).last().click();
+  await expect.poll(() => rpcCalls.find((c) => c.fn === "delete_maintenance_plan")?.body).toEqual({ p_type: "RE" });
+  await noHorizontalOverflow(page);
+});
+
 test("admin approves or returns a closing request", async ({ page }) => {
   await login(page, "admin");
   await page.goto("./#/faults/f000000a-0000-4000-8000-000000000000");

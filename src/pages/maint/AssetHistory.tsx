@@ -1,4 +1,5 @@
 import { Link, useParams } from "react-router-dom";
+import { TypeName } from "../../components/TypeName";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Loading } from "../../components/ui";
 import { Icon } from "../../components/icons";
@@ -45,7 +46,7 @@ export default function AssetHistory() {
         <section className="card glass" style={{ padding: 16, display: "grid", gap: 6 }}>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <Icon name={fridge ? "fridge" : "ac"} /><h2 style={{ margin: 0 }} className="num">{a.label}</h2>
-            <span className="muted">{t(`t_${a.type_code}` as TKey)}</span>
+            <span className="muted"><TypeName code={a.type_code} /></span>
             {!a.active && <span className="pill p-none">{t("inactive")}</span>}
           </div>
           <div className="muted">{store?.name} <span className="code num">{a.store_code}</span>{store?.zone_code && <> · {lang === "ar" ? store.zone_ar : store.zone_en} <span className="code">{store.zone_code}</span></>}</div>

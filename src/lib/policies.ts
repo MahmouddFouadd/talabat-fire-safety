@@ -22,7 +22,8 @@ export function usePolicyMutations() {
   const inv = useInvalidate();
   const due = () => inv("maint-plans", "maint-due", "asset-history", "maint-dashboard", "plan-overrides");
   return {
-    savePlan: useMutation({ mutationFn: (p: PlanInput) => q(supabase.rpc("save_maintenance_plan", { p })), onSuccess: due }),
+    savePlan: useMutation({ mutationFn: (p: PlanInput) => q(supabase.rpc("save_maintenance_plan", { p })), onSuccess: () => { due(); inv("plan-history"); } }),
+    deletePlan: useMutation({ mutationFn: (type: string) => q<boolean>(supabase.rpc("delete_maintenance_plan", { p_type: type })), onSuccess: () => { due(); inv("plan-history"); } }),
     saveOverride: useMutation({
       mutationFn: async (r: { asset_id: string; interval_value: number; interval_unit: IntervalUnit; active: boolean; reason: string | null }) => {
         await q(supabase.from("asset_plan_overrides").upsert(r));
@@ -52,3 +53,18 @@ export const useStoreImpact = (store: string | null) => useQuery({
 export const useMyTeam = (enabled = true) => useQuery({
   enabled, queryKey: ["my-team"], queryFn: () => q<{ staff_id: string; full_name: string; role: string; active: boolean; zones: string[] }[]>(supabase.rpc("my_team")),
 });
+
+/** Change history of one type's maintenance plan (audit log rows, newest first; admins only by RLS). */
+export interface PlanHistoryRow { id: number; at: string; action: string; actor_staff: string | null; detail: Record<string, unknown> | null }
+export const usePlanHistory = (type: string, on: boolean) => useQuery({
+  enabled: on, queryKey: ["plan-history", type],
+  queryFn: () => q<PlanHistoryRow[]>(supabase.from("audit_logs").select("id, at, action, actor_staff, detail").eq("entity", "maintenance_plans").eq("entity_id", type).order("at", { ascending: false }).limit(30)),
+});
+
+/** The next date on or after `from` that falls on `weekday` (0 = Sunday … 6 = Saturday), as YYYY-MM-DD. */
+export function nextWeekday(weekday: number, from = new Date()) {
+  const d = new Date(Date.UTC(from.getFullYear(), from.getMonth(), from.getDate()));
+  d.setUTCDate(d.getUTCDate() + ((weekday - d.getUTCDay() + 7) % 7));
+  return d.toISOString().slice(0, 10);
+}
+export const weekdayOf = (iso: string | null) => (iso ? new Date(`${iso}T12:00:00Z`).getUTCDay() : null);

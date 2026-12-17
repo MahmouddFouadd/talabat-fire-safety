@@ -1,0 +1,98 @@
+[
+ {
+  "code": "RE",
+  "department": "refrigeration",
+  "parent_code": null,
+  "kind": "type",
+  "name_ar": "تلاجة تبريد",
+  "name_en": "Reach-in fridge",
+  "max_number": 15,
+  "active": true,
+  "builtin": true,
+  "sort": 10
+ },
+ {
+  "code": "FR",
+  "department": "refrigeration",
+  "parent_code": null,
+  "kind": "type",
+  "name_ar": "تلاجة تجميد",
+  "name_en": "Reach-in freezer",
+  "max_number": 15,
+  "active": true,
+  "builtin": true,
+  "sort": 20
+ },
+ {
+  "code": "WC",
+  "department": "refrigeration",
+  "parent_code": null,
+  "kind": "type",
+  "name_ar": "غرفة تبريد",
+  "name_en": "Walk-in cooler",
+  "max_number": 15,
+  "active": true,
+  "builtin": true,
+  "sort": 30
+ },
+ {
+  "code": "WF",
+  "department": "refrigeration",
+  "parent_code": null,
+  "kind": "type",
+  "name_ar": "غرفة تجميد",
+  "name_en": "Walk-in freezer",
+  "max_number": 15,
+  "active": true,
+  "builtin": true,
+  "sort": 40
+ },
+ {
+  "code": "FRESH",
+  "department": "refrigeration",
+  "parent_code": null,
+  "kind": "type",
+  "name_ar": "غرفة فريش",
+  "name_en": "Fresh room",
+  "max_number": 15,
+  "active": true,
+  "builtin": true,
+  "sort": 50
+ },
+ {
+  "code": "AC",
+  "department": "ac",
+  "parent_code": null,
+  "kind": "type",
+  "name_ar": "تكييف",
+  "name_en": "Air conditioner",
+  "max_number": 99,
+  "active": true,
+  "builtin": true,
+  "sort": 10
+ },
+ {
+  "code": "PWR",
+  "department": "electrical",
+  "parent_code": null,
+  "kind": "group",
+  "name_ar": "منظومة القوى",
+  "name_en": "Power system",
+  "max_number": 99,
+  "active": true,
+  "builtin": false,
+  "sort": 10
+ },
+ {
+  "code": "DB",
+  "department": "electrical",
+  "parent_code": "PWR",
+  "kind": "type",
+  "name_ar": "لوحة توزيع",
+  "name_en": "Distribution board",
+  "max_number": 20,
+  "active": true,
+  "builtin": false,
+  "sort": 20
+ }
+]
