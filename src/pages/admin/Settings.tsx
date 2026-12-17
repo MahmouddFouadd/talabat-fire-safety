@@ -189,7 +189,7 @@ function AddEqType({ onClose, nextSort }: { onClose: () => void; nextSort: numbe
 
 const AUDIT_KEYS = ["audit_review_mode", "audit_allow_drafts", "audit_self_review", "audit_max_photos"] as const;
 /* Audits: review policy, drafts, segregation of duties, photo limit. Validated again by the database; changes are audit-logged. */
-function AuditSettingsCard() {
+export function AuditSettingsCard() {
   const { t } = useI18n(); const settings = useSettings(); const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast();
   const reset = useResetSettings(); const { ask, node } = useConfirm();
   const [f, setF] = useState<Record<string, unknown>>({}); const [busy, setBusy] = useState(false);

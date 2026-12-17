@@ -4,7 +4,7 @@ import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Field, Loading, Modal, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { PhotoPicker, PhotoStrip } from "../../components/Photos";
-import { useStores, useZones } from "../../lib/api";
+import { useSettings, useStores, useZones } from "../../lib/api";
 import { download, toCsv } from "../../lib/csv";
 import { Crumbs } from "../../components/Crumbs";
 import { useAuth } from "../../lib/auth";
@@ -14,7 +14,7 @@ import { discardPhotos, newId, uploadPhotos } from "../../lib/photos";
 import { useI18n, type TKey } from "../../lib/i18n";
 import type { AssetFault, FaultStatus } from "../../lib/types";
 
-const PILL: Record<FaultStatus, string> = { open: "p-bad", in_progress: "p-warn", resolved: "p-ok" };
+const PILL: Record<FaultStatus, string> = { open: "p-bad", in_progress: "p-warn", pending_close: "p-info", resolved: "p-ok" };
 export function FaultStatusPill({ s }: { s: FaultStatus }) {
   const { t } = useI18n();
   return <span className={`pill ${PILL[s]}`} data-status={s}>{t(`is_${s}` as TKey)}</span>;
@@ -109,7 +109,8 @@ export function FaultPage() {
   const q = useFault(id);
   const stores = useStores();
   const when = useWhen();
-  const [act, setAct] = useState<null | "note" | "in_progress" | "resolved" | "open" | "repair">(null);
+  const [act, setAct] = useState<null | "note" | "in_progress" | "resolved" | "open" | "repair" | "approve" | "return">(null);
+  const settings = useSettings();
   const title = t("faultTitle");
   if (q.isLoading) return <Shell title={title}><Loading /></Shell>;
   if (q.error || !q.data) return <Shell title={title}><ErrorBox error={q.error ?? new Error("FAULT_NOT_FOUND")} /></Shell>;
@@ -117,6 +118,12 @@ export function FaultPage() {
   const st = stores.data?.find((s) => s.store_code === f.store_code);
   const worker = staff?.role === "admin" || staff?.role === "refrigeration_tech" || staff?.role === "ac_tech";   // the database checks the unit's section
   const isAdmin = staff?.role === "admin";
+  const isManager = staff?.role === "maintenance_manager";
+  // the server decides; these only choose which buttons to show (Settings → fault closing policy)
+  const policy = String(settings.data?.fault_close_policy ?? "manager");
+  const approver = f.status === "pending_close" && f.close_requested_by !== staff?.id
+    && (isAdmin || (isManager && policy === "manager" && settings.data?.mm_can_approve_fault_close !== false));
+  const canReopen = isAdmin || (isManager && settings.data?.mm_can_reopen_faults === true);
 
   return (
     <Shell title={`${title} ${f.asset_label}`}>
@@ -130,17 +137,23 @@ export function FaultPage() {
           <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{f.description}</p>
           <PhotoStrip paths={photos} label={t("faultPhoto")} />
           <div className="code">{t("reportedBy")}: {f.reporter_name} · {when(f.reported_at)}</div>
-          {f.status === "resolved" && <div className="banner ok" style={{ margin: 0 }}>{t("resolvedAt")}: {when(f.resolved_at)} — {f.resolution_notes}</div>}
+          {f.status === "resolved" && <div className="banner ok" style={{ margin: 0 }}>{t("resolvedAt")}: {when(f.resolved_at)} — {f.resolution_notes}
+            {f.approver_name && <span className="code"> · {t("approvedClose")}: {f.approver_name} ({when(f.approved_at)})</span>}</div>}
+          {f.status === "pending_close" && <div className="banner info" style={{ margin: 0 }} data-testid="close-pending">{t("closePending")} — {f.resolution_notes}
+            <span className="code"> · {when(f.close_requested_at)}</span></div>}
           <Link to={`/asset/${f.asset_id}`} className="btn" style={{ justifySelf: "start" }}><Icon name="timeline" size={16} />{t("unitHistory")}</Link>
         </section>
 
-        {worker && (
+        {(worker || isManager) && (
           <section className="card glass" style={{ padding: 14 }}>
             <div className="chips" data-testid="fault-actions">
-              {f.status === "open" && <button className="chip" onClick={() => setAct("in_progress")}>{t("startWork")}</button>}
-              {f.status !== "resolved" && <button className="chip" onClick={() => setAct("repair")}><Icon name="wrench" size={16} /> {t("addRepair")}</button>}
-              {f.status !== "resolved" && <button className="chip" onClick={() => setAct("resolved")}><Icon name="check" size={16} /> {t("markResolved")}</button>}
-              {f.status === "resolved" && isAdmin && <button className="chip" onClick={() => setAct("open")}>{t("reopen")}</button>}
+              {worker && f.status === "open" && <button className="chip" onClick={() => setAct("in_progress")}>{t("startWork")}</button>}
+              {worker && (f.status === "open" || f.status === "in_progress") && <button className="chip" onClick={() => setAct("repair")}><Icon name="wrench" size={16} /> {t("addRepair")}</button>}
+              {worker && (f.status === "open" || f.status === "in_progress") && <button className="chip" onClick={() => setAct("resolved")} data-testid="resolve">
+                <Icon name="check" size={16} /> {t(policy === "direct" ? "markResolved" : "requestClose")}</button>}
+              {approver && <button className="chip c-ok" onClick={() => setAct("approve")} data-testid="approve-close"><Icon name="check" size={16} /> {t("approveClose")}</button>}
+              {approver && <button className="chip c-bad" onClick={() => setAct("return")} data-testid="return-close">{t("returnClose")}</button>}
+              {f.status === "resolved" && canReopen && <button className="chip" onClick={() => setAct("open")}>{t("reopen")}</button>}
               <button className="chip" onClick={() => setAct("note")}>{t("addNote")}</button>
             </div>
           </section>
@@ -160,7 +173,8 @@ export function FaultPage() {
         </section>
       </div>
       {act === "repair" && <RepairDialog fault={f} onClose={() => setAct(null)} />}
-      {act && act !== "repair" && <StatusDialog fault={f} to={act === "note" ? null : act} onClose={() => setAct(null)} />}
+      {(act === "approve" || act === "return") && <CloseReviewDialog fault={f} decision={act} onClose={() => setAct(null)} />}
+      {act && act !== "repair" && act !== "approve" && act !== "return" && <StatusDialog fault={f} to={act === "note" ? null : act} onClose={() => setAct(null)} />}
     </Shell>
   );
 }
@@ -171,7 +185,9 @@ function StatusDialog({ fault, to, onClose }: { fault: AssetFault; to: FaultStat
   const toast = useToast(); const err = useErrorToast();
   const [note, setNote] = useState("");
   const needs = to === null || to === "resolved" || to === "open";
-  const title = to === null ? t("addNote") : to === "resolved" ? t("markResolved") : to === "open" ? t("reopen") : t("startWork");
+  const settings = useSettings();
+  const title = to === null ? t("addNote") : to === "resolved" ? t(settings.data?.fault_close_policy === "direct" ? "markResolved" : "requestClose")
+    : to === "open" ? t("reopen") : t("startWork");
   const save = async () => {
     if (needs && !note.trim()) return;
     try { await update.mutateAsync({ id: fault.id, status: to, note: note.trim() || null }); toast(t("saved"), "ok"); onClose(); } catch (e) { err(e); }
@@ -190,19 +206,20 @@ function RepairDialog({ fault, onClose }: { fault: AssetFault; onClose: () => vo
   const { t, nf } = useI18n();
   const { repair } = useFaultMutations();
   const toast = useToast(); const err = useErrorToast();
-  const [notes, setNotes] = useState(""); const [files, setFiles] = useState<File[]>([]);
+  const [notes, setNotes] = useState(""); const [files, setFiles] = useState<File[]>([]); const [before, setBefore] = useState<File[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const cid = useRef(newId());
   const save = async () => {
     if (!notes.trim() || busy) return;
-    let paths: string[] = [];
+    let paths: string[] = []; let bpaths: string[] = [];
     try {
       setBusy(t("uploading"));
-      paths = await uploadPhotos(fault.store_code, fault.asset_id, files, (d, n) => setBusy(`${t("uploading")} ${nf(d)}/${nf(n)}`));
+      bpaths = await uploadPhotos(fault.store_code, fault.asset_id, before, (d, n) => setBusy(`${t("uploading")} ${nf(d)}/${nf(n + files.length)}`));
+      paths = await uploadPhotos(fault.store_code, fault.asset_id, files, (d, n) => setBusy(`${t("uploading")} ${nf(d + before.length)}/${nf(n + before.length)}`));
       setBusy(t("sending"));
-      await repair.mutateAsync({ client_id: cid.current, fault_id: fault.id, asset_id: fault.asset_id, notes: notes.trim(), photos: paths });
+      await repair.mutateAsync({ client_id: cid.current, fault_id: fault.id, asset_id: fault.asset_id, notes: notes.trim(), photos: paths, before_photos: bpaths });
       toast(t("saved"), "ok"); onClose();
-    } catch (e) { await discardPhotos(paths); cid.current = newId(); err(e); } finally { setBusy(null); }
+    } catch (e) { await discardPhotos([...bpaths, ...paths]); cid.current = newId(); err(e); } finally { setBusy(null); }
   };
   return (
     <Modal title={`${t("addRepair")} — ${fault.asset_label}`} onClose={onClose}
@@ -211,8 +228,32 @@ function RepairDialog({ fault, onClose }: { fault: AssetFault; onClose: () => vo
         <Field label={t("repairDone")} hint={t("required")}>
           <textarea className="input" maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t("repairPh")} data-testid="repair-notes" />
         </Field>
-        <PhotoPicker files={files} onChange={setFiles} min={0} label={t("repairPhotos")} testId="repair-photos" />
+        <PhotoPicker files={before} onChange={setBefore} min={0} label={t("beforePhotos")} testId="repair-before-photos" />
+        <PhotoPicker files={files} onChange={setFiles} min={0} label={t("afterPhotos")} testId="repair-photos" />
       </div>
+    </Modal>
+  );
+}
+
+/** Approve or return a closing request (policy: manager / admin). The server checks who may decide. */
+function CloseReviewDialog({ fault, decision, onClose }: { fault: AssetFault; decision: "approve" | "return"; onClose: () => void }) {
+  const { t } = useI18n();
+  const { reviewClose } = useFaultMutations();
+  const toast = useToast(); const err = useErrorToast();
+  const [note, setNote] = useState("");
+  const needs = decision === "return";
+  const save = async () => {
+    if (needs && !note.trim()) return;
+    try { await reviewClose.mutateAsync({ id: fault.id, decision, note: note.trim() || null }); toast(t("saved"), "ok"); onClose(); } catch (e) { err(e); }
+  };
+  return (
+    <Modal title={`${t(decision === "approve" ? "approveClose" : "returnClose")} — ${fault.asset_label}`} onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>{t("cancel")}</button>
+        <button className={`btn ${decision === "approve" ? "pri" : "danger"}`} disabled={reviewClose.isPending || (needs && !note.trim())} onClick={save} data-testid="close-review-save">{t("save")}</button></>}>
+      <p style={{ marginTop: 0, whiteSpace: "pre-wrap" }}>{fault.resolution_notes}</p>
+      <Field label={needs ? t("returnReason") : t("notes")} hint={needs ? t("required") : t("optional")}>
+        <textarea className="input" maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} data-testid="close-review-note" />
+      </Field>
     </Modal>
   );
 }

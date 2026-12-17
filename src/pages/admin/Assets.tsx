@@ -4,7 +4,7 @@ import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Field, Loading, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { useStaff, useStores, useZones } from "../../lib/api";
-import { useAssetMutations, useAssets, usePlanMutations, usePlans, useZoneTechMutations, useZoneTechs } from "../../lib/maint";
+import { useAssetMutations, useAssets, usePlans, useZoneTechMutations, useZoneTechs } from "../../lib/maint";
 import { useI18n, type TKey } from "../../lib/i18n";
 import { FRIDGE_MAX, FRIDGE_TYPES, zoneRfLimit, type Asset, type AssetCategory, type AssetType } from "../../lib/types";
 
@@ -185,35 +185,23 @@ function ZoneTechs() {
   );
 }
 
-/** Preventive maintenance: how often each type must be audited (refrigeration) or serviced (AC). No defaults. */
+/** Preventive-maintenance intervals moved to "Maintenance & Facilities Settings" (units, approval, overrides). Read-only here. */
 function Plans() {
   const { t } = useI18n();
-  const plans = usePlans(); const m = usePlanMutations();
-  const toast = useToast(); const err = useErrorToast();
-  const [edit, setEdit] = useState<Record<string, string>>({});
+  const plans = usePlans();
   if (plans.isLoading) return <Loading />;
   if (plans.error) return <ErrorBox error={plans.error} />;
-  const cur = (ty: AssetType) => plans.data?.find((p) => p.type_code === ty);
-  const save = async (ty: AssetType) => {
-    const n = Number(edit[ty]);
-    if (!Number.isInteger(n) || n < 1 || n > 366) return;
-    try { await m.save.mutateAsync({ type_code: ty, interval_days: n, active: true }); toast(t("saved"), "ok"); setEdit((e) => ({ ...e, [ty]: "" })); } catch (e) { err(e); }
-  };
   return (
     <div className="grid" style={{ maxWidth: 640 }} data-testid="plans">
-      <p className="code" style={{ margin: 0 }}>{t("planHint")}</p>
+      <div className="banner info" style={{ margin: 0 }}>{t("plansMoved")}
+        <Link className="btn pri" to="/admin/maintenance-settings" style={{ marginInlineStart: "auto" }} data-testid="open-maint-settings">{t("openMaintSettings")}</Link></div>
       {([...FRIDGE_TYPES, "AC"] as AssetType[]).map((ty) => {
-        const p = cur(ty);
+        const p = plans.data?.find((x) => x.type_code === ty);
         return (
-          <div key={ty} className="rowitem" style={{ alignItems: "center" }} data-testid={`plan-${ty}`}>
-            <span><b>{t(`t_${ty}` as TKey)}</b> <span className="code">{ty === "FRESH" ? "Fresh" : ty}</span><br />
-              <span className="muted num">{p ? `${t("intervalDays")}: ${p.interval_days}` : t("noPlanSet")}</span></span>
-            <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
-              <input className="input num" style={{ width: 80 }} inputMode="numeric" aria-label={`${t("intervalDays")} — ${t(`t_${ty}` as TKey)}`}
-                value={edit[ty] ?? ""} placeholder={p ? String(p.interval_days) : "—"} onChange={(e) => setEdit({ ...edit, [ty]: e.target.value.replace(/[^0-9]/g, "") })} />
-              <button className="btn pri" disabled={!edit[ty] || m.save.isPending} onClick={() => save(ty)}>{t("save")}</button>
-              {p && <button className="btn danger" disabled={m.remove.isPending} onClick={() => m.remove.mutate(ty)} aria-label={`${t("delete")} — ${t(`t_${ty}` as TKey)}`}>×</button>}
-            </span>
+          <div key={ty} className="rowitem" data-testid={`plan-${ty}`}>
+            <span><b>{t(`t_${ty}` as TKey)}</b> <span className="code">{ty === "FRESH" ? "Fresh" : ty}</span></span>
+            <span className="muted num">{p ? `${p.interval_value ?? p.interval_days} ${t(`unit_${p.interval_unit ?? "day"}` as TKey)}` : t("noPlanSet")}
+              {p && <span className={`pill ${p.approved ? "p-ok" : "p-warn"}`} style={{ marginInlineStart: 6 }}>{t(p.approved ? "planApproved" : "planNeedsApproval")}</span>}</span>
           </div>
         );
       })}

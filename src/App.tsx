@@ -35,6 +35,7 @@ const AuditList = lazy(() => import("./pages/audits/Audits"));
 const AuditNew = lazy(() => import("./pages/audits/Audits").then((m) => ({ default: m.AuditNew })));
 const AuditPage = lazy(() => import("./pages/audits/Audits").then((m) => ({ default: m.AuditPage })));
 const AuditTemplates = lazy(() => import("./pages/admin/AuditTemplates"));
+const MaintenanceSettings = lazy(() => import("./pages/admin/MaintenanceSettings"));
 const MyStores = lazy(() => import("./pages/tech/MyStores"));
 const Inspect = lazy(() => import("./pages/tech/Inspect"));
 
@@ -50,7 +51,7 @@ function Only({ roles, children }: { roles: Role[]; children: ReactNode }) {
 const AdminOnly = ({ children }: { children: ReactNode }) => <Only roles={["admin"]}>{children}</Only>;
 const FireOnly = ({ children }: { children: ReactNode }) => <Only roles={["admin", "technician"]}>{children}</Only>;
 const MaintOnly = ({ children }: { children: ReactNode }) => <Only roles={MAINT_ROLES}>{children}</Only>;
-const FridgeFaults = ({ children }: { children: ReactNode }) => <Only roles={["admin", "branch_manager", "refrigeration_tech", "ac_tech"]}>{children}</Only>;
+const FridgeFaults = ({ children }: { children: ReactNode }) => <Only roles={["admin", "branch_manager", "refrigeration_tech", "ac_tech", "maintenance_manager"]}>{children}</Only>;
 const MaintOrAdmin = ({ children }: { children: ReactNode }) => <Only roles={["admin", ...MAINT_ROLES]}>{children}</Only>;
 
 export default function App() {
@@ -95,6 +96,8 @@ export default function App() {
           <Route path="/audits/new" element={<Only roles={["admin", "refrigeration_tech", "ac_tech"]}><AuditNew /></Only>} />
           <Route path="/audits/:id" element={<MaintOrAdmin><AuditPage /></MaintOrAdmin>} />
           <Route path="/admin/audit-templates" element={<AdminOnly><AuditTemplates /></AdminOnly>} />
+          <Route path="/admin/maintenance-settings" element={<AdminOnly><MaintenanceSettings /></AdminOnly>} />
+          <Route path="/due" element={<Only roles={["admin", "maintenance_manager"]}><Due /></Only>} />
           <Route path="/inbox" element={<MaintOrAdmin><Inbox /></MaintOrAdmin>} />
           <Route path="*" element={<Navigate to={home} replace />} />
         </Routes>

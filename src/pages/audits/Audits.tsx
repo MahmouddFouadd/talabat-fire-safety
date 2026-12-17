@@ -49,7 +49,7 @@ export default function AuditList() {
       {all.isLoading ? <Loading /> : all.error ? <ErrorBox error={all.error} onRetry={() => all.refetch()} /> : (
         <>
           <div className="grid g4" style={{ marginBottom: 12 }}>
-            {staff?.role === "admin"
+            {staff?.role === "admin" || staff?.role === "maintenance_manager"
               ? <Kpi dot="warn" label={t("pendingReview")} value={count("submitted")} onClick={() => setStatus("submitted")} />
               : <Kpi dot="info" label={t("auditDrafts")} value={mineDrafts} onClick={() => setStatus("draft")} />}
             <Kpi dot="bad" label={t("as_returned")} value={count("returned")} onClick={() => setStatus("returned")} />
@@ -344,7 +344,7 @@ export function AuditPage() {
     <Shell title={title}>
       {head}
       {editable ? <AuditEditor items={a.items} asset={{ id: a.asset_id, store_code: a.store_code }} audit={a} /> : <AuditView a={a} />}
-      {staff?.role === "admin" && a.status === "submitted" && <ReviewBox a={a} />}
+      {(staff?.role === "admin" || staff?.role === "maintenance_manager") && a.status === "submitted" && a.performed_by !== staff?.id && <ReviewBox a={a} />}
       <section className="card glass" style={{ padding: 16, marginTop: 12 }}>
         <h3 style={{ marginTop: 0 }}>{t("auditHistory")}</h3>
         <ol className="tl" data-testid="audit-events">

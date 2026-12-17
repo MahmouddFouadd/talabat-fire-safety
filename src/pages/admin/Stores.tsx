@@ -8,6 +8,7 @@ import { useI18n, type TKey } from "../../lib/i18n";
 import { toCsv, download } from "../../lib/csv";
 import { Icon } from "../../components/icons";
 import type { Store, StoreStatus } from "../../lib/types";
+import { StoreActiveDialog } from "./MaintenanceSettings";
 
 const schema = z.object({
   store_code: z.string().trim().regex(/^[A-Za-z0-9_-]{1,30}$/),
@@ -23,7 +24,7 @@ export default function Stores() {
   const [sp, setSp] = useSearchParams();
   const status = useStoreStatus(); const stores = useStores(); const zones = useZones(); const staff = useStaff(); const eq = useStoreEquipment();
   const [edit, setEdit] = useState<Store | "new" | null>(null);
-  const save = useSaveStore(); const toastErr = useErrorToast(); const toast = useToast(); const { ask, node } = useConfirm();
+  const { node } = useConfirm();
   const q = sp.get("q") ?? ""; const zf = sp.get("zone") ?? ""; const sf = sp.get("status") ?? ""; const flagged = sp.get("flagged") === "1"; const showInactive = sp.get("inactive") === "1";
   const setParam = (k: string, v: string) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n, { replace: true }); };
 
@@ -35,9 +36,10 @@ export default function Stores() {
     (!sf || s.status === sf || (sf === "pending" && s.status === "never")) &&
     (!q || `${s.name} ${s.store_code}`.toLowerCase().includes(q.toLowerCase()))), [status.data, q, zf, sf, flagged, showInactive]);
 
+  // switching a branch on or off shows what it affects and asks for a reason (admin_set_store_active, audit-logged)
+  const [activeFor, setActiveFor] = useState<Store | null>(null);
   async function toggleActive(s: Store) {
-    if (!(await ask(`${t(s.active ? "deactivate" : "activate")}: ${s.name} (${s.store_code})?`, s.active))) return;
-    save.mutate({ isNew: false, store: { store_code: s.store_code, active: !s.active } }, { onSuccess: () => toast(t("saved"), "ok"), onError: toastErr });
+    setActiveFor(s);
   }
 
   function exportCsv() {
@@ -90,6 +92,7 @@ export default function Stores() {
       )}
       {edit && <StoreForm store={edit === "new" ? null : edit} base={edit === "new" ? undefined : eq.data?.find((e) => e.store_code === edit.store_code)} onClose={() => setEdit(null)} />}
       {node}
+      {activeFor && <StoreActiveDialog store={activeFor} active={!activeFor.active} onClose={() => setActiveFor(null)} />}
     </Shell>
   );
 }

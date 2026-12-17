@@ -11,7 +11,7 @@ import type { DueStatus } from "../../lib/types";
 import { useChecklistAudits } from "../../lib/audits";
 import { AuditResultPill, AuditStatusPill } from "../audits/Audits";
 
-const DUE_PILL: Record<DueStatus, string> = { ok: "p-ok", due: "p-warn", overdue: "p-bad", no_plan: "p-none" };
+const DUE_PILL: Record<DueStatus, string> = { ok: "p-ok", due: "p-warn", overdue: "p-bad", no_plan: "p-none", unapproved: "p-info" };
 export function DuePill({ s }: { s: DueStatus }) {
   const { t } = useI18n();
   return <span className={`pill ${DUE_PILL[s]}`} data-due={s}>{t(`due_${s}` as TKey)}</span>;

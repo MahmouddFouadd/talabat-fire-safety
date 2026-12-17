@@ -3,7 +3,9 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Kpi, Loading } from "../../components/ui";
 import { Icon } from "../../components/icons";
-import { useStores, useZones } from "../../lib/api";
+import { useSettings, useStores, useZones } from "../../lib/api";
+import { useChecklistAudits } from "../../lib/audits";
+import { useMyTeam } from "../../lib/policies";
 import { useAuth } from "../../lib/auth";
 import { useAssets, useDue, useFaults, useWeekly, useZoneTechs } from "../../lib/maint";
 import { repeatFaults } from "../../lib/rules";
@@ -51,6 +53,47 @@ function FaultKpis({ manager }: { manager: boolean }) {
 /** Home of the maintenance roles: KPIs of their own scope (each opens the matching list), the branches they serve
     and the registered equipment there. ?due=overdue|due narrows the units to those needing preventive maintenance. */
 export default function MaintHome() {
+  const { staff } = useAuth();
+  return staff?.role === "maintenance_manager" ? <ManagerHome /> : <RoleHome />;
+}
+
+/** Maintenance manager: what needs a decision now, inside their scope (RLS returns only that scope). */
+function ManagerHome() {
+  const { t, nf } = useI18n(); const nav = useNavigate();
+  const faults = useFaults({ status: "active" }); const due = useDue(null); const audits = useChecklistAudits({ status: "submitted" }); const team = useMyTeam();
+  const settings = useSettings();
+  if (faults.isLoading || due.isLoading) return <Shell title={t("managerHome")}><Loading /></Shell>;
+  const err = faults.error ?? due.error;
+  if (err) return <Shell title={t("managerHome")}><ErrorBox error={err} /></Shell>;
+  const f = faults.data ?? []; const d = due.data ?? [];
+  const n = (st: string) => f.filter((x) => x.status === st).length;
+  return (
+    <Shell title={t("managerHome")}>
+      <div className="grid g4" data-testid="manager-kpis">
+        <Kpi dot="info" label={t("pendingCloses")} value={n("pending_close")} onClick={() => nav("/faults?status=pending_close")} />
+        <Kpi dot="warn" label={t("pendingReview")} value={settings.data?.mm_can_review_audits === false ? null : (audits.data ?? []).length} onClick={() => nav("/audits?status=submitted")} />
+        <Kpi dot="bad" label={t("is_open")} value={n("open")} onClick={() => nav("/faults?status=open")} />
+        <Kpi dot="info" label={t("is_in_progress")} value={n("in_progress")} onClick={() => nav("/faults?status=in_progress")} />
+        <Kpi dot="bad" label={t("due_overdue")} value={d.filter((x) => x.status === "overdue").length} onClick={() => nav("/due?status=overdue")} />
+        <Kpi dot="warn" label={t("due_due")} value={d.filter((x) => x.status === "due").length} onClick={() => nav("/due?status=due")} />
+        <Kpi dot="info" label={t("due_unapproved")} value={d.filter((x) => x.status === "unapproved").length} onClick={() => nav("/due?status=unapproved")} />
+      </div>
+      <section className="card glass" style={{ padding: 14, marginTop: 14 }}>
+        <h3 style={{ marginTop: 0 }}>{t("myTeam")}</h3>
+        {team.isLoading ? <Loading /> : team.error ? <ErrorBox error={team.error} /> : !(team.data ?? []).length ? <Empty text={t("noTeam")} /> : (
+          <div className="rowlist" data-testid="my-team">
+            {(team.data ?? []).map((m) => (
+              <div key={m.staff_id} className="rowitem"><span><b>{m.full_name}</b> · {t(`role_${m.role}` as TKey)}{m.active ? "" : ` (${t("inactive")})`}</span>
+                <span className="code">{m.zones.join("، ")} · {nf(m.zones.length)}</span></div>
+            ))}
+          </div>
+        )}
+      </section>
+    </Shell>
+  );
+}
+
+function RoleHome() {
   const { t, lang, nf } = useI18n();
   const { staff } = useAuth();
   const role = staff?.role;

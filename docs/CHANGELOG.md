@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 1.21.0 — 2026-12-17 (maintenance & facilities policies)
+- New admin page "إعدادات الصيانة والمرافق / Maintenance & Facilities Settings": plan intervals per unit type in days / weeks / months, approval, next-due basis (last service | fixed schedule), change effect (now | next cycle), own interval for one unit, inactive branches (impact + reason before reactivating), fault closing policy, audits counting as service, maintenance-manager capabilities and scope, notifications. All stored in the database, enforced by the server, validated, audit-logged, with "restore defaults" per section.
+- Existing plans are marked "needs approval" and give no due dates until approved (their values are kept).
+- Fault closing: direct | maintenance manager approves | admin approves (default: manager). New status "waiting for closing approval"; approve / return with a reason; repair photos before and after; optional photo requirements. Technician performance credits the technician.
+- New role "Maintenance manager" scoped per person (sections, zones, branches; deny wins), with its own home (pending closings, audits to review, faults, due units, team). Cannot reach admin functions (checked in the database).
+- Branches are switched on / off through a confirmation showing what they carry and a required reason.
+- Dialogs are rendered at page level (a dialog inside a card could be covered by the next card).
+- Migrations 26 (role value) and 27 (additive). SQL file 99f (63 checks); SQL files 50 / 60 / 99b pinned to the flows they cover. Report: docs/POLICIES_REPORT_AR.md.
+
 ## 1.20.1 — 2026-12-17 (production history and fire-safety zone access)
 - The hand-applied production migration 20261212212748 (fire_safety_multi_zone_assignments: table fire_staff_zones, can_access_store reads it) is now in the repo, unchanged, so the repo matches production.
 - Fix (migration 25): since that change, a fire-safety technician moved to a zone from the Users screen got no zone access, and technicians stopped seeing their own past inspections. The zone saved in the app is now mirrored into fire_staff_zones (old zone switched off, extra zones kept); own inspections are readable again; zone assignment changes are audit-logged. SQL file 99e (8 checks).

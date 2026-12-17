@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useI18n, type TKey } from "../lib/i18n";
 import { errorText } from "../lib/errors";
@@ -37,14 +38,16 @@ export function Modal({ title, onClose, children, wide, footer }: { title: strin
     document.body.style.overflow = "hidden";
     return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = ""; prev?.focus(); };
   }, []);
-  return (
+  // rendered at the page level: a dialog opened inside a card must not be clipped or covered by the cards after it
+  return createPortal(
     <div className="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={ref} className={`modal glass ${wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
         <h3>{title}</h3>
         {children}
         {footer && <div className="actions">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

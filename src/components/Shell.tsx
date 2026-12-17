@@ -29,6 +29,7 @@ const ADMIN: Item[] = [
   { to: "/admin/performance", key: "techPerformance", icon: "reports", sec: "sec_cold" },
   { to: "/admin/labels", key: "labels", icon: "qr", sec: "sec_cold" },
   { to: "/admin/settings", key: "settings", icon: "settings", sec: "sec_admin" },
+  { to: "/admin/maintenance-settings", key: "maintSettings", icon: "settings", sec: "sec_admin" },
   { to: "/admin/notifications", key: "notifMonitor", icon: "bell", sec: "sec_admin" },
   { to: "/admin/audit", key: "audit", icon: "audit", sec: "sec_admin" },
 ];
@@ -43,6 +44,10 @@ function maintNav(role: Role): Item[] {
   if (role === "branch_manager") return [
     { to: "/m", key: "myBranch", icon: "stores" }, { to: "/faults/new", key: "reportFault", icon: "issues" },
     { to: "/faults", key: "myReports", icon: "report" }, { to: "/audits", key: "branchAudits", icon: "inspections" }, { to: "/inbox", key: "notifications", icon: "bell" },
+  ];
+  if (role === "maintenance_manager") return [
+    { to: "/m", key: "managerHome", icon: "dashboard" }, { to: "/faults", key: "fridgeFaults", icon: "wrench" },
+    { to: "/audits", key: "checklistAudits", icon: "inspections" }, { to: "/due", key: "w_maintDue", icon: "timeline" }, { to: "/inbox", key: "notifications", icon: "bell" },
   ];
   if (role === "refrigeration_tech") return [
     { to: "/m", key: "myZone", icon: "fridge" }, { to: "/audits", key: "checklistAudits", icon: "inspections" }, { to: "/faults", key: "rfFaults", icon: "wrench" }, { to: "/inbox", key: "notifications", icon: "bell" },

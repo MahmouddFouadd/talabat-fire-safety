@@ -9,4 +9,15 @@
  {"key": "audit_review_mode", "value": "template", "updated_by": null, "updated_at": "2026-12-17T00:00:00+00:00"},
  {"key": "audit_allow_drafts", "value": true, "updated_by": null, "updated_at": "2026-12-17T00:00:00+00:00"},
  {"key": "audit_self_review", "value": false, "updated_by": null, "updated_at": "2026-12-17T00:00:00+00:00"},
- {"key": "audit_max_photos", "value": 4, "updated_by": null, "updated_at": "2026-12-17T00:00:00+00:00"}]
+ {"key": "audit_max_photos", "value": 4, "updated_by": null, "updated_at": "2026-12-17T00:00:00+00:00"},
+ {"key": "fault_close_policy", "value": "manager", "updated_by": null, "updated_at": "2026-12-17T00:00:00+00:00"},
+ {"key": "fault_close_require_photo", "value": false, "updated_by": null, "updated_at": "2026-12-17T00:00:00+00:00"},
+ {"key": "fault_close_require_before_photo", "value": false, "updated_by": null, "updated_at": "2026-12-17T00:00:00+00:00"},
+ {"key": "pm_count_scheduled_audits", "value": false, "updated_by": null, "updated_at": "2026-12-17T00:00:00+00:00"},
+ {"key": "pm_count_spot_audits", "value": false, "updated_by": null, "updated_at": "2026-12-17T00:00:00+00:00"},
+ {"key": "pm_count_fault_audits", "value": false, "updated_by": null, "updated_at": "2026-12-17T00:00:00+00:00"},
+ {"key": "mm_can_review_audits", "value": true, "updated_by": null, "updated_at": "2026-12-17T00:00:00+00:00"},
+ {"key": "mm_can_approve_fault_close", "value": true, "updated_by": null, "updated_at": "2026-12-17T00:00:00+00:00"},
+ {"key": "mm_can_reopen_faults", "value": false, "updated_by": null, "updated_at": "2026-12-17T00:00:00+00:00"},
+ {"key": "notify_managers_on_fault", "value": true, "updated_by": null, "updated_at": "2026-12-17T00:00:00+00:00"},
+ {"key": "notify_branch_manager_on_audit_fault", "value": true, "updated_by": null, "updated_at": "2026-12-17T00:00:00+00:00"}]

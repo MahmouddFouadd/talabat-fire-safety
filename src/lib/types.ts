@@ -1,7 +1,7 @@
 /** technician = Fire Safety Technician. The other three roles work on refrigeration / AC maintenance. */
-export type Role = "admin" | "technician" | "branch_manager" | "refrigeration_tech" | "ac_tech";
-export const ROLES: Role[] = ["admin", "technician", "branch_manager", "refrigeration_tech", "ac_tech"];
-export const MAINT_ROLES: Role[] = ["branch_manager", "refrigeration_tech", "ac_tech"];
+export type Role = "admin" | "technician" | "branch_manager" | "refrigeration_tech" | "ac_tech" | "maintenance_manager";
+export const ROLES: Role[] = ["admin", "maintenance_manager", "technician", "branch_manager", "refrigeration_tech", "ac_tech"];
+export const MAINT_ROLES: Role[] = ["branch_manager", "refrigeration_tech", "ac_tech", "maintenance_manager"];
 export type AssetCategory = "refrigeration" | "ac";
 export type AssetType = "RE" | "FR" | "WC" | "WF" | "FRESH" | "AC";
 export const FRIDGE_TYPES: Exclude<AssetType, "AC">[] = ["RE", "FR", "WC", "WF", "FRESH"];
@@ -54,15 +54,17 @@ export interface Dashboard {
 }
 
 /* ── refrigeration faults, repairs, notifications, unit history ── */
-export type FaultStatus = "open" | "in_progress" | "resolved";
+export type FaultStatus = "open" | "in_progress" | "pending_close" | "resolved";
 export interface AssetFault {
   id: string; fault_code: string; asset_id: string; store_code: string; zone_id: string | null; asset_label: string; type_code: AssetType;
   description: string; status: FaultStatus; reported_by: string | null; reporter_name: string; reported_at: string;
   resolved_at: string | null; resolved_by: string | null; resolution_notes: string | null; updated_at: string;
+  /** closing approval (migration 27) */
+  close_requested_by?: string | null; close_requested_at?: string | null; approved_by?: string | null; approver_name?: string | null; approved_at?: string | null;
 }
 export interface FaultEventRow { id: number; fault_id: string; kind: "reported" | "status" | "note"; from_status: FaultStatus | null; to_status: FaultStatus | null; note: string | null; actor_name: string; actor_role: string; at: string; }
 export interface AssetPhoto { id: string; path: string; asset_id: string; record_kind: "fault" | "maintenance" | "audit"; record_id: string; slot: string; created_at: string; }
-export interface AppNotification { id: number; kind: "fault_new" | "fault_status" | "audit_review" | "audit_returned" | "audit_approved"; title: string; body: string; fault_id: string | null; audit_id?: string | null; asset_id: string | null; store_code: string | null; created_at: string; read_at: string | null; }
+export interface AppNotification { id: number; kind: "fault_new" | "fault_status" | "fault_close_request" | "audit_review" | "audit_returned" | "audit_approved"; title: string; body: string; fault_id: string | null; audit_id?: string | null; asset_id: string | null; store_code: string | null; created_at: string; read_at: string | null; }
 export interface AssetHistory {
   asset: Asset;
   store: { store_code: string; name: string; zone_code: string | null; zone_ar: string | null; zone_en: string | null } | null;
@@ -74,10 +76,19 @@ export interface AssetHistory {
 }
 
 /* ── refrigeration audit, AC periodic maintenance, preventive plans ── */
-export type DueStatus = "ok" | "due" | "overdue" | "no_plan";
+export type DueStatus = "ok" | "due" | "overdue" | "no_plan" | "unapproved";
 export interface DueRow { asset_id: string; store_code: string; store_name: string; zone_id: string | null; category: AssetCategory; type_code: AssetType; label: string;
-  last_service: string | null; interval_days: number | null; due_date: string | null; days_overdue: number | null; status: DueStatus; }
-export interface MaintenancePlan { type_code: AssetType; interval_days: number; active: boolean; updated_at: string; }
+  last_service: string | null; interval_days: number | null; due_date: string | null; days_overdue: number | null; status: DueStatus;
+  interval_value?: number | null; interval_unit?: IntervalUnit | null; plan_source?: "type" | "asset" | null; due_basis?: DueBasis; }
+export type IntervalUnit = "day" | "week" | "month";
+export type DueBasis = "last_service" | "schedule";
+export interface MaintenancePlan { type_code: AssetType; interval_days: number; active: boolean; updated_at: string;
+  interval_value?: number; interval_unit?: IntervalUnit; approved?: boolean; approved_at?: string | null; due_basis?: DueBasis;
+  change_effect?: "immediate" | "next_cycle"; anchor_date?: string | null; prev_interval_value?: number | null; prev_interval_unit?: IntervalUnit | null; changed_at?: string | null; }
+export interface PlanOverride { asset_id: string; interval_value: number; interval_unit: IntervalUnit; active: boolean; reason: string | null; updated_at: string; }
+export interface ManagerScope { id: number; staff_id: string; kind: "discipline" | "zone" | "store"; value: string; effect: "allow" | "deny"; }
+export interface StoreImpact { store_code: string; name: string; active: boolean; assets: number; assets_active: number; faults: number; faults_open: number;
+  maintenance: number; audits: number; inspections: number; changed?: boolean; }
 export interface AuditEntry { id: string; week_start: string; condition: "ok" | "problem"; temp: string; digital: string; cleaning: string; notes: string | null; by: string; at: string;
   photos: { temp?: string[]; digital?: string[]; cleaning?: string[] }; }
 export interface AssetHistoryFull extends AssetHistory { audits: AuditEntry[]; due: DueRow | null; }
