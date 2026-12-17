@@ -844,7 +844,7 @@ test("one platform design: neutral login, admin menu grouped by area, accent fol
 for (const [who, disc, label] of [["tech", "fire", "السلامة من الحريق"], ["rf", "refrigeration", "التبريد"], ["ac", "ac", "التكييف"]] as const) {
   test(`discipline accent for ${who}: ${disc}`, async ({ page }) => {
     await login(page, who);
-    expect(await page.evaluate(() => document.documentElement.getAttribute("data-disc"))).toBe(disc);
+    await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute("data-disc"))).toBe(disc);   // set by an effect after sign-in
     await expect(page.getByTestId("disc-chip")).toHaveText(label);
     await expect(page.locator('[data-testid^="disc-chip"]:visible')).toHaveCount(1);              // side menu on desktop, under the title on phones
     const accent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim());
