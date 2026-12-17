@@ -14,7 +14,7 @@
     "cap:sync": "npm run build && cap sync android"
   },
   "dependencies": {
-    "@capacitor/android": "6.2.3",
+    "@capacitor/android": "9.2.0",
     "@capacitor/app": "6.0.1",
     "@capacitor/core": "6.2.1",
     "@capacitor/splash-screen": "6.0.2",
