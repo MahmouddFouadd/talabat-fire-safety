@@ -86,7 +86,7 @@ export interface MaintenancePlan { type_code: AssetType; interval_days: number; 
   interval_value?: number; interval_unit?: IntervalUnit; approved?: boolean; approved_at?: string | null; due_basis?: DueBasis;
   change_effect?: "immediate" | "next_cycle"; anchor_date?: string | null; prev_interval_value?: number | null; prev_interval_unit?: IntervalUnit | null; changed_at?: string | null; }
 export interface PlanOverride { asset_id: string; interval_value: number; interval_unit: IntervalUnit; active: boolean; reason: string | null; updated_at: string; }
-export interface ManagerScope { id: number; staff_id: string; kind: "discipline" | "zone" | "store"; value: string; effect: "allow" | "deny"; }
+export interface ManagerScope { id: number; staff_id: string; kind: "discipline" | "zone" | "store" | "tech"; value: string; effect: "allow" | "deny"; }
 export interface StoreImpact { store_code: string; name: string; active: boolean; assets: number; assets_active: number; faults: number; faults_open: number;
   maintenance: number; audits: number; inspections: number; changed?: boolean; }
 export interface AuditEntry { id: string; week_start: string; condition: "ok" | "problem"; temp: string; digital: string; cleaning: string; notes: string | null; by: string; at: string;

@@ -291,3 +291,33 @@ select pg_temp.as_user(:'RF1');
 set role authenticated;
 select pg_temp.must_fail($$select public.tech_performance(current_date - 7, current_date, null)$$, 'NOT_AUTHORIZED', 'technicians still cannot read the report');
 reset role;
+
+-- ── migration 28: scope by specific technicians ('tech' rows) ──
+select id as rf1 from public.staff where legacy_code = 'RF1' \gset
+select id as rf3 from public.staff where legacy_code = 'RF3' \gset
+select pg_temp.as_user(:'ADMIN');
+set role authenticated;
+select pg_temp.must_fail(format($$insert into public.manager_scopes(staff_id, kind, value) values (%L, 'tech', %L)$$, :'mm1', :'mm2'), 'INVALID_SETTING', 'a tech row must name a technician');
+insert into public.manager_scopes(staff_id, kind, value, effect) values (:'mm1', 'tech', :'rf1', 'deny');
+reset role;
+select pg_temp.as_user(:'MM1');
+set role authenticated;
+select pg_temp.expect((select count(*) = 1 from public.my_team()) and not exists (select 1 from public.my_team() where staff_id = :'rf1'::uuid), 'a denied technician leaves the team');
+select pg_temp.expect(not exists (select 1 from jsonb_array_elements(public.tech_performance(public.cairo_today() - 30, public.cairo_today(), null)->'techs') e
+  where (e->>'staff_id')::uuid = :'rf1'::uuid), 'and is not in the manager''s performance report');
+select pg_temp.expect(exists (select 1 from public.assets where store_code = 'RA1'), 'technician rows do not narrow which units the manager sees');
+reset role;
+select pg_temp.as_user(:'ADMIN');
+set role authenticated;
+delete from public.manager_scopes where staff_id = :'mm1' and kind = 'tech';
+insert into public.manager_scopes(staff_id, kind, value, effect) values (:'mm1', 'tech', :'rf1', 'allow'), (:'mm1', 'tech', :'rf3', 'allow');
+reset role;
+select pg_temp.as_user(:'MM1');
+set role authenticated;
+select pg_temp.expect((select array_agg(staff_id) = array[:'rf1'::uuid] from public.my_team()), 'allow rows: only the named technicians, and only inside the manager''s areas (RF3 is zone B)');
+select pg_temp.must_fail(format($$insert into public.manager_scopes(staff_id, kind, value) values (%L, 'tech', %L)$$, :'mm1', :'rf3'), '42501', 'manager cannot add technicians to their own scope');
+reset role;
+select pg_temp.as_user(:'ADMIN');
+set role authenticated;
+delete from public.manager_scopes where staff_id = :'mm1' and kind = 'tech';
+reset role;
