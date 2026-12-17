@@ -91,3 +91,19 @@ jobs:
             echo "$r" | jq -r '.[0] | "| zones | \(.zones) | ≥1 |\n| staff | \(.staff) | ≥1 |\n| stores | \(.stores) | ≥66 (pilot) |\n| store_equipment | \(.store_equipment) | ≥54 (pilot) |\n| equipment_types | \(.equipment_types) | 6 |\n| admins linked | \(.admins_linked) | ≥1 |\n| RLS on all tables | \(.rls_on_all_tables) | true |"'; } >> "$GITHUB_STEP_SUMMARY"
           # counts grow as admins add data; only security-critical facts fail the run
           echo "$r" | jq -e '.[0] | .rls_on_all_tables==true and .admins_linked>=1 and .equipment_types==6' > /dev/null
+      - name: 7. Verify every migration in the repository is applied, and what it added (read-only)
+        run: |
+          q() { curl -s -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
+                  -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" \
+                  -d "$(jq -n --arg q "$1" '{query:$q}')"; }
+          r=$(q "$(cat scripts/deploy/verify_migrations.sql)")
+          echo "$r" | jq .
+          { echo "### Migrations"; echo '```json'; echo "$r" | jq '.[0]'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          want=$(ls supabase/migrations/*.sql | sed -E 's#.*/([0-9]{14})_.*#\1#' | sort | tail -1)
+          echo "newest migration in the repository: $want"
+          echo "$r" | jq -e --arg w "$want" '.[0] | .last_migration == $w
+            and (.m34_columns != false) and (.m35_tables != false) and (.m35_leads_off != false)
+            and ((.m36_templates // 1) >= 1)
+            and .new_perm_grants == 0 and .rls_on_all_tables == true
+            and .definer_without_search_path == 0 and .anon_new_rpcs == 0' > /dev/null \
+            || { echo "::error::post-migration checks failed (see the JSON above)"; exit 1; }

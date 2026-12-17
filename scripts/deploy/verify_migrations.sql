@@ -1,0 +1,33 @@
+-- Read-only checks after "supabase db push" (used by the Deploy workflow, step 7; safe to run by hand in the SQL editor).
+-- One row of facts. Facts for a migration are null when that migration is not applied yet.
+with applied as (select version from supabase_migrations.schema_migrations)
+select
+  (select max(version) from applied)                                                          as last_migration,
+  (select string_agg(version, ',' order by version) from applied where version >= '20261217000030') as recent_migrations,
+  -- 34 department behaviour: settings columns, every department has a valid unit_check
+  case when exists (select 1 from applied where version = '20261217000034') then
+    (select count(*) = 5 from information_schema.columns where table_schema = 'public' and table_name = 'departments'
+       and column_name in ('unit_check', 'weekly_target', 'fault_prefix', 'zone_techs', 'builtin_role')) end as m34_columns,
+  case when exists (select 1 from applied where version = '20261217000034') then
+    (select count(*) from public.departments) end                                              as m34_departments,
+  -- 35 team scope: tables, leads OFF by default, team.manage granted to nobody automatically
+  case when exists (select 1 from applied where version = '20261217000035') then
+    to_regclass('public.teams') is not null and to_regclass('public.team_members') is not null
+    and to_regclass('public.team_settings') is not null end                                    as m35_tables,
+  case when exists (select 1 from applied where version = '20261217000035') then
+    (select bool_and(not leads_manage_members) from public.team_settings) end                  as m35_leads_off,
+  -- 36 labels: templates and resolver in place
+  case when exists (select 1 from applied where version = '20261217000036') then
+    (select count(*) from public.label_templates where active) end                             as m36_templates,
+  case when exists (select 1 from applied where version = '20261217000036') then
+    (select resolver_url from public.label_settings where id) end                              as m36_resolver,
+  -- nobody gained access: the new permissions are granted to no role and no user
+  (select count(*) from public.role_permissions where permission in ('team.manage', 'labels.print', 'labels.templates') and effect = 'allow')
+  + (select count(*) from public.staff_permissions where permission in ('team.manage', 'labels.print', 'labels.templates') and effect = 'allow') as new_perm_grants,
+  -- security: RLS on every public table, every SECURITY DEFINER function pins search_path, anon runs no new RPC
+  (select bool_and(relrowsecurity) from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r')  as rls_on_all_tables,
+  (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosecdef
+     and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%'))           as definer_without_search_path,
+  (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace
+     and p.proname in ('save_team', 'add_team_member', 'remove_team_member', 'save_label_template', 'archive_label_template', 'set_label_default', 'label_data')
+     and has_function_privilege('anon', p.oid, 'execute'))                                    as anon_new_rpcs;
