@@ -207,6 +207,20 @@ reset role;
 select pg_temp.expect(pg_temp.try(:'ET2', format($$select public.add_team_member(jsonb_build_object('team_id', '%s', 'staff_id', '%s', 'reason', 'by lead'))$$, :'elb', :'et1')) = 'NOT_AUTHORIZED',
   'a team.manage DENY on the lead wins over the lead setting');
 
+-- ════ a team lead trying to give themselves privileges (server refuses; nothing changes) ════
+select pg_temp.expect(pg_temp.try(:'ET2', format($$select public.set_staff_access(jsonb_build_object('staff_id', '%s', 'reason', 'self',
+  'permissions', jsonb_build_array(jsonb_build_object('code', 'team.manage'))))$$, :'et2')) = 'NOT_AUTHORIZED', 'A7: a lead cannot grant themselves team.manage');
+select pg_temp.expect(pg_temp.try(:'ET2', $$select public.save_access_role(jsonb_build_object('code', 'x_lead', 'name_ar', 'x', 'name_en', 'x', 'reason', 'self role',
+  'permissions', '[]'::jsonb, 'scopes', '[]'::jsonb))$$) = 'NOT_AUTHORIZED', 'A7: nor create roles');
+select pg_temp.expect(pg_temp.try(:'ET2', format($$select public.add_team_member(jsonb_build_object('team_id', '%s', 'staff_id', '%s', 'role', 'lead', 'reason', 'take over'))$$, :'ela', :'et2')) = 'NOT_AUTHORIZED',
+  'A7: nor make themselves lead of another team');
+select pg_temp.as_user(:'ET2');
+set role authenticated;
+select pg_temp.must_fail(format($$insert into public.staff_permissions(staff_id, permission, effect) values ('%s', 'team.manage', 'allow')$$, :'et2'), '42501', 'A7: nor write permissions directly');
+update public.team_settings set leads_manage_members = false;
+reset role;
+select pg_temp.expect((select leads_manage_members from public.team_settings), 'A7: nor change the lead setting (RLS: nothing updated)');
+
 -- ════ performance: technicians on admin-defined roles ════
 select pg_temp.as_user(:'ADMIN');
 update public.departments set zone_techs = true where code = 'electrical';
@@ -218,6 +232,18 @@ select pg_temp.expect(exists (select 1 from jsonb_array_elements(public.tech_per
 select pg_temp.expect(not exists (select 1 from jsonb_array_elements(public.tech_performance(current_date - 30, current_date, 'refrigeration')->'techs') t where t->>'staff_id' = :'et1'),
   'only in the departments they work in');
 select pg_temp.must_fail($$select public.tech_performance(current_date - 30, current_date, 'fire')$$, 'INVALID_CATEGORY', 'fire safety is not an equipment department');
+-- A6: performance is counted from the records, not from team membership — leaving a team changes nothing in the past
+reset role;
+insert into public.asset_maintenance(client_id, asset_id, store_code, kind, performed_by, performer_name, performed_at)
+values (gen_random_uuid(), :'db_a', 'RA1', 'periodic', :'et1', 'P Electrician 1', now() - interval '1 day');
+select pg_temp.as_user(:'ADMIN');
+select (select (t->>'service')::int from jsonb_array_elements(public.tech_performance(current_date - 30, current_date, 'electrical')->'techs') t where t->>'staff_id' = :'et1') as svc_before \gset
+reset role;
+select pg_temp.expect(pg_temp.try(:'ADMIN', format($$select public.remove_team_member(jsonb_build_object('team_id', '%s', 'staff_id', '%s', 'reason', 'left company team'))$$, :'ela', :'et1')) = 'ok', 'A6: setup — the member leaves EL-A');
+select pg_temp.as_user(:'ADMIN');
+select pg_temp.expect(:svc_before >= 1 and (select (t->>'service')::int from jsonb_array_elements(public.tech_performance(current_date - 30, current_date, 'electrical')->'techs') t where t->>'staff_id' = :'et1') = :svc_before,
+  'A6: the removed member''s past work is still counted the same');
+
 select pg_temp.expect(exists (select 1 from public.my_team() where staff_id = :'et1'), 'my_team lists zone technicians on admin-defined roles');
 reset role;
 select pg_temp.as_user(:'ET1');

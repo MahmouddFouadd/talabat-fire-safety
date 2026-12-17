@@ -11,6 +11,7 @@ async function q<T>(p: PromiseLike<{ data: unknown; error: unknown }>): Promise<
 const missing = (e: unknown) => ["PGRST202", "42883", "PGRST205", "42P01"].includes(String((e as { code?: string } | null)?.code ?? ""));
 
 export interface Team { id: string; name: string; department: string; active: boolean; updated_at: string }
+export { membershipOverlaps } from "./membership";
 export interface TeamMember { id: number; team_id: string; staff_id: string; role: "member" | "lead"; joined_at: string; left_at: string | null; reason: string; remove_reason: string | null }
 
 /** Teams the user may read (RLS); empty before migration 35. */

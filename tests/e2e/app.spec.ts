@@ -1314,8 +1314,12 @@ test("a role scope can name a team (ALLOW or DENY); the performance page filters
   await page.getByTestId("perf-team").selectOption("7e000001-0000-4000-8000-000000000000");
   await expect(page).toHaveURL(/team=7e000001/);
   await expect(page.getByTestId("perf-refrigeration")).toContainText("Karim");
-  await expect(page.getByTestId("perf-refrigeration")).not.toContainText("Mostafa");       // left the team
+  await expect(page.getByTestId("perf-refrigeration")).toContainText("Mostafa");           // member Dec 1–10: in this 30-day period
   await expect(page.getByTestId("perf-ac")).toHaveCount(0);
+  // a period after he left the team: membership at the time of the period, not today
+  await page.goto("./#/admin/performance?team=7e000001-0000-4000-8000-000000000000&from=2026-12-12&to=2026-12-16");
+  await expect(page.getByTestId("perf-refrigeration")).toContainText("Karim");
+  await expect(page.getByTestId("perf-refrigeration")).not.toContainText("Mostafa");
 });
 
 test("equipment catalog: the admin adds a system and a type for electrical without code changes", async ({ page }) => {

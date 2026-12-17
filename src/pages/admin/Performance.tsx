@@ -1,7 +1,7 @@
 import { Link, useSearchParams } from "react-router-dom";
 import { FilterBar } from "../../components/FilterBar";
 import { unitDepts, useDepartments, useScope } from "../../lib/filters";
-import { useTeamMembers, useTeams } from "../../lib/teams";
+import { membershipOverlaps, useTeamMembers, useTeams } from "../../lib/teams";
 import { useZones } from "../../lib/api";
 import { Shell } from "../../components/Shell";
 import { Crumbs } from "../../components/Crumbs";
@@ -36,10 +36,12 @@ export default function Performance() {
   const SECTIONS = units.map((d) => d.code);
   const scope = useScope(SECTIONS); const zones = useZones();
   const disc = scope.dept;
-  // team filter (migration 35): technicians who are current members of the chosen team
+  // team filter (migration 35): technicians who were members of the chosen team at any time in the report period
+  // (membership history is kept, so a past period still shows the people who were in the team then)
   const teams = useTeams(); const members = useTeamMembers();
   const team = (teams.data ?? []).find((x) => x.id === sp.get("team")) ?? null;
-  const inTeam = (id: string) => !team || (members.data ?? []).some((m) => m.team_id === team.id && m.staff_id === id && !m.left_at);
+  const inTeam = (id: string) => !team || (members.data ?? []).some((m) => m.team_id === team.id && m.staff_id === id
+    && membershipOverlaps(m, from, to));
   const zoneCode = zones.data?.find((z) => z.id === scope.zone)?.code ?? null;
   const custom = DATE.test(sp.get("from") ?? "") && DATE.test(sp.get("to") ?? "");
   const preset: Preset | "custom" = custom ? "custom" : (PRESETS as readonly string[]).includes(sp.get("p") ?? "") ? (sp.get("p") as Preset) : "week";
