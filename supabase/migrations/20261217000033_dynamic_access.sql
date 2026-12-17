@@ -192,9 +192,11 @@ returns boolean language sql stable security definer set search_path = public as
      where p_src in ('grant', 'limit') and staff_id = p_owner and permission is not distinct from (case when p_src = 'grant' then p_perm end)),
   a as (select kind, value from s where effect = 'allow'),
   z as (select (select zone_id::text from public.stores where store_code = p_store) as zone)
+  -- a DENY matches its value, and "*" (every department / every zone) matches always — also when the check has no
+  -- department / zone of its own (fail closed: a wildcard DENY never lets anything through)
   select not exists (select 1 from s, z where s.effect = 'deny' and (
-            (s.kind = 'dept' and s.value = p_dept) or (s.kind = 'type' and p_type is not null and public._type_under(p_type, s.value))
-         or (s.kind = 'store' and s.value = p_store) or (s.kind = 'zone' and s.value = z.zone) or (s.kind = 'asset' and s.value = p_asset::text)))
+            (s.kind = 'dept' and (s.value = '*' or s.value = p_dept)) or (s.kind = 'type' and p_type is not null and public._type_under(p_type, s.value))
+         or (s.kind = 'store' and s.value = p_store) or (s.kind = 'zone' and (s.value = '*' or s.value = z.zone)) or (s.kind = 'asset' and s.value = p_asset::text)))
      and (p_dept is null or case when exists (select 1 from a where kind = 'dept')
             then exists (select 1 from a where kind = 'dept' and value in ('*', p_dept)) else not p_strict end)
      and (p_store is null or case when exists (select 1 from a where kind in ('zone', 'store'))
@@ -357,6 +359,22 @@ AS $function$
       or (public.setting('fault_close_policy') #>> '{}' = 'manager' and s.role::text = 'maintenance_manager'
           and (public.setting('mm_can_approve_fault_close') #>> '{}')::boolean
           and public._mm_allows(s.id, f.store_code, public.fault_category(f.asset_id))))
+$function$;
+
+
+-- ── maintenance-manager scopes: a DENY on "all zones" (*) applies to every zone ──
+
+CREATE OR REPLACE FUNCTION public._mm_allows(p_staff uuid, p_store text, p_category text)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  with st as (select zone_id from public.stores where store_code = p_store), sc as (select * from public.manager_scopes where staff_id = p_staff)
+  select exists (select 1 from sc where kind = 'discipline' and effect = 'allow' and value = p_category)
+     and not exists (select 1 from sc where kind = 'discipline' and effect = 'deny' and value = p_category)
+     and exists (select 1 from sc where effect = 'allow' and ((kind = 'store' and value = p_store) or (kind = 'zone' and (value = '*' or value = (select zone_id::text from st)))))
+     and not exists (select 1 from sc where effect = 'deny' and ((kind = 'store' and value = p_store) or (kind = 'zone' and (value = '*' or value = (select zone_id::text from st)))))
 $function$;
 
 
