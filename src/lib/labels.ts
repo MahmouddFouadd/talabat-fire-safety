@@ -7,6 +7,8 @@ import { useInvalidate } from "./api";
 import { useAuth } from "./auth";
 import { useAssets } from "./maint";
 import { useCatalog } from "./catalog";
+import type { LabelDefaults } from "./labelSpec";
+export { defaultTemplateOf, type LabelDefaults } from "./labelSpec";
 import { useStores } from "./api";
 
 async function q<T>(p: PromiseLike<{ data: unknown; error: unknown }>): Promise<T> {
@@ -18,6 +20,8 @@ const missing = (e: unknown) => ["PGRST202", "42883", "PGRST205", "42P01"].inclu
 
 export * from "./labelSpec";
 import { DEFAULT_RESOLVER, BUILTIN_TEMPLATE, type LabelSpec, type LabelTemplate, type LabelUnit } from "./labelSpec";
+/** v2 templates only; anything else (unknown future format) is left out rather than printed wrongly. */
+const usable = (t: LabelTemplate) => (t.spec as { version?: number })?.version === 2;
 
 /** Saved templates (active); before migration 36 only the built-in plate. */
 export const useLabelTemplates = () => useQuery({
@@ -25,8 +29,22 @@ export const useLabelTemplates = () => useQuery({
   queryFn: async (): Promise<{ list: LabelTemplate[]; saved: boolean }> => {
     try {
       const list = await q<LabelTemplate[]>(supabase.from("label_templates").select("*").eq("active", true).order("is_default", { ascending: false }).order("name"));
-      return { list: list.length ? list : [BUILTIN_TEMPLATE], saved: true };
+      const ok = list.filter(usable);
+      return { list: ok.length ? ok : [BUILTIN_TEMPLATE], saved: true };
     } catch (e) { if (missing(e)) return { list: [BUILTIN_TEMPLATE], saved: false }; throw e; }
+  },
+});
+/** Default templates (migration 36): per department and per equipment category / type; empty before it. */
+export const useLabelDefaults = () => useQuery({
+  queryKey: ["label-defaults"],
+  queryFn: async (): Promise<LabelDefaults> => {
+    try {
+      const [d, t] = await Promise.all([
+        q<{ department: string; template_id: string }[]>(supabase.from("label_defaults").select("department, template_id")),
+        q<{ type_code: string; template_id: string }[]>(supabase.from("label_type_defaults").select("type_code, template_id")),
+      ]);
+      return { dept: Object.fromEntries(d.map((r) => [r.department, r.template_id])), type: Object.fromEntries(t.map((r) => [r.type_code, r.template_id])) };
+    } catch (e) { if (missing(e)) return { dept: {}, type: {} }; throw e; }
   },
 });
 export const useLabelSettings = () => useQuery({
@@ -70,6 +88,10 @@ export function useLabelMutations() {
     archive: useMutation({
       mutationFn: (p: { id: string; reason: string }) => q<null>(supabase.rpc("archive_label_template", { p })),
       onSuccess: () => inv("label-templates"),
+    }),
+    setDefault: useMutation({
+      mutationFn: (p: ({ department: string } | { type_code: string }) & { template_id: string | null; reason: string }) => q<null>(supabase.rpc("set_label_default", { p })),
+      onSuccess: () => inv("label-defaults"),
     }),
     resolver: useMutation({
       mutationFn: async (url: string) => { await q(supabase.from("label_settings").update({ resolver_url: url }).eq("id", true)); },

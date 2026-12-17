@@ -42,8 +42,8 @@ describe("QR resolver /u/<unit id> (worker/index.js)", () => {
   });
 });
 
-import { assetIdFromQr, qrUrl, specProblem, PLATE_SPEC } from "./labelSpec";
-describe("QR text and parsing (src/lib/labels.ts)", () => {
+import { ALL_ELEMENTS, PLATE_SPEC, defaultTemplateOf, assetIdFromQr, elementText, pageSize, presetSpec, qrModuleMm, qrUrl, specProblems, specWarnings, type LabelSpec } from "./labelSpec";
+describe("QR text and parsing (src/lib/labelSpec.ts)", () => {
   it("the QR holds only the resolver and the unit id", () => {
     expect(qrUrl(HOST, ID)).toBe(`${HOST}/u/${ID}`);
     expect(qrUrl(`${HOST}/`, ID)).toBe(`${HOST}/u/${ID}`);
@@ -55,12 +55,66 @@ describe("QR text and parsing (src/lib/labels.ts)", () => {
   it("refuses anything without a whole unit id", () => {
     for (const s of ["", "DS5-RE1", `${HOST}/u/123`, `${HOST}/u/${ID}x`, `x${ID}`]) expect(assetIdFromQr(s), s).toBeNull();
   });
-  it("the built-in plate template is valid; sizes are checked like the database", () => {
-    expect(specProblem(PLATE_SPEC)).toBeNull();
-    expect(specProblem({ ...PLATE_SPEC, qr: 8 })).toBe("qr");
-    expect(specProblem({ ...PLATE_SPEC, cols: 3 })).toBe("fit_w");
-    expect(specProblem({ ...PLATE_SPEC, rows: 4 })).toBe("fit_h");
-    expect(specProblem({ ...PLATE_SPEC, page_w: 200 })).toBe("page");
-    expect(specProblem({ ...PLATE_SPEC, page: "custom", page_w: 100, page_h: 70, label_w: 100, label_h: 70, cols: 1, rows: 1, gap: 0, margin: 0, qr: 40 })).toBeNull();
+});
+
+const codes = (s: LabelSpec) => specProblems(s).map((p) => p.code + (p.el ? `:${p.el}` : ""));
+const withEl = (s: LabelSpec, id: string, patch: object): LabelSpec => ({ ...s, elements: s.elements.map((e) => (e.id === id ? { ...e, ...patch } : e)) });
+describe("label templates: only genuine limits (src/lib/labelSpec.ts)", () => {
+  it("every ready-made size is valid and readable", () => {
+    for (const k of ["plate", "a4_3x7", "a5_2x4", "thermal_50x30", "thermal_100x70", "thermal_100x150"] as const) expect(codes(presetSpec(k)), k).toEqual([]);
   });
+  it("no arbitrary size limit: a tiny 12 × 12 mm label and a 1 m wide banner are both accepted when they fit", () => {
+    const tiny: LabelSpec = { ...presetSpec("thermal_50x30"), page: { ...presetSpec("thermal_50x30").page, w: 12, h: 12 },
+      label: { ...presetSpec("thermal_50x30").label, w: 12, h: 12, padding: 0 }, elements: [{ id: "qr", show: true, x: 0, y: 0, w: 12, h: 12 }] };
+    expect(codes(tiny)).toEqual([]);
+    const banner = { ...presetSpec("thermal_100x70"), page: { ...presetSpec("thermal_100x70").page, w: 1000, h: 300 }, label: { ...presetSpec("thermal_100x70").label, w: 1000, h: 300 } };
+    expect(codes(banner)).toEqual([]);
+  });
+  it("the grid must fit the page minus the margins and the printer's non-printable edge", () => {
+    expect(codes({ ...PLATE_SPEC, label: { ...PLATE_SPEC.label, cols: 3 } })[0]).toBe("fit_w");
+    expect(codes({ ...PLATE_SPEC, label: { ...PLATE_SPEC.label, rows: 4 } })[0]).toBe("fit_h");
+    expect(codes({ ...PLATE_SPEC, page: { ...PLATE_SPEC.page, printer_margin: 20 } })).toContain("fit_w");
+  });
+  it("the PDF page limit (5080 mm) is the only upper bound", () => {
+    expect(codes({ ...PLATE_SPEC, page: { ...PLATE_SPEC.page, preset: "custom", w: 5081 } })).toContain("page_too_large");
+  });
+  it("elements stay inside the label; the QR stays square, clear of other elements and readable", () => {
+    expect(codes(withEl(PLATE_SPEC, "title", { w: 200 }))).toContain("element_outside:title");
+    expect(codes(withEl(PLATE_SPEC, "qr", { h: 20 }))).toContain("qr_square:qr");
+    expect(codes(withEl(PLATE_SPEC, "logo", { x: 50, y: 40 }))).toContain("qr_overlap:logo");
+    expect(codes(withEl(PLATE_SPEC, "qr", { w: 8, h: 8 }))).toContain("qr_small:qr");
+    expect(codes(withEl(PLATE_SPEC, "title", { show: false, w: 999 }))).toEqual([]);           // hidden elements are not checked
+  });
+  it("the readability limit comes from the real code: module size = QR size / modules of the longest address", () => {
+    const m = qrModuleMm(28, HOST);
+    expect(m).toBeGreaterThan(0.4);
+    expect(qrModuleMm(10, HOST)).toBeLessThan(0.25);
+  });
+  it("warnings never block: tight QR, no QR, office printer edge below 3 mm", () => {
+    expect(specWarnings(withEl(PLATE_SPEC, "qr", { show: false })).map((w) => w.code)).toContain("no_qr");
+    expect(specWarnings({ ...PLATE_SPEC, page: { ...PLATE_SPEC.page, printer_margin: 0 } }).map((w) => w.code)).toContain("printer_edge");
+  });
+  it("landscape swaps the paper of a preset; custom keeps the numbers", () => {
+    expect(pageSize("A4", "landscape", 0, 0)).toEqual([297, 210]);
+    expect(pageSize("custom", "landscape", 100, 70)).toEqual([100, 70]);
+  });
+  it("element text comes from the unit and the catalog (no fixed names)", () => {
+    const u = { id: ID, store_code: "DS5", store_name: "Lebanon Square", category: "plumbing", type_code: "PUMP", number: 2, label: "PUMP-2", name: null,
+      type_name_ar: "طلمبة", type_name_en: "Pump", dept_name_ar: "السباكة", dept_name_en: "Plumbing" };
+    expect(elementText("title", u, "en", 1)).toBe("DS5 - PUMP2");
+    expect(elementText("type", u, "ar", 1)).toBe("طلمبة");
+    expect(elementText("department", u, "en", 1)).toBe("Plumbing");
+    expect(ALL_ELEMENTS.length).toBe(10);
+  });
+});
+
+describe("default template of a unit", () => {
+  const parents: Record<string, string | null> = { WC: "COLD", COLD: "ROOMS", ROOMS: null, RE: null };
+  const parentOf = (c: string) => parents[c] ?? null;
+  const defs = { dept: { refrigeration: "dept-t" }, type: { ROOMS: "rooms-t", WC: "wc-t" } };
+  it("takes the type's own default first", () => expect(defaultTemplateOf({ type_code: "WC", category: "refrigeration" }, defs, parentOf)).toBe("wc-t"));
+  it("else the nearest category above", () => expect(defaultTemplateOf({ type_code: "COLD", category: "refrigeration" }, defs, parentOf)).toBe("rooms-t"));
+  it("else the department", () => expect(defaultTemplateOf({ type_code: "RE", category: "refrigeration" }, defs, parentOf)).toBe("dept-t"));
+  it("else none (the general default)", () => expect(defaultTemplateOf({ type_code: "AC", category: "ac" }, defs, parentOf)).toBeNull());
+  it("a loop in the tree does not hang", () => expect(defaultTemplateOf({ type_code: "X", category: "ac" }, { dept: {}, type: {} }, (c) => (c === "X" ? "Y" : "X"))).toBeNull());
 });
