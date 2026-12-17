@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from "react-router-dom";
 import { FilterBar } from "../../components/FilterBar";
-import { useScope } from "../../lib/filters";
+import { unitDepts, useDepartments, useScope } from "../../lib/filters";
 import { Shell } from "../../components/Shell";
 import { Crumbs } from "../../components/Crumbs";
 import { Empty, ErrorBox, Loading } from "../../components/ui";
@@ -15,8 +15,9 @@ const STATUSES: DueStatus[] = ["overdue", "due", "ok", "unapproved", "no_plan"];
 export default function Due() {
   const { t, nf, df } = useI18n();
   const [sp, setSp] = useSearchParams();
-  const scope = useScope(["refrigeration", "ac"]);
-  const category = scope.dept as "refrigeration" | "ac" | null;
+  const depts = useDepartments();
+  const scope = useScope(unitDepts(depts.data, true).map((d) => d.code));
+  const category = scope.dept;
   const status = STATUSES.includes(sp.get("status") as DueStatus) ? (sp.get("status") as DueStatus) : null;
   const zone = scope.zone;
   const due = useDue(category);

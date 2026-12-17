@@ -11,7 +11,7 @@ import { useAssetMutations, useAssets, usePlans, useZoneTechMutations, useZoneTe
 import { useI18n, type TKey } from "../../lib/i18n";
 import { zoneRfLimit, type Asset, type AssetCategory, type AssetType } from "../../lib/types";
 import { catalogPath, catalogTree, useCatalog, useTypeName } from "../../lib/catalog";
-import { useDepartments } from "../../lib/filters";
+import { useDepartments, type Department } from "../../lib/filters";
 import { CatalogEditor } from "./Catalog";
 import { useCan } from "../../lib/access";
 import { useAuth } from "../../lib/auth";
@@ -206,22 +206,28 @@ function AssetForm({ a, onClose }: { a: Asset; onClose: () => void }) {
 
 function ZoneTechs() {
   const { t, lang, nf } = useI18n();
-  const zones = useZones(); const staff = useStaff(); const zt = useZoneTechs(); const m = useZoneTechMutations();
+  const zones = useZones(); const staff = useStaff(); const zt = useZoneTechs(); const m = useZoneTechMutations(); const depts = useDepartments();
   const toastErr = useErrorToast(); const toast = useToast();
-  if (zones.isLoading || staff.isLoading || zt.isLoading) return <Loading />;
+  if (zones.isLoading || staff.isLoading || zt.isLoading || depts.isLoading) return <Loading />;
   if (zones.error || zt.error) return <ErrorBox error={zones.error ?? zt.error} />;
   if (!zones.data?.length) return <Empty />;
   const name = (id: string) => staff.data?.find((s) => s.id === id)?.full_name ?? "—";
   async function run(p: Promise<unknown>) { try { await p; toast(t("saved"), "ok"); } catch (e) { toastErr(e); } }
-  const Group = ({ zoneId, d }: { zoneId: string; d: AssetCategory }) => {
-    const lim = d === "refrigeration" ? zoneRfLimit(zones.data?.find((z) => z.id === zoneId)) : null;
+  // departments that use zone technicians (Settings → Departments); a department keeps its group while it has assignments
+  const groups = (depts.data ?? []).filter((x) => x.zone_techs || (zt.data ?? []).some((a) => a.discipline === x.code));
+  const Group = ({ zoneId, dep }: { zoneId: string; dep: Department }) => {
+    const d: AssetCategory = dep.code;
+    // refrigeration keeps the zone's own limit (zone settings) when set; otherwise the department's limit
+    const lim = (d === "refrigeration" ? zoneRfLimit(zones.data?.find((z) => z.id === zoneId)) : null) ?? dep.zone_tech_limit;
     const cur = (zt.data ?? []).filter((x) => x.zone_id === zoneId && x.discipline === d);
-    const role = d === "refrigeration" ? "refrigeration_tech" : "ac_tech";
+    // the department's built-in technician role, or (department without one) staff whose access the admin sets
+    const role = dep.builtin_role ?? "custom";
     const options = (staff.data ?? []).filter((s) => s.active && s.role === role && !cur.some((c) => c.staff_id === s.id));
     const full = lim !== null && cur.length >= lim;
+    const title = d === "refrigeration" ? t("refrigerationTechs") : d === "ac" ? t("acTechs") : `${t("zoneTechsOf")} ${lang === "ar" ? dep.name_ar : dep.name_en}`;
     return (
       <div style={{ marginTop: 8 }} data-testid={`zt-${d}`}>
-        <div className="q" style={{ margin: "4px 0" }}>{t(d === "refrigeration" ? "refrigerationTechs" : "acTechs")}{d === "refrigeration" ? <span className="code num" data-testid="zt-limit"> ({lim === null ? t("noLimit") : `${t("maxShort")} ${nf(lim)}`})</span> : null}</div>
+        <div className="q" style={{ margin: "4px 0" }}>{title}{d === "refrigeration" || lim !== null ? <span className="code num" data-testid={d === "refrigeration" ? "zt-limit" : `zt-limit-${d}`}> ({lim === null ? t("noLimit") : `${t("maxShort")} ${nf(lim)}`})</span> : null}</div>
         <div className="chips">
           {cur.length === 0 && <span className="pill p-warn">{t("noTechs")}</span>}
           {cur.map((c) => (
@@ -231,8 +237,8 @@ function ZoneTechs() {
             </span>
           ))}
         </div>
-        {full ? <p className="code" style={{ margin: "6px 0 0" }}>{t("zoneLimitReached")}</p> : (
-          <select className="input" style={{ marginTop: 6 }} value="" aria-label={`${t("addTech")} — ${t(d === "refrigeration" ? "refrigerationTechs" : "acTechs")}`}
+        {full ? <p className="code" style={{ margin: "6px 0 0" }}>{t("zoneLimitReached")}</p> : !dep.zone_techs ? null : (
+          <select className="input" style={{ marginTop: 6 }} value="" aria-label={`${t("addTech")} — ${title}`}
             onChange={(e) => e.target.value && run(m.add.mutateAsync({ zone_id: zoneId, staff_id: e.target.value, discipline: d }))}>
             <option value="">{t("addTech")}…</option>
             {options.map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}
@@ -246,8 +252,7 @@ function ZoneTechs() {
       {zones.data.filter((z) => z.active).map((z) => (
         <article key={z.id} className="sc" data-testid={`zone-${z.code}`}>
           <h3 style={{ margin: 0 }}>{lang === "ar" ? z.name_ar : z.name_en} <span className="code">{z.code}</span></h3>
-          <Group zoneId={z.id} d="refrigeration" />
-          <Group zoneId={z.id} d="ac" />
+          {groups.length === 0 ? <p className="code">{t("noZoneTechDepts")}</p> : groups.map((dep) => <Group key={dep.code} zoneId={z.id} dep={dep} />)}
         </article>
       ))}
     </div>

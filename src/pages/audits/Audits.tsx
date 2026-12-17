@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { TypeName } from "../../components/TypeName";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { FilterBar } from "../../components/FilterBar";
-import { useScope } from "../../lib/filters";
+import { unitDepts, useDeptInfo, useDepartments, useScope } from "../../lib/filters";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Field, Kpi, Loading, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
@@ -25,9 +25,8 @@ const RESULT_PILL: Record<AuditResult, string> = { ok: "p-ok", remarks: "p-warn"
 export function AuditStatusPill({ s }: { s: AuditStatus }) { const { t } = useI18n(); return <span className={`pill ${STATUS_PILL[s]}`} data-status={s}>{t(`as_${s}` as TKey)}</span>; }
 export function AuditResultPill({ r }: { r: AuditResult | null }) { const { t } = useI18n(); return r ? <span className={`pill ${RESULT_PILL[r]}`} data-result={r}>{t(`ar_${r}` as TKey)}</span> : null; }
 
-/** roles that perform audits, and the section each one works on (admin: both) */
+/** roles that perform audits (each built-in technician on the department linked to its role; admin: all) */
 export const canAudit = (role: Role | undefined) => role === "admin" || role === "refrigeration_tech" || role === "ac_tech";
-const roleCategory = (role: Role | undefined) => (role === "ac_tech" ? "ac" : role === "refrigeration_tech" ? "refrigeration" : null);
 
 /* ═════════ list ═════════ */
 /** Audits the user may see (RLS): technician → their zones and their own; branch manager → their branch; admin → all.
@@ -37,7 +36,8 @@ export default function AuditList() {
   const [sp, setSp] = useSearchParams();
   const status = (sp.get("status") as AuditStatus | null) || null;
   const [qtext, setQ] = useState("");
-  const scope = useScope(["refrigeration", "ac"]);
+  const depts = useDepartments();
+  const scope = useScope(unitDepts(depts.data, true).map((d) => d.code));
   const all = useChecklistAudits({ category: scope.dept, zone: scope.zone, store: scope.store, asset: scope.asset });
   const list = useMemo(() => {
     const s = qtext.trim().toLowerCase();
@@ -94,7 +94,7 @@ export function AuditNew() {
   const { t, lang } = useI18n(); const { staff } = useAuth();
   const [sp, setSp] = useSearchParams();
   const stores = useStores(); const assets = useAssets(null); const tpls = useAuditTemplates();
-  const category = roleCategory(staff?.role);
+  const dinfo = useDeptInfo(); const category = dinfo.ofRole(staff?.role);   // a built-in technician works on their department
   const assetId = sp.get("asset"); const tplId = sp.get("template"); const faultId = sp.get("fault");
   const activeStores = useMemo(() => new Map((stores.data ?? []).filter((s) => s.active).map((s) => [s.store_code, s])), [stores.data]);
   const units = useMemo(() => (assets.data ?? []).filter((a) => a.active && activeStores.has(a.store_code) && (!category || a.category === category)), [assets.data, activeStores, category]);

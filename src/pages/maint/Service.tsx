@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { TypeName } from "../../components/TypeName";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
 import { ErrorBox, Field, Loading, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
@@ -10,14 +10,15 @@ import { useAsset, useServiceMutations } from "../../lib/maint";
 import { discardPhotos, newId, uploadPhotos } from "../../lib/photos";
 import { useI18n, type TKey } from "../../lib/i18n";
 import type { Asset } from "../../lib/types";
+import { useDeptInfo } from "../../lib/filters";
 
-/** Refrigeration technician: audit sheet. AC technician: periodic maintenance photo. */
+/** The unit's department decides (Settings → Departments): weekly audit sheet, periodic maintenance photo, or either (?mode=). */
 export default function Service() {
-  const { id } = useParams();
+  const { id } = useParams(); const [sp] = useSearchParams();
   const { t } = useI18n();
   const a = useAsset(id);
-  const stores = useStores();
-  if (a.isLoading) return <Shell title={t("service")}><Loading /></Shell>;
+  const stores = useStores(); const dinfo = useDeptInfo();
+  if (a.isLoading || dinfo.loading) return <Shell title={t("service")}><Loading /></Shell>;
   if (a.error || !a.data) return <Shell title={t("service")}><ErrorBox error={a.error ?? new Error("ASSET_NOT_FOUND")} /></Shell>;
   const st = stores.data?.find((s) => s.store_code === a.data.store_code);
   const head = (
@@ -26,7 +27,10 @@ export default function Service() {
       <Link to={`/asset/${a.data.id}`} className="btn" style={{ marginInlineStart: "auto", minHeight: 34, padding: "4px 12px" }}><Icon name="timeline" size={14} />{t("unitHistory")}</Link>
     </p>
   );
-  return a.data.category === "ac"
+  const check = dinfo.check(a.data.category);
+  if (check === "none") return <Shell title={`${t("service")} — ${a.data.label}`}>{head}<ErrorBox error={new Error("ASSET_NOT_FOUND")} /></Shell>;
+  const periodic = check === "periodic" || (check === "both" && sp.get("mode") === "periodic");
+  return periodic
     ? <Shell title={`${t("periodicMaint")} — ${a.data.label}`}>{head}<AcForm a={a.data} /></Shell>
     : <Shell title={`${t("fridgeAudit")} — ${a.data.label}`}>{head}<AuditForm a={a.data} /></Shell>;
 }

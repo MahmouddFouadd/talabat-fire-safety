@@ -10,8 +10,19 @@ const dir = path.join(path.dirname(new URL(import.meta.url).pathname), "fixtures
 let electrical = false;
 export function withElectrical() { pendingElectrical = true; }
 let pendingElectrical = false;
+/** department behaviour settings (migration 34) — only where a test asks for them: withDeptSettings() before login.
+    Values are what the migration seeds (refrigeration / AC = the previous fixed behaviour, others = defaults). */
+let deptSettings = false; let pendingDeptSettings = false;
+export function withDeptSettings() { pendingDeptSettings = true; }
+const DEPT_SEED: Record<string, Row> = {
+  refrigeration: { unit_check: "weekly_audit", weekly_target: true, fault_prefix: "RF", zone_techs: true, zone_tech_limit: null, builtin_role: "refrigeration_tech", notify_name_ar: "تبريد" },
+  ac: { unit_check: "periodic", weekly_target: true, fault_prefix: "AC", zone_techs: true, zone_tech_limit: null, builtin_role: "ac_tech", notify_name_ar: "تكييف" },
+};
 const fx = (n: string) => {
-  const rows = JSON.parse(fs.readFileSync(path.join(dir, `${n}.json`), "utf8"));
+  const raw = JSON.parse(fs.readFileSync(path.join(dir, `${n}.json`), "utf8"));
+  const rows = n === "departments" && deptSettings
+    ? (raw as Row[]).map((d) => ({ unit_check: "periodic", weekly_target: false, fault_prefix: null, zone_techs: false, zone_tech_limit: null, builtin_role: null, notify_name_ar: null, ...d, ...DEPT_SEED[String(d.code)] }))
+    : raw;
   const extra = path.join(dir, `${n}_el.json`);
   return electrical && Array.isArray(rows) && fs.existsSync(extra) ? [...rows, ...JSON.parse(fs.readFileSync(extra, "utf8"))] : rows;
 };
@@ -181,6 +192,7 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 export async function mockSupabase(page: Page, who: keyof typeof USERS) {
   const uid = USERS[who];
   electrical = who === "el" || pendingElectrical; pendingElectrical = false;
+  deptSettings = pendingDeptSettings; pendingDeptSettings = false;
   await page.route(/supabase\.co\//, async (route: Route) => {
     const req = route.request(); const url = new URL(req.url());
     const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
