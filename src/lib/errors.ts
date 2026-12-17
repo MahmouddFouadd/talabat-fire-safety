@@ -123,6 +123,7 @@ const MSG: Record<string, [string, string]> = {
   ROLE_NOT_FOUND: ["الدور مش موجود.", "Role not found."],
   ROLE_NAME_REQUIRED: ["اكتب اسم الدور بالعربي والإنجليزي.", "Enter the role's Arabic and English names."],
   TARGET_IS_ADMIN: ["مدير النظام عنده كل الصلاحيات بالفعل.", "The administrator already has every permission."],
+  ACCESS_LISTS_REQUIRED: ["تعديل الدور لازم يبعت الصلاحيات والنطاق مع بعض. اقفل الشاشة وافتحها تاني بعد ما تحمّل.", "Editing a role must send its permissions and scope together. Close and reopen it once it has loaded."],
   ASSIGNEE_NOT_ELIGIBLE: ["الشخص ده مينفعش يستلم العطل ده.", "This person cannot receive this fault."],
 };
 

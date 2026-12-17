@@ -306,7 +306,7 @@ create or replace function public._legacy_perms(p_role text)
 returns text[] language sql stable security definer set search_path = public as $$
   select case p_role
     when 'admin' then (select array_agg(code order by sort) from public.permissions)
-    when 'branch_manager' then array['equipment.view', 'equipment.history', 'faults.view', 'faults.report', 'photos.view', 'photos.upload']
+    when 'branch_manager' then array['equipment.view', 'equipment.history', 'faults.view', 'faults.report', 'audits.view', 'photos.view', 'photos.upload']
     when 'refrigeration_tech' then array['equipment.view', 'equipment.history', 'faults.view', 'faults.receive', 'faults.update', 'faults.repair',
       'maintenance.view', 'audits.view', 'audits.perform', 'photos.view', 'photos.upload']
     when 'ac_tech' then array['equipment.view', 'equipment.history', 'faults.view', 'faults.receive', 'faults.update', 'faults.repair',
@@ -1414,6 +1414,9 @@ begin
     if r.id is null then raise exception 'ROLE_NOT_FOUND'; end if;
     if r.system_role is not null then raise exception 'ROLE_SYSTEM'; end if;
     if v_code <> '' and v_code <> r.code then raise exception 'ROLE_CODE_FIXED'; end if;
+    -- editing replaces the permission and scope lists, so both must be sent: a missing list (a half-loaded editor,
+    -- a "rename only" call) is refused instead of wiping the role
+    if not (p ? 'permissions' and p ? 'scopes') then raise exception 'ACCESS_LISTS_REQUIRED'; end if;
   elsif v_code !~ '^[a-z][a-z0-9_]{1,39}$' then raise exception 'INVALID_ROLE_CODE';
   elsif exists (select 1 from public.access_roles where code = v_code) then raise exception 'ROLE_CODE_TAKEN';
   end if;

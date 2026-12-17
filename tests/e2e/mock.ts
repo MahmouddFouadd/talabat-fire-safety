@@ -35,6 +35,8 @@ export const dashViews: Row[] = [];
 export function resetDashViews() { dashViews.length = 0; }
 /** emulate a database where a migration is not applied yet: drop these columns from the rows of these tables */
 export const missingColumns: Record<string, string[]> = {};
+/** my_access answered with these permissions instead (by USERS key), to emulate roles / DENYs from the admin */
+export const permsOverride: Partial<Record<keyof typeof USERS, string[]>> = {};
 /** tables answered slowly (ms), to test what the app does while data is still loading */
 export const slowTables: Record<string, number> = {};
 /** RPCs to answer as missing (PGRST202), to emulate a database where a migration is not applied yet */
@@ -44,7 +46,7 @@ const me_ = (uid: string) => (fx("staff") as Row[]).find((x) => x.auth_user_id =
 const deptOfType = (code: string) => String((fx("asset_types") as Row[]).find((x) => x.code === code)?.department ?? "refrigeration");
 /** same list as public._legacy_perms */
 const BUILTIN: Record<string, string[]> = {
-  branch_manager: ["equipment.view", "equipment.history", "faults.view", "faults.report", "photos.view", "photos.upload"],
+  branch_manager: ["equipment.view", "equipment.history", "faults.view", "faults.report", "audits.view", "photos.view", "photos.upload"],
   refrigeration_tech: ["equipment.view", "equipment.history", "faults.view", "faults.receive", "faults.update", "faults.repair", "maintenance.view", "audits.view", "audits.perform", "photos.view", "photos.upload"],
   ac_tech: ["equipment.view", "equipment.history", "faults.view", "faults.receive", "faults.update", "faults.repair", "maintenance.view", "maintenance.perform", "audits.view", "audits.perform", "photos.view", "photos.upload"],
   maintenance_manager: ["equipment.view", "equipment.history", "faults.view", "faults.update", "faults.assign", "faults.close", "faults.reopen", "maintenance.view", "audits.view", "audits.approve", "photos.view", "photos.upload", "reports.performance", "team.view"],
@@ -253,6 +255,8 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
       if (fn === "my_access") {
         if (missingRpc.has(fn)) return json({ code: "PGRST202", message: "Could not find the function public.my_access" }, 404);
         const me = me_(uid)!;
+        const over = permsOverride[who];
+        if (over) return json({ role: me.role, perms: over, dynamic: true });
         const all = (fx("permissions") as Row[]).map((p) => String(p.code));
         const mine = me.role === "custom" ? (fx("role_permissions") as Row[]).map((x) => String(x.permission)) : me.role === "admin" ? all : BUILTIN[String(me.role)] ?? [];
         return json({ role: me.role, perms: mine, dynamic: me.role === "custom" });

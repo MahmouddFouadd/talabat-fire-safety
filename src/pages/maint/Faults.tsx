@@ -10,7 +10,8 @@ import { download, toCsv } from "../../lib/csv";
 import { Crumbs } from "../../components/Crumbs";
 import { useAuth } from "../../lib/auth";
 import { useFault, useFaultMutations, useFaults } from "../../lib/maint";
-import { useScope } from "../../lib/filters";
+import { useDepartments, useScope } from "../../lib/filters";
+import { useCatalog } from "../../lib/catalog";
 import { FilterBar } from "../../components/FilterBar";
 import { repeatFaults } from "../../lib/rules";
 import { discardPhotos, newId, uploadPhotos } from "../../lib/photos";
@@ -30,7 +31,7 @@ export function useWhen() {
 }
 
 /** Faults list: branch manager → own branch; refrigeration technician → own zones; admin → all (RLS decides).
-    Filters live in the URL (?status=&store=&zone=&asset=&type=&category=refrigeration|ac&from=&to=&repeat=1) so dashboard links open a filtered list.
+    Filters live in the URL (?status=&store=&zone=&asset=&type=&dept=<any unit department>&from=&to=&repeat=1) so dashboard links open a filtered list.
     repeat=1: faults reported in the last 30 days on a unit that had another fault in the 30 days before (same rule as maint_dashboard). */
 export default function Faults() {
   const { t, nf } = useI18n();
@@ -39,9 +40,11 @@ export default function Faults() {
   const [sp, setSp] = useSearchParams();
   const status = (sp.get("status") ?? "active") as "all" | "active" | FaultStatus;
   const repeat = sp.get("repeat") === "1";
-  const scope = useScope(["refrigeration", "ac"]);
-  const category = scope.dept as "refrigeration" | "ac" | null;
-  const f = { status: status === "all" || repeat ? null : status, store: scope.store, zone: scope.zone, asset: scope.asset, type: sp.get("type"), category,
+  // any unit department of the catalog (refrigeration, AC, electrical, future ones): a fault belongs to its unit type's department
+  const depts = useDepartments(); const cat = useCatalog();
+  const scope = useScope((depts.data ?? []).filter((d) => d.source === "assets").map((d) => d.code));
+  const deptTypes = scope.dept ? (cat.data ?? []).filter((n) => n.kind === "type" && n.department === scope.dept).map((n) => n.code) : null;
+  const f = { status: status === "all" || repeat ? null : status, store: scope.store, zone: scope.zone, asset: scope.asset, type: sp.get("type"), types: deptTypes,
     from: repeat ? cairoDaysAgo(60) : sp.get("from"), to: repeat ? null : sp.get("to"), by: sp.get("by"), rfrom: sp.get("rfrom"), rto: sp.get("rto") };
   const set = (k: string, v: string | null) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n, { replace: true }); };
   const list = useFaults(f);

@@ -7,6 +7,7 @@ import { useI18n, type TKey } from "../../lib/i18n";
 import { useStaff, useStores, useZones } from "../../lib/api";
 import { useDepartments } from "../../lib/filters";
 import { useCatalog } from "../../lib/catalog";
+import { useAssets } from "../../lib/maint";
 import {
   accessCheck, useAccessHistory, useAccessMutations, useAccessPreview, useAccessRoles, usePermissions, useRolePermissions, useRoleScopes,
   useStaffOverrides, useStaffRoles, type AccessCheck, type AccessRole, type Effect, type Permission, type Scope,
@@ -208,7 +209,7 @@ function PermMatrix({ value, onChange, testId = "perm" }: { value: PermMap; onCh
     A chip cycles: — → allow → deny → —. Anything saved that has no chip here (an inactive department or zone, a type of
     another department, a single unit) is listed below it, so no saved rule is hidden. */
 function ScopeEditor({ value, onChange, modes, testId }: { value: Scope[]; onChange: (s: Scope[]) => void; modes?: boolean; testId: string }) {
-  const { t, lang } = useI18n(); const depts = useDepartments(); const zones = useZones(); const stores = useStores(); const cat = useCatalog();
+  const { t, lang } = useI18n(); const depts = useDepartments(); const zones = useZones(); const stores = useStores(); const cat = useCatalog(); const units = useAssets(null);
   const effectOf = (kind: Scope["kind"], v: string) => value.find((s) => s.kind === kind && s.value === v)?.effect ?? null;
   const set = (kind: Scope["kind"], v: string, effect: Effect | null) =>
     onChange([...value.filter((s) => !(s.kind === kind && s.value === v)), ...(effect ? [{ kind, value: v, effect }] : [])]);
@@ -223,7 +224,7 @@ function ScopeEditor({ value, onChange, modes, testId }: { value: Scope[]; onCha
   const types = (cat.data ?? []).filter((n) => n.active && (chosenDepts.includes("*") || chosenDepts.includes(n.department) || value.some((s) => s.kind === "type" && s.value === n.code)));
   const shown = new Set<string>([
     "dept|*", ...deptList.map((d) => `dept|${d.code}`), "zone|*", ...zoneList.map((z) => `zone|${z.id}`),
-    ...types.map((n) => `type|${n.code}`), ...value.filter((s) => s.kind === "store").map((s) => `store|${s.value}`),
+    ...types.map((n) => `type|${n.code}`), ...value.filter((s) => s.kind === "store" || s.kind === "asset").map((s) => `${s.kind}|${s.value}`),
     ...(modes ? ["mode|assigned_only", "mode|own_only"] : []),
   ]);
   const hidden = value.filter((s) => !shown.has(`${s.kind}|${s.value}`));
@@ -256,6 +257,25 @@ function ScopeEditor({ value, onChange, modes, testId }: { value: Scope[]; onCha
               <optgroup key={s.store_code} label={`${s.store_code} · ${s.name}`}>
                 <option value={`${s.store_code}|allow`}>{t("ac_include")} {s.store_code}</option>
                 <option value={`${s.store_code}|deny`}>{t("ac_exclude")} {s.store_code}</option>
+              </optgroup>
+            ))}
+          </select>
+        </div>
+      </Field>
+      <Field label={t("ac_units")} hint={t("ac_unitsHint")}>
+        <div className="chips">
+          {value.filter((s) => s.kind === "asset").map((s) => {
+            const u = (units.data ?? []).find((x) => x.id === s.value);
+            return chip("asset", s.value, u ? `${u.store_code} · ${u.label}` : s.value.slice(0, 8));
+          })}
+          <select className="input" style={{ maxWidth: 260 }} value="" onChange={(e) => { const [v, eff] = e.target.value.split("|"); if (v) set("asset", v, eff as Effect); }} data-testid={`${testId}-asset-add`}>
+            <option value="">{t("ac_addUnit")}</option>
+            {[...new Set((units.data ?? []).map((u) => u.store_code))].sort().map((sc) => (
+              <optgroup key={sc} label={sc}>
+                {(units.data ?? []).filter((u) => u.store_code === sc && u.active && !value.some((x) => x.kind === "asset" && x.value === u.id)).flatMap((u) => [
+                  <option key={`${u.id}a`} value={`${u.id}|allow`}>{t("ac_include")} {u.label}</option>,
+                  <option key={`${u.id}d`} value={`${u.id}|deny`}>{t("ac_exclude")} {u.label}</option>,
+                ])}
               </optgroup>
             ))}
           </select>

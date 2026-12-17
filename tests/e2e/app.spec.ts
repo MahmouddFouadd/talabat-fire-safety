@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import jsQR from "jsqr";
-import { dashViews, login, missingColumns, missingRpc, mockSupabase, removed, resetDashViews, rpcCalls, slowTables, uploads, withElectrical, writes } from "./mock";
+import { dashViews, login, missingColumns, missingRpc, mockSupabase, permsOverride, removed, resetDashViews, rpcCalls, slowTables, uploads, withElectrical, writes } from "./mock";
 
 async function noHorizontalOverflow(page: Page) {
   const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
@@ -1442,7 +1442,7 @@ test("scope editor shows every saved DENY (department, zone, type, unit) and can
   await expect(page.getByTestId("role-scope-dept-refrigeration")).toContainText("✕");
   await expect(page.getByTestId("role-scope-zone-*")).toHaveAttribute("data-state", "deny");
   await expect(page.getByTestId("role-scope-type-RE")).toHaveAttribute("data-state", "deny");    // a type of a department not allowed: still shown
-  await expect(page.getByTestId("role-scope-other-asset-a0000001-0000-4000-8000-000000000000")).toContainText("✕");   // a single unit: listed, removable
+  await expect(page.getByTestId("role-scope-asset-a0000001-0000-4000-8000-000000000000")).toHaveAttribute("data-state", "deny");   // a single unit: shown, editable
   await expect(page.getByTestId("role-scope-dept-electrical")).toHaveAttribute("data-state", "none");
   // cycle: none → allow → deny → none
   await page.getByTestId("role-scope-dept-electrical").click();
@@ -1450,7 +1450,7 @@ test("scope editor shows every saved DENY (department, zone, type, unit) and can
   await page.getByTestId("role-scope-dept-electrical").click();
   await expect(page.getByTestId("role-scope-dept-electrical")).toHaveAttribute("data-state", "deny");
   await page.getByTestId("role-scope-dept-refrigeration").click();                                // deny → none
-  await page.getByTestId("role-scope-other-asset-a0000001-0000-4000-8000-000000000000").getByRole("button").click();
+  await page.getByTestId("role-scope-asset-a0000001-0000-4000-8000-000000000000").click();                          // deny → none
   rpcCalls.length = 0;
   await page.getByTestId("role-reason").fill("مراجعة القيود");
   await page.getByTestId("role-save").click();
@@ -1459,4 +1459,34 @@ test("scope editor shows every saved DENY (department, zone, type, unit) and can
   const scopes = (rpcCalls.find((c) => c.fn === "save_access_role")!.body.p as { scopes: { kind: string; value: string }[] }).scopes;
   expect(scopes).toHaveLength(3);                                                                 // refrigeration and the unit were removed on purpose
   await noHorizontalOverflow(page);
+});
+
+test("routes follow permissions: a DENY closes a built-in screen, a grant opens a screen, nothing opens without one", async ({ page }) => {
+  // a refrigeration technician whose "faults.view" the admin denied (my_access no longer lists it)
+  permsOverride.rf = ["equipment.view", "equipment.history", "faults.receive", "faults.update", "faults.repair", "maintenance.view", "audits.view", "audits.perform", "photos.view", "photos.upload"];
+  try {
+    await login(page, "rf");
+    const home = (await page.locator("main h1").innerText()).trim();
+    await page.goto("./#/faults");
+    await expect(page.locator("main h1")).toHaveText(home);                                     // sent home: DENY wins over the built-in role
+    await page.goto("./#/audits");
+    await expect(page.locator("main h1")).not.toHaveText(home);                                 // other built-in screens stay
+  } finally { delete permsOverride.rf; }
+});
+
+test("a custom user gets exactly the screens of their permissions (plans, templates, catalog, audits, units)", async ({ page }) => {
+  permsOverride.el = ["maintenance.plans", "audits.templates", "equipment.catalog", "audits.view"];
+  try {
+    await login(page, "el");
+    for (const [hash, testid] of [["#/plans", "sec-plans"], ["#/admin/audit-templates", null], ["#/admin/assets", "catalog"], ["#/audits", null]] as const) {
+      await page.goto(`./${hash}`);
+      await expect(page.locator("main h1")).not.toHaveText("شغلي");
+      if (testid) await expect(page.getByTestId(testid)).toBeVisible();
+    }
+    await expect(page.getByRole("tab", { name: "المعدات", exact: false })).toHaveCount(0);       // no unit registry without equipment.register / edit / activate
+    for (const hash of ["#/admin/staff", "#/admin/maintenance-settings", "#/asset/a0000001-0000-4000-8000-000000000000", "#/due"]) {
+      await page.goto(`./${hash}`);
+      await expect(page.locator("main h1")).toHaveText("شغلي");                                 // not granted: home
+    }
+  } finally { delete permsOverride.el; }
 });

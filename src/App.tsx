@@ -3,7 +3,7 @@ import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./lib/auth";
 import { Loading } from "./components/ui";
 import { MAINT_ROLES, type Role } from "./lib/types";
-import { useCan } from "./lib/access";
+import { BUILTIN_PERMS, useMyAccess } from "./lib/access";
 import Login from "./pages/Login";
 import ChangePassword from "./pages/ChangePassword";
 
@@ -37,6 +37,7 @@ const AuditNew = lazy(() => import("./pages/audits/Audits").then((m) => ({ defau
 const AuditPage = lazy(() => import("./pages/audits/Audits").then((m) => ({ default: m.AuditPage })));
 const AuditTemplates = lazy(() => import("./pages/admin/AuditTemplates"));
 const MaintenanceSettings = lazy(() => import("./pages/admin/MaintenanceSettings"));
+const PlansPage = lazy(() => import("./pages/admin/MaintenanceSettings").then((m) => ({ default: m.PlansPage })));
 const Access = lazy(() => import("./pages/admin/Access"));
 const MyStores = lazy(() => import("./pages/tech/MyStores"));
 const Inspect = lazy(() => import("./pages/tech/Inspect"));
@@ -45,20 +46,30 @@ const Inspect = lazy(() => import("./pages/tech/Inspect"));
 export function homeOf(role: Role | undefined) {
   return role === "admin" ? "/admin" : role === "technician" ? "/tech" : "/m";
 }
-/** Route guard: a built-in role in `roles`, or a permission in `perm` given by the admin (Settings → Users & access).
-    Anyone else is sent to their own start page; the database enforces access anyway. */
-function Only({ roles, perm, children }: { roles: Role[]; perm?: string; children: ReactNode }) {
+/** Route guard. Admin: always. A built-in role in `roles`: yes, unless the admin DENIED this user every permission in
+    `perm` that the role has built in (DENY wins). Anyone else: only with one of the `perm` permissions given to them
+    (roles / ALLOW from Settings → Users & access; a built-in role's own list does not open extra screens).
+    The database checks every read and write anyway. */
+function Only({ roles, perm, children }: { roles: Role[]; perm?: string | string[]; children: ReactNode }) {
   const { staff } = useAuth();
-  const can = useCan();
-  if (staff && roles.includes(staff.role)) return <>{children}</>;
-  if (perm && can.loading) return <Loading />;
-  return staff && perm && can(perm) ? <>{children}</> : <Navigate to={homeOf(staff?.role)} replace />;
+  const access = useMyAccess();
+  if (!staff) return <Navigate to={homeOf(undefined)} replace />;
+  if (staff.role === "admin") return <>{children}</>;
+  const perms = perm ? (Array.isArray(perm) ? perm : [perm]) : [];
+  if (perms.length && access.isLoading) return <Loading />;
+  const mine = new Set(access.data?.perms ?? BUILTIN_PERMS[staff.role] ?? []);
+  const builtin = BUILTIN_PERMS[staff.role] ?? [];
+  const ok = roles.includes(staff.role)
+    ? !(perms.some((p) => builtin.includes(p)) && perms.filter((p) => builtin.includes(p)).every((p) => !mine.has(p)))
+    : perms.some((p) => mine.has(p) && (staff.role === "custom" || !builtin.includes(p)));
+  return ok ? <>{children}</> : <Navigate to={homeOf(staff.role)} replace />;
 }
 const AdminOnly = ({ children }: { children: ReactNode }) => <Only roles={["admin"]}>{children}</Only>;
 const FireOnly = ({ children }: { children: ReactNode }) => <Only roles={["admin", "technician"]}>{children}</Only>;
 const MaintOnly = ({ children }: { children: ReactNode }) => <Only roles={MAINT_ROLES}>{children}</Only>;
 const FridgeFaults = ({ children }: { children: ReactNode }) => <Only roles={["admin", "branch_manager", "refrigeration_tech", "ac_tech", "maintenance_manager"]} perm="faults.view">{children}</Only>;
-const MaintOrAdmin = ({ children }: { children: ReactNode }) => <Only roles={["admin", ...MAINT_ROLES]}>{children}</Only>;
+/** built-in maintenance roles (a "custom" user gets these screens through permissions) */
+const BUILTIN_MAINT = MAINT_ROLES.filter((r) => r !== "custom");
 
 export default function App() {
   const { session, staff, loading, mustChangePassword } = useAuth();
@@ -81,7 +92,7 @@ export default function App() {
           <Route path="/admin/staff" element={<AdminOnly><Staff /></AdminOnly>} />
           <Route path="/admin/settings" element={<AdminOnly><Settings /></AdminOnly>} />
           <Route path="/admin/audit" element={<AdminOnly><Audit /></AdminOnly>} />
-          <Route path="/admin/assets" element={<AdminOnly><Assets /></AdminOnly>} />
+          <Route path="/admin/assets" element={<Only roles={[]} perm={["equipment.catalog", "equipment.register", "equipment.edit", "equipment.activate"]}><Assets /></Only>} />
           <Route path="/admin/weekly" element={<AdminOnly><Weekly /></AdminOnly>} />
           <Route path="/admin/performance" element={<AdminOnly><Performance /></AdminOnly>} />
           <Route path="/admin/due" element={<AdminOnly><Due /></AdminOnly>} />
@@ -96,12 +107,13 @@ export default function App() {
           <Route path="/faults" element={<FridgeFaults><Faults /></FridgeFaults>} />
           <Route path="/faults/new" element={<Only roles={["branch_manager"]} perm="faults.report"><ReportFault /></Only>} />
           <Route path="/faults/:id" element={<FridgeFaults><FaultPage /></FridgeFaults>} />
-          <Route path="/asset/:id" element={<MaintOrAdmin><AssetHistory /></MaintOrAdmin>} />
-          <Route path="/service/:id" element={<Only roles={["admin", "refrigeration_tech", "ac_tech"]} perm="maintenance.perform"><Service /></Only>} />
-          <Route path="/audits" element={<MaintOrAdmin><AuditList /></MaintOrAdmin>} />
+          <Route path="/asset/:id" element={<Only roles={BUILTIN_MAINT} perm={["equipment.history", "equipment.view"]}><AssetHistory /></Only>} />
+          <Route path="/service/:id" element={<Only roles={["admin", "refrigeration_tech", "ac_tech"]} perm={["maintenance.perform", "audits.perform"]}><Service /></Only>} />
+          <Route path="/audits" element={<Only roles={BUILTIN_MAINT} perm={["audits.view", "audits.perform"]}><AuditList /></Only>} />
           <Route path="/audits/new" element={<Only roles={["admin", "refrigeration_tech", "ac_tech"]} perm="audits.perform"><AuditNew /></Only>} />
-          <Route path="/audits/:id" element={<MaintOrAdmin><AuditPage /></MaintOrAdmin>} />
-          <Route path="/admin/audit-templates" element={<AdminOnly><AuditTemplates /></AdminOnly>} />
+          <Route path="/audits/:id" element={<Only roles={BUILTIN_MAINT} perm={["audits.view", "audits.perform"]}><AuditPage /></Only>} />
+          <Route path="/admin/audit-templates" element={<Only roles={[]} perm="audits.templates"><AuditTemplates /></Only>} />
+          <Route path="/plans" element={<Only roles={[]} perm="maintenance.plans"><PlansPage /></Only>} />
           <Route path="/admin/maintenance-settings" element={<AdminOnly><MaintenanceSettings /></AdminOnly>} />
           <Route path="/admin/access" element={<AdminOnly><Access /></AdminOnly>} />
           <Route path="/due" element={<Only roles={["admin", "maintenance_manager"]} perm="maintenance.view"><Due /></Only>} />

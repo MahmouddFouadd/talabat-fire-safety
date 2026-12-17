@@ -98,7 +98,14 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
   const { staff, signOut } = useAuth();
   const isAdmin = staff?.role === "admin";
   const can = useCan();
-  const items = isAdmin ? ADMIN : staff?.role === "technician" || !staff ? TECH : maintNav(staff.role, can);
+  // screens opened by permissions the admin gave (any role except the main admin, who has the full menu)
+  const granted: Item[] = isAdmin || !staff ? [] : ([
+    (can("equipment.register") || can("equipment.edit") || can("equipment.activate") || can("equipment.catalog")) && { to: "/admin/assets", key: "maintEquipment", icon: "fridge" },
+    can("maintenance.plans") && { to: "/plans", key: "secPlans", icon: "timeline" },
+    can("audits.templates") && { to: "/admin/audit-templates", key: "auditTemplates", icon: "audit" },
+  ] as (Item | false)[]).filter((x): x is Item => !!x);
+  const base = isAdmin ? ADMIN : staff?.role === "technician" || !staff ? TECH : maintNav(staff.role, can);
+  const items = [...base.filter((i) => i.to !== "/inbox"), ...granted.filter((g) => !base.some((b) => b.to === g.to)), ...base.filter((i) => i.to === "/inbox")];
   const { data: dash } = useDashboard(null, isAdmin);
   const openIssues = isAdmin ? dash?.open_issues ?? 0 : 0;
   const loc = useLocation();

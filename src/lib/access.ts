@@ -34,7 +34,7 @@ export interface HistoryRow { id: number; at: string; actor: string; action: str
 
 /** What the built-in roles can do (same list as public._legacy_perms); used before migration 33 is applied. */
 export const BUILTIN_PERMS: Record<string, string[]> = {
-  branch_manager: ["equipment.view", "equipment.history", "faults.view", "faults.report", "photos.view", "photos.upload"],
+  branch_manager: ["equipment.view", "equipment.history", "faults.view", "faults.report", "audits.view", "photos.view", "photos.upload"],
   refrigeration_tech: ["equipment.view", "equipment.history", "faults.view", "faults.receive", "faults.update", "faults.repair", "maintenance.view", "audits.view", "audits.perform", "photos.view", "photos.upload"],
   ac_tech: ["equipment.view", "equipment.history", "faults.view", "faults.receive", "faults.update", "faults.repair", "maintenance.view", "maintenance.perform", "audits.view", "audits.perform", "photos.view", "photos.upload"],
   maintenance_manager: ["equipment.view", "equipment.history", "faults.view", "faults.update", "faults.assign", "faults.close", "faults.reopen", "maintenance.view", "audits.view", "audits.approve", "photos.view", "photos.upload", "reports.performance", "team.view"],

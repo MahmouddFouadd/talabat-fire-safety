@@ -143,19 +143,19 @@ select pg_temp.expect(pg_temp.sees(:'RF1', :'rf_a') and pg_temp.sees(:'RF1', :'r
   'removing the role restores exactly the built-in access');
 
 -- ── 2. role SCOPE DENY zone=* against built-in access ────────────────
-select pg_temp.save_role(jsonb_build_object('id', :'role_nofridge', 'name_ar', 'بدون مناطق', 'name_en', 'No zones',
+select pg_temp.save_role(jsonb_build_object('id', :'role_nofridge', 'name_ar', 'بدون مناطق', 'name_en', 'No zones', 'permissions', '[]'::jsonb,
   'scopes', jsonb_build_array(jsonb_build_object('kind', 'zone', 'value', '*', 'effect', 'deny'))));
 select pg_temp.set_access(jsonb_build_object('staff_id', :'rf1', 'roles', jsonb_build_array(:'role_nofridge')));
 select pg_temp.expect(not pg_temp.sees(:'RF1', :'rf_a') and not pg_temp.sees(:'RF1', :'rf_a2') and not pg_temp.sees_fault(:'RF1', :'fault')
   and not pg_temp.sees_photo(:'RF1', :'photo') and not pg_temp.repairs(:'RF1', :'rf_a')
   and not pg_temp.can(:'RF1', format('public.can_upload_asset_photo(%L)', :'upload')), 'role scope DENY zone=* denies every built-in path');
 -- ── 3. role SCOPE DENY of a specific zone / branch: only that place ──
-select pg_temp.save_role(jsonb_build_object('id', :'role_nofridge', 'name_ar', 'بدون RA1', 'name_en', 'Not RA1',
+select pg_temp.save_role(jsonb_build_object('id', :'role_nofridge', 'name_ar', 'بدون RA1', 'name_en', 'Not RA1', 'permissions', '[]'::jsonb,
   'scopes', jsonb_build_array(jsonb_build_object('kind', 'store', 'value', 'RA1', 'effect', 'deny'))));
 select pg_temp.expect(not pg_temp.sees(:'RF1', :'rf_a') and pg_temp.sees(:'RF1', :'rf_a2') and not pg_temp.repairs(:'RF1', :'rf_a') and pg_temp.repairs(:'RF1', :'rf_a2'),
   'role scope DENY of one branch removes that branch only');
 -- ── 4. an inactive role's DENY does not apply ────────────────────────
-select pg_temp.save_role(jsonb_build_object('id', :'role_nofridge', 'name_ar', 'بدون RA1', 'name_en', 'Not RA1', 'active', false,
+select pg_temp.save_role(jsonb_build_object('id', :'role_nofridge', 'name_ar', 'بدون RA1', 'name_en', 'Not RA1', 'permissions', '[]'::jsonb, 'active', false,
   'scopes', jsonb_build_array(jsonb_build_object('kind', 'store', 'value', 'RA1', 'effect', 'deny'))));
 select pg_temp.expect(pg_temp.sees(:'RF1', :'rf_a') and pg_temp.repairs(:'RF1', :'rf_a'), 'an inactive role neither grants nor denies');
 select pg_temp.set_access(jsonb_build_object('staff_id', :'rf1'));
@@ -188,10 +188,10 @@ select pg_temp.set_access(jsonb_build_object('staff_id', :'et1', 'roles', jsonb_
 select pg_temp.expect(not pg_temp.sees(:'ET1', :'db_a') and pg_temp.sees(:'ET1', :'db_b'), 'one role allows, another denies one branch: the DENY wins there');
 select pg_temp.expect(not pg_temp.can(:'ET1', $$public.has_perm('faults.repair', 'RA1', 'electrical')$$) and pg_temp.can(:'ET1', $$public.has_perm('faults.repair', 'RB1', 'electrical')$$),
   'has_perm agrees');
-select pg_temp.save_role(jsonb_build_object('id', :'role_block', 'name_ar', 'منع الكهرباء', 'name_en', 'Block electrical',
+select pg_temp.save_role(jsonb_build_object('id', :'role_block', 'name_ar', 'منع الكهرباء', 'name_en', 'Block electrical', 'permissions', '[]'::jsonb,
   'scopes', jsonb_build_array(jsonb_build_object('kind', 'dept', 'value', '*', 'effect', 'deny'))));
 select pg_temp.expect(not pg_temp.sees(:'ET1', :'db_a') and not pg_temp.sees(:'ET1', :'db_b'), 'another role''s DENY dept=* beats the ALLOW everywhere');
-select pg_temp.save_role(jsonb_build_object('id', :'role_block', 'name_ar', 'منع الإصلاح', 'name_en', 'Block repairs',
+select pg_temp.save_role(jsonb_build_object('id', :'role_block', 'name_ar', 'منع الإصلاح', 'name_en', 'Block repairs', 'scopes', '[]'::jsonb,
   'permissions', jsonb_build_array(jsonb_build_object('code', 'faults.repair', 'effect', 'deny'))));
 select pg_temp.expect(pg_temp.sees(:'ET1', :'db_a') and not pg_temp.can(:'ET1', $$public.has_perm('faults.repair', 'RA1', 'electrical')$$)
   and pg_temp.can(:'ET1', $$public.has_perm('faults.update', 'RA1', 'electrical')$$), 'another role''s permission DENY removes only that permission');
@@ -214,5 +214,26 @@ update public.staff set active = false where id = :'rf1';
 select pg_temp.expect(not pg_temp.sees(:'RF1', :'rf_a') and not pg_temp.sees_fault(:'RF1', :'fault'), 'an inactive user has no access (built-in included)');
 update public.staff set active = true where id = :'rf1';
 select pg_temp.expect(pg_temp.sees(:'RF1', :'rf_a'), 'reactivating restores it');
+
+-- ── 10. editing a role never wipes it by omission; a DENY on a work mode is refused ──
+select pg_temp.save_role(jsonb_build_object('code', 'keep_me', 'name_ar', 'ثابت', 'name_en', 'Keep',
+  'permissions', jsonb_build_array(jsonb_build_object('code', 'equipment.view'), jsonb_build_object('code', 'faults.view')),
+  'scopes', jsonb_build_array(jsonb_build_object('kind', 'dept', 'value', 'electrical'), jsonb_build_object('kind', 'zone', 'value', '*')))) as role_keep \gset
+select pg_temp.as_user(:'ADMIN');
+set role authenticated;
+select pg_temp.must_fail(format($$select public.save_access_role('{"id":"%s","name_ar":"اسم جديد","name_en":"New name","reason":"rename"}')$$, :'role_keep'),
+  'ACCESS_LISTS_REQUIRED', 'a rename without the permission / scope lists is refused');
+select pg_temp.must_fail(format($$select public.save_access_role('{"id":"%s","name_ar":"اسم جديد","name_en":"New name","permissions":[],"reason":"rename"}')$$, :'role_keep'),
+  'ACCESS_LISTS_REQUIRED', 'and so is one with only one of the lists');
+reset role;
+select pg_temp.expect((select count(*) = 2 from public.role_permissions where role_id = :'role_keep') and (select count(*) = 2 from public.role_scopes where role_id = :'role_keep')
+  and (select name_ar = 'ثابت' from public.access_roles where id = :'role_keep'), 'the role keeps its name, permissions and scope');
+select pg_temp.as_user(:'ADMIN');
+set role authenticated;
+select pg_temp.must_fail($$select public.save_access_role('{"code":"mode_deny","name_ar":"x","name_en":"x","reason":"mode","scopes":[{"kind":"mode","value":"assigned_only","effect":"deny"}]}')$$,
+  'INVALID_SCOPE', 'a role scope DENY on a work mode is refused (it could not mean anything)');
+select pg_temp.must_fail(format($$select public.set_staff_access('{"staff_id":"%s","reason":"mode","scopes":[{"kind":"mode","value":"own_only","effect":"deny"}]}')$$, :'rf1'),
+  'INVALID_SCOPE', 'a user limit DENY on a work mode is refused');
+reset role;
 
 rollback;
