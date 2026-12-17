@@ -83,7 +83,8 @@ export default function MaintHome() {
   if (role !== "branch_manager" && myZones.length === 0) return <Shell title={title}><div className="banner warn">{t("noAssignment")}</div></Shell>;
 
   return (
-    <Shell title={title} actions={role === "branch_manager" ? <Link className="btn pri" to="/faults/new" data-testid="home-report"><Icon name="bell" size={16} />{t("reportFault")}</Link> : undefined}>
+    <Shell title={title} actions={role === "branch_manager" ? <Link className="btn pri" to="/faults/new" data-testid="home-report"><Icon name="bell" size={16} />{t("reportFault")}</Link>
+      : tech ? <Link className="btn pri" to="/audits/new" data-testid="home-audit"><Icon name="inspections" size={16} />{t("startAudit")}</Link> : undefined}>
       {tech && weekly.data?.rows.map((r) => (
         <section key={r.discipline} className="card glass" style={{ padding: 14, marginBottom: 12 }} data-testid="my-week">
           <div className="q" style={{ margin: "0 0 6px" }}>{t("myWeek")} <span className="code num">({weekly.data!.week_start} → {weekly.data!.week_end})</span></div>

@@ -24,6 +24,8 @@ const ADMIN: Item[] = [
   { to: "/admin/reports", key: "reports", icon: "reports", sec: "sec_fire" },
   { to: "/admin/assets", key: "maintEquipment", icon: "fridge", sec: "sec_cold" },
   { to: "/faults", key: "fridgeFaults", icon: "wrench", sec: "sec_cold" },
+  { to: "/audits", key: "checklistAudits", icon: "inspections", sec: "sec_cold" },
+  { to: "/admin/audit-templates", key: "auditTemplates", icon: "audit", sec: "sec_cold" },
   { to: "/admin/performance", key: "techPerformance", icon: "reports", sec: "sec_cold" },
   { to: "/admin/labels", key: "labels", icon: "qr", sec: "sec_cold" },
   { to: "/admin/settings", key: "settings", icon: "settings", sec: "sec_admin" },
@@ -40,12 +42,12 @@ const TECH: Item[] = [
 function maintNav(role: Role): Item[] {
   if (role === "branch_manager") return [
     { to: "/m", key: "myBranch", icon: "stores" }, { to: "/faults/new", key: "reportFault", icon: "issues" },
-    { to: "/faults", key: "myReports", icon: "report" }, { to: "/inbox", key: "notifications", icon: "bell" },
+    { to: "/faults", key: "myReports", icon: "report" }, { to: "/audits", key: "branchAudits", icon: "inspections" }, { to: "/inbox", key: "notifications", icon: "bell" },
   ];
   if (role === "refrigeration_tech") return [
-    { to: "/m", key: "myZone", icon: "fridge" }, { to: "/faults", key: "rfFaults", icon: "wrench" }, { to: "/inbox", key: "notifications", icon: "bell" },
+    { to: "/m", key: "myZone", icon: "fridge" }, { to: "/audits", key: "checklistAudits", icon: "inspections" }, { to: "/faults", key: "rfFaults", icon: "wrench" }, { to: "/inbox", key: "notifications", icon: "bell" },
   ];
-  return [{ to: "/m", key: "myZone", icon: "ac" }, { to: "/faults", key: "acFaults", icon: "wrench" }, { to: "/inbox", key: "notifications", icon: "bell" }];
+  return [{ to: "/m", key: "myZone", icon: "ac" }, { to: "/audits", key: "checklistAudits", icon: "inspections" }, { to: "/faults", key: "acFaults", icon: "wrench" }, { to: "/inbox", key: "notifications", icon: "bell" }];
 }
 
 export function useTheme() {

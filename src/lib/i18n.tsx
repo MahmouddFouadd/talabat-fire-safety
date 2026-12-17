@@ -1,4 +1,5 @@
 import { arExtra, enExtra } from "./i18n-extra";
+import { arAudits, enAudits } from "./i18n-audits";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 export type Lang = "ar" | "en";
@@ -83,6 +84,7 @@ const ar = {
   // misc
   preview: "معاينة", dark: "ليلي", light: "فاتح", system: "حسب الجهاز", installApp: "تثبيت التطبيق", updateReady: "فيه تحديث جديد", updateNow: "حدّث دلوقتي",
   ...arExtra,
+  ...arAudits,
 };
 
 type Dict = typeof ar;
@@ -153,6 +155,7 @@ const en: Dict = {
   action: "Action", entity: "Table", actor: "By", details: "Details",
   preview: "Preview", dark: "Dark", light: "Light", system: "System", installApp: "Install app", updateReady: "A new version is available", updateNow: "Update now",
   ...enExtra,
+  ...enAudits,
 };
 
 const DICTS: Record<Lang, Dict> = { ar, en };

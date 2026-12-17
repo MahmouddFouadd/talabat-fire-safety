@@ -23,7 +23,7 @@ export default function Inbox() {
         <div className="rowlist" data-testid="inbox">
           {n.data.map((x) => (
             <button key={x.id} className={`notif ${x.read_at ? "" : "unread"}`}
-              onClick={() => { if (!x.read_at) mark.mutate([x.id]); if (x.fault_id) nav(`/faults/${x.fault_id}`); else if (x.asset_id) nav(`/asset/${x.asset_id}`); }}>
+              onClick={() => { if (!x.read_at) mark.mutate([x.id]); if (x.audit_id) nav(`/audits/${x.audit_id}`); else if (x.fault_id) nav(`/faults/${x.fault_id}`); else if (x.asset_id) nav(`/asset/${x.asset_id}`); }}>
               <Icon name="bell" size={18} />
               <span style={{ minWidth: 0, flex: 1 }}>
                 <b>{x.title}</b>

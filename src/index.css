@@ -103,6 +103,7 @@ main.content{padding:22px 32px 56px;min-width:0}
 .grid{display:grid;gap:16px}
 .g2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .hero{grid-template-columns:minmax(0,1.1fr) minmax(0,2fr)}
 .kpi{border-radius:var(--r-md);padding:16px 18px;display:flex;flex-direction:column;gap:4px;min-width:0;text-align:start;background:var(--card);box-shadow:var(--shadow-sm);border:1px solid var(--line)}
 .kpi .lab{font-size:13px;color:var(--ink-2);display:flex;gap:8px;align-items:center}
@@ -348,6 +349,7 @@ table.t tr.click{cursor:pointer} table.t tr.click:hover td{background:var(--surf
   .top .tools{width:100%;margin-inline-start:0}
   .hero,.g2{grid-template-columns:minmax(0,1fr)}
   .g4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .g3{grid-template-columns:minmax(0,1fr)}
   .kpi .val{font-size:26px}
   .gauge{width:120px;height:120px} .gauge b{font-size:27px} .gauge::before{inset:13px}
   .wiz{grid-template-columns:1fr} .steps{display:none} .mprog{display:flex}

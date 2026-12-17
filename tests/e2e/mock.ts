@@ -101,11 +101,12 @@ function applyFilters(rows: Record<string, unknown>[], params: URLSearchParams, 
     if (table === "stores" || table === "v_store_status") out = out.filter((r) => scope.stores.has(String(r.store_code)));
     else if (table === "staff") out = out.filter((r) => r.auth_user_id === uid);
     else if (table === "zone_technicians") out = out.filter((r) => r.staff_id === me.id);
-    else if (["assets", "asset_faults", "asset_maintenance", "asset_audits"].includes(table))
+    else if (["assets", "asset_faults", "asset_maintenance", "asset_audits", "checklist_audits"].includes(table))
       // faults carry no category column: they belong to their unit's (AC units → AC technicians, the rest → refrigeration)
       out = out.filter((r) => scope.stores.has(String(r.store_code)) && (!scope.category
         || (table === "asset_faults" ? (r.type_code === "AC" ? "ac" : "refrigeration") === scope.category : r.category === undefined || r.category === scope.category)));
-    else if (!["zones", "app_settings", "equipment_types", "notifications", "asset_fault_events", "asset_photos", "maintenance_plans", "dashboard_layouts"].includes(table)) out = [];
+    else if (!["zones", "app_settings", "equipment_types", "notifications", "asset_fault_events", "asset_photos", "maintenance_plans", "dashboard_layouts",
+      "audit_templates", "checklist_audit_events"].includes(table)) out = [];
   }
   if (table === "notifications") {
     const me = (fx("staff") as Row[]).find((s) => s.auth_user_id === uid);
@@ -184,6 +185,19 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
       try { rpcCalls.push({ fn, body: JSON.parse(req.postData() ?? "{}") }); } catch { /* not JSON */ }
       if (fn === "submit_inspection") return json({ id: "11111111-1111-1111-1111-111111111111", code: "INS-TEST-0001", overall: "warn", issues: [{ equipment: "p6", priority: "medium" }], replayed: false });
       if (fn === "update_issue" || fn === "update_fault") return json(null, 204);
+      if (fn === "save_checklist_audit") {
+        const p = (rpcCalls[rpcCalls.length - 1].body as { p: { submit?: boolean; create_fault?: boolean } }).p;
+        // answers with the audit in the fixtures, so the app can open the saved audit
+        return json({ id: "ca000001-0000-4000-8000-000000000000", code: "AU-261217-NEW01", status: p.submit ? "submitted" : "draft", result: p.submit ? (p.create_fault ? "fault" : "ok") : null,
+          fault_id: null, fault_code: p.create_fault ? "RF-261217-NEW02" : null, replayed: false });
+      }
+      if (fn === "review_checklist_audit") {
+        if (me_(uid)?.role !== "admin") return json({ code: "P0001", message: "NOT_AUTHORIZED" }, 400);
+        const b = rpcCalls[rpcCalls.length - 1].body as { p_id: string; p_decision: string };
+        return json({ id: b.p_id, status: b.p_decision === "approve" ? "approved" : "returned" });
+      }
+      if (fn === "save_audit_template") return json("7a000009-0000-4000-8000-000000000000");
+      if (fn === "admin_reset_settings") return json(4);
       if (fn === "report_fault") {
         const b = rpcCalls[rpcCalls.length - 1].body as { p?: { asset_id?: string } };
         const ac = (fx("assets") as Row[]).find((a) => a.id === b.p?.asset_id)?.type_code === "AC";
