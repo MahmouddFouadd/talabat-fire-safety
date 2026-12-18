@@ -162,3 +162,16 @@ The PDF export test is skipped on WebKit because `page.pdf` is Chromium-only. It
 3. **Owner:** decide on QA-009 (the anon username lookup).
 4. **Owner:** release-signed APK 1.26.x (needs a tag), so field devices get the new asset form.
 5. **Check on a real iPad:** QA-011.
+
+## 8. Closure: classification of what remains (18 Dec)
+
+| ID | Class | Why it is not fixed in this release | What closes it |
+|---|---|---|---|
+| QA-009 | **Accepted risk (Low, by design)** | `login_email(text)` turns a phone number into the internal login email. That is the only way phone sign-in can work before the password is checked, so revoking anon access would break phone sign-in. It reveals a username, not a password. Sign-in still needs the password or the PIN (and the PIN locks out). A real fix moves sign-in into an Edge Function, which means an auth-flow change and a migration. That is outside this release's scope and not a safe one-line fix. | Owner decision: keep, or schedule the server-side sign-in change. |
+| QA-011 | **Not reproducible / not verified (Low)** | Seen once, in iPad Safari CI only, when re-opening the URL sign-in had just landed on. The same tests pass on iPhone Safari and on all Chromium projects. CI run `50284203167` on the final `main` is green on iPad. There are no screenshots and no device. | One check on a real iPad: sign in, then refresh the home page. |
+| APK-OLD | **Mitigated; fully closes with a signed release (Low)** | The Android app bundles the web code (`webDir: dist`). Installed APKs (v1.25.0 signed, 1.26.0-main.13 debug) still show the old branch selector. A branch change made from them is now refused (generic error). Nothing is lost or moved without a log. | Updated test build of the final `main`: artifact `android-debug-a4bcfcd…` (id `17220492789`, run `50284203183`, kept until 1 Jan 2027). It is debug-signed, so a phone with the release-signed app must uninstall it first. The release-signed 1.26.x needs a tag from the owner. |
+
+### Open pull requests (audit)
+- Every open PR apart from this one comes from Dependabot (#15–#35).
+- **16 are major-version upgrades.** The project rule forbids major dependency upgrades, so they are closed as out of policy: #35, #34, #32, #31, #30, #29, #28, #26, #25, #24, #23, #21, #20, #19, #18, #16. Nothing in them is needed by any merged work. They can be reopened later if an upgrade is planned.
+- **4 are minor bumps** and are left open for the owner: #33 `typescript-eslint`, #27 `autoprefixer`, #17 `google-services`, #15 `android-emulator-runner`. None is required by this release.
