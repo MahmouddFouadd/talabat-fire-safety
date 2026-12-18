@@ -7,6 +7,10 @@
 --                            unit where it is AND for its type in the destination branch (DENY wins)
 --   asset_transfers          append-only log of every move (who, when, from → to, old/new number, reason)
 -- Refused while the unit has an open fault (it is routed to the current branch's technicians).
+--   trg_asset_store_guard    a unit's branch can change only (a) together with its asset_transfers row written in
+--                            the same transaction (transfer_asset), or (b) as the cascade of a branch-code rename.
+--                            A direct UPDATE of assets.store_code is refused (TRANSFER_REQUIRED) for everyone,
+--                            admins included — so every move has its immutable log row.
 -- Additive: no existing row is changed. Safe to run again. Depends on migrations 31 and 33.
 -- ═══════════════════════════════════════════════════════════════════
 
@@ -20,13 +24,23 @@ create table if not exists public.asset_transfers (
   reason       text not null check (length(trim(reason)) between 3 and 300),
   moved_by     uuid references public.staff(id) on delete set null,
   moved_at     timestamptz not null default now(),
+  tx_id        bigint not null default txid_current(),   -- binds the log row to the update it authorises
   check (from_store <> to_store)
 );
+alter table public.asset_transfers add column if not exists tx_id bigint not null default txid_current();
 create index if not exists asset_transfers_asset_idx on public.asset_transfers(asset_id, moved_at desc);
 
 -- history is never edited or removed (same rule as team membership)
-create or replace function public._asset_transfers_append_only() returns trigger language plpgsql set search_path = public as $$
+-- The one change allowed is the FK cascade of a branch-code rename (old code gone from stores), which only
+-- re-labels the branch: nothing else in the row may change.
+create or replace function public._asset_transfers_append_only() returns trigger language plpgsql security definer set search_path = public as $$
 begin
+  if tg_op = 'UPDATE'
+     and (to_jsonb(new) - 'from_store' - 'to_store') = (to_jsonb(old) - 'from_store' - 'to_store')
+     and (new.from_store = old.from_store or not exists (select 1 from public.stores where store_code = old.from_store))
+     and (new.to_store = old.to_store or not exists (select 1 from public.stores where store_code = old.to_store)) then
+    return new;
+  end if;
   raise exception 'HISTORY_IS_APPEND_ONLY';
 end $$;
 drop trigger if exists trg_append_only on public.asset_transfers;
@@ -83,6 +97,28 @@ begin
                             'label', (select label from public.assets where id = a.id));
 end $$;
 
+-- A unit changes branch only through transfer_asset() (its log row, same transaction) or a branch-code rename.
+-- SECURITY DEFINER so row visibility of the caller can never make the old branch look "gone".
+create or replace function public._asset_store_guard() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.store_code is not distinct from old.store_code then return new; end if;
+  -- branch-code rename: stores.store_code changed and the FK cascades it here (old code no longer exists)
+  if not exists (select 1 from public.stores where store_code = old.store_code)
+     and exists (select 1 from public.stores where store_code = new.store_code) then
+    return new;
+  end if;
+  -- a move: its log row must have been written in this same transaction, for exactly this change
+  if exists (select 1 from public.asset_transfers t
+              where t.asset_id = new.id and t.from_store = old.store_code and t.to_store = new.store_code
+                and t.from_number = old.number and t.to_number = new.number and t.tx_id = txid_current()) then
+    return new;
+  end if;
+  raise exception 'TRANSFER_REQUIRED';
+end $$;
+drop trigger if exists trg_asset_store_guard on public.assets;
+create trigger trg_asset_store_guard before update on public.assets for each row execute function public._asset_store_guard();
+
 revoke execute on function public._asset_transfers_append_only() from public, anon, authenticated;
+revoke execute on function public._asset_store_guard() from public, anon, authenticated;
 revoke execute on function public.transfer_asset(jsonb) from public, anon;
 grant execute on function public.transfer_asset(jsonb) to authenticated;

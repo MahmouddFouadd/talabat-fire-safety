@@ -1620,6 +1620,29 @@ test("units registry lists every catalog type; a unit keeps its own data", async
   await noHorizontalOverflow(page);
 });
 
+test("the unit form has no direct branch change once moves are logged (migration 37)", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("./#/admin/assets?store=DS5");
+  await page.getByTestId("reg-RE").getByRole("button", { name: /^RE-2 / }).click();
+  await expect(page.getByTestId("asset-move-hint")).toBeVisible();                               // points to the logged move on the unit page
+  await expect(page.locator(".modal select")).toHaveCount(0);
+  writes.length = 0;
+  await page.getByTestId("asset-save").click();
+  await expect.poll(() => writes.find((w) => w.table === "assets")?.body).toBeTruthy();
+  expect(writes.find((w) => w.table === "assets")?.body).not.toHaveProperty("store_code");       // a save never sends the branch
+});
+
+test("before migration 37 the unit form keeps its branch selector (unchanged behaviour)", async ({ page }) => {
+  missingTables.add("asset_transfers");
+  try {
+    await login(page, "admin");
+    await page.goto("./#/admin/assets?store=DS5");
+    await page.getByTestId("reg-RE").getByRole("button", { name: /^RE-2 / }).click();
+    await expect(page.locator(".modal select")).toHaveCount(1);
+    await expect(page.getByTestId("asset-move-hint")).toHaveCount(0);
+  } finally { missingTables.delete("asset_transfers"); }
+});
+
 test("maintenance plans: any catalog type, day / week / month, weekly from Saturday, history and delete", async ({ page }) => {
   await login(page, "admin");
   await page.goto("./#/admin/maintenance-settings");

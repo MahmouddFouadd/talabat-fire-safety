@@ -73,6 +73,7 @@ const MSG: Record<string, [string, string]> = {
   INVALID_TYPE: ["النوع ده مش موجود في دليل المعدات أو هو تصنيف مش نوع.", "This type is not in the equipment catalog, or it is a category."],
   FAULT_OPEN: ["الوحدة عليها عطل مفتوح — اقفله الأول، وبعدين انقلها (العطل متوجّه لفنيين فرعها الحالي).", "The unit has an open fault — close it first, then move it (the fault is routed to its current branch's technicians)."],
   SAME_STORE: ["الوحدة في الفرع ده أصلًا.", "The unit is already in this branch."],
+  TRANSFER_REQUIRED: ["نقل الوحدة لفرع تاني لازم يتم من زر «نقل لفرع تاني» في صفحة الوحدة مع ذكر السبب، علشان يتسجّل.", "Moving a unit to another branch must go through «Move to another branch» on the unit page, with a reason, so it is logged."],
   UNIT_NUMBER_TAKEN: ["الرقم ده مستخدم لنفس النوع في الفرع الجديد. اختار رقم تاني أو سيبه فاضي.", "That number is used for this type in the new branch. Choose another or leave it empty."],
   UNIT_NUMBER_RANGE: ["رقم الوحدة خارج المسموح للنوع ده (من 1 لأقصى رقم في دليل المعدات).", "Unit number out of range for this type (1 to the catalog's maximum)."],
   TYPE_INACTIVE: ["النوع ده متوقف — مينفعش تضيف وحدات جديدة منه.", "This type is switched off — no new units can be added."],

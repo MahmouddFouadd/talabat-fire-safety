@@ -100,10 +100,13 @@ jobs:
           for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$f"; done
           psql -v ON_ERROR_STOP=1 -q -c "with a as (insert into public.assets(store_code, category, type_code, number) select store_code, 'refrigeration', 'RE', 1 from public.stores order by store_code limit 1 returning id, store_code)
             insert into public.asset_transfers(asset_id, from_store, to_store, from_number, to_number, reason) select a.id, (select store_code from public.stores order by store_code offset 1 limit 1), a.store_code, 1, 1, 'rehearsal move' from a"
+          # with 37 in place a direct branch change is refused, even for the database owner
+          if psql -v ON_ERROR_STOP=1 -q -c "update public.assets set store_code = (select store_code from public.stores order by store_code offset 1 limit 1)" 2> mv.err; then echo "direct move should be refused"; exit 1; fi
+          grep -q TRANSFER_REQUIRED mv.err
           if psql -v ON_ERROR_STOP=1 -q -f supabase/ops/37_asset_transfers_rollback.sql 2> rb.err; then echo "rollback should refuse while moves are logged"; exit 1; fi
           grep -q ROLLBACK_BLOCKED rb.err
           PGOPTIONS="-c app.rollback37_discard=yes" psql -v ON_ERROR_STOP=1 -q -f supabase/ops/37_asset_transfers_rollback.sql
-          test "$(psql -Atq -c "select to_regclass('public.asset_transfers') is null and to_regprocedure('public.transfer_asset(jsonb)') is null")" = t
+          test "$(psql -Atq -c "select to_regclass('public.asset_transfers') is null and to_regprocedure('public.transfer_asset(jsonb)') is null and to_regprocedure('public._asset_store_guard()') is null and not exists (select 1 from pg_trigger where tgname = 'trg_asset_store_guard')")" = t
           psql -v ON_ERROR_STOP=1 -q -c "delete from public.assets"
           for t in tests/sql/[1-9]*.sql; do case "$t" in *99r_*) continue;; esac; psql -v ON_ERROR_STOP=1 -q -f "$t" > /dev/null 2>&1 || { echo "FAILED after rollback: $t"; exit 1; }; done
           psql -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261218000037_asset_transfers.sql
