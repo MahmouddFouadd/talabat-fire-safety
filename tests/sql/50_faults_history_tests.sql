@@ -138,10 +138,20 @@ select pg_temp.expect((select status = 'open' and resolved_at is null from publi
 select pg_temp.must_fail(format($$select public.admin_delete_asset('%s')$$, current_setting('t.re1')), 'HAS_HISTORY', 'a unit with history cannot be deleted');
 update public.assets set store_code = 'RA2' where id = current_setting('t.re1')::uuid and false;   -- (no-op: moving is covered below)
 reset role;
--- move the unit to another branch: its history follows it
+-- move the unit to another branch: its history follows it (with its move-log row — migration 37 refuses a bare update)
+begin;
+do $$ begin if to_regclass('public.asset_transfers') is not null then   -- (absent in the rollback rehearsal of migration 37)
+  insert into public.asset_transfers(asset_id, from_store, to_store, from_number, to_number, reason) values (current_setting('t.re1')::uuid, 'RA1', 'RA2', 1, 9, 'test: history follows');
+end if; end $$;
 update public.assets set store_code = 'RA2', number = 9 where id = :'re1';
+commit;
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
 set role authenticated;
 select pg_temp.expect((public.asset_history(current_setting('t.re1')::uuid)->'stats'->>'faults')::int = 2, 'history follows the unit to its new branch');
 reset role;
+begin;
+do $$ begin if to_regclass('public.asset_transfers') is not null then   -- (absent in the rollback rehearsal of migration 37)
+  insert into public.asset_transfers(asset_id, from_store, to_store, from_number, to_number, reason) values (current_setting('t.re1')::uuid, 'RA2', 'RA1', 9, 1, 'test: moved back');
+end if; end $$;
 update public.assets set store_code = 'RA1', number = 1 where id = :'re1';
+commit;

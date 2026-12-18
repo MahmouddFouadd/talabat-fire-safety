@@ -15,6 +15,7 @@ import { useDepartments, type Department } from "../../lib/filters";
 import { CatalogEditor } from "./Catalog";
 import { useCan } from "../../lib/access";
 import { useAuth } from "../../lib/auth";
+import { useAssetTransfers } from "../../lib/transfers";
 
 /** Admin: register refrigeration / AC units per branch, and assign technicians to zones. */
 export default function Assets() {
@@ -144,6 +145,8 @@ function AssetForm({ a, onClose }: { a: Asset; onClose: () => void }) {
   const { staff } = useAuth(); const isAdmin = staff?.role === "admin";
   const { t } = useI18n(); const stores = useStores(); const m = useAssetMutations(); const typeName = useTypeName();
   const toast = useToast(); const toastErr = useErrorToast(); const { ask, node } = useConfirm();
+  // after migration 37 a branch change is a logged move (unit page); the database refuses a direct one
+  const moves = useAssetTransfers(a.id); const logged = moves.data?.available !== false;
   const [f, setF] = useState({ store_code: a.store_code, active: a.active, notes: a.notes ?? "", name: a.name ?? "", brand: a.brand ?? "", model: a.model ?? "",
     serial_no: a.serial_no ?? "", install_date: a.install_date ?? "", specs: Object.entries(a.specs ?? {}) as [string, string][] });
   async function save() {
@@ -154,7 +157,7 @@ function AssetForm({ a, onClose }: { a: Asset; onClose: () => void }) {
     put("name", f.name); put("brand", f.brand); put("model", f.model); put("serial_no", f.serial_no); put("install_date", f.install_date);
     if (JSON.stringify(specs) !== JSON.stringify(a.specs ?? {})) extra.specs = specs;
     try {
-      await m.update.mutateAsync({ id: a.id, store_code: f.store_code, active: f.active, notes: f.notes.trim() || null, ...extra });
+      await m.update.mutateAsync({ id: a.id, ...(!logged && f.store_code !== a.store_code ? { store_code: f.store_code } : {}), active: f.active, notes: f.notes.trim() || null, ...extra });
       toast(t("saved"), "ok"); onClose();
     } catch (e) { toastErr(e); }
   }
@@ -189,11 +192,15 @@ function AssetForm({ a, onClose }: { a: Asset; onClose: () => void }) {
           <button type="button" className="btn ghost sm" style={{ justifySelf: "start" }} onClick={() => setF({ ...f, specs: [...f.specs, ["", ""]] })} data-testid="asset-add-spec">
             <Icon name="plus" size={14} />{t("u_addSpec")}</button>
         </div>
-        <Field label={t("moveToBranch")}>
-          <select className="input" value={f.store_code} onChange={(e) => setF({ ...f, store_code: e.target.value })}>
-            {stores.data?.map((s) => <option key={s.store_code} value={s.store_code}>{s.name} · {s.store_code}</option>)}
-          </select>
-        </Field>
+        {logged ? (
+          <p className="code" style={{ margin: 0 }} data-testid="asset-move-hint">{t("mv_fromUnitPage")}</p>
+        ) : (
+          <Field label={t("moveToBranch")}>
+            <select className="input" value={f.store_code} onChange={(e) => setF({ ...f, store_code: e.target.value })}>
+              {stores.data?.map((s) => <option key={s.store_code} value={s.store_code}>{s.name} · {s.store_code}</option>)}
+            </select>
+          </Field>
+        )}
         <Field label={t("notes")}><textarea className="input" maxLength={500} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
         <label className="check"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} />{t("active")}</label>
         <p className="code" style={{ margin: 0 }}>{t("assetHistoryKept")}</p>

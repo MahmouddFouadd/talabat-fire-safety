@@ -52,6 +52,8 @@ export const permsOverride: Partial<Record<keyof typeof USERS, string[]>> = {};
 export const slowTables: Record<string, number> = {};
 /** RPCs to answer as missing (PGRST202), to emulate a database where a migration is not applied yet */
 export const missingRpc = new Set<string>();
+/** tables that do not exist yet (a migration not applied): reads answer PGRST205 */
+export const missingTables = new Set<string>();
 const me_ = (uid: string) => (fx("staff") as Row[]).find((x) => x.auth_user_id === uid);
 /** department of a catalog type (faults carry the type, not the department) */
 const deptOfType = (code: string) => String((fx("asset_types") as Row[]).find((x) => x.code === code)?.department ?? "refrigeration");
@@ -148,7 +150,7 @@ function applyFilters(rows: Record<string, unknown>[], params: URLSearchParams, 
         || (table === "asset_faults" ? deptOfType(String(r.type_code)) === scope.category : r.category === undefined || r.category === scope.category))
         // "assigned to them only": a custom user sees the faults assigned to them
         && (table !== "asset_faults" || me.role !== "custom" || r.assigned_to === me.id));
-    else if (!["zones", "departments", "asset_types", "permissions", "label_templates", "label_settings", "label_defaults", "label_type_defaults", "access_roles", "app_settings", "equipment_types", "notifications", "asset_fault_events", "asset_photos", "maintenance_plans", "dashboard_layouts",
+    else if (!["zones", "departments", "asset_types", "permissions", "label_templates", "label_settings", "label_defaults", "label_type_defaults", "asset_transfers", "access_roles", "app_settings", "equipment_types", "notifications", "asset_fault_events", "asset_photos", "maintenance_plans", "dashboard_layouts",
       "audit_templates", "checklist_audit_events"].includes(table)) out = [];
   }
   if (table === "notifications") {
@@ -376,6 +378,22 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
         const w = fx(fn) as { rows: Row[] }; const me = (fx("staff") as Row[]).find((x) => x.auth_user_id === uid);
         return json(me?.role === "admin" ? w : { ...w, rows: w.rows.filter((r) => r.staff_id === me?.id) });
       }
+      // moving a unit (migration 37): reason, a different active branch, the admin or equipment.edit
+      if (fn === "transfer_asset") {
+        const me = me_(uid)!; const b = (rpcCalls[rpcCalls.length - 1].body as { p: Row }).p;
+        if (me.role !== "admin" && !(permsOverride[who] ?? []).includes("equipment.edit")) return json({ code: "P0001", message: "NOT_AUTHORIZED" }, 400);
+        if (String(b.reason ?? "").trim().length < 3) return json({ code: "P0001", message: "REASON_REQUIRED" }, 400);
+        const a = (fx("assets") as Row[]).find((x) => x.id === b.asset_id);
+        if (!a) return json({ code: "P0001", message: "ASSET_NOT_FOUND" }, 400);
+        if (a.store_code === b.to_store) return json({ code: "P0001", message: "SAME_STORE" }, 400);
+        const n = Number(b.number ?? a.number);
+        return json({ id: a.id, store_code: b.to_store, number: n, label: `${a.type_code}-${n}` });
+      }
+      // deleting a branch that has records: the server asks for the typed confirmation first
+      if (fn === "admin_delete_store") {
+        if (me_(uid)?.role !== "admin") return json({ code: "P0001", message: "NOT_AUTHORIZED" }, 400);
+        return json((rpcCalls[rpcCalls.length - 1].body as Row).p_force ? { deleted: true } : { needs_force: true, inspections: 2, issues: 1 });
+      }
       if (fn === "maintenance_due") {
         // same scope rule as the server: stores the user may see, and the user's discipline
         const scope = maintScope(uid); const cat = (rpcCalls[rpcCalls.length - 1].body.p_category as string | null) ?? null;
@@ -385,6 +403,7 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
     }
     if (url.pathname.startsWith("/rest/v1/")) {
       const table = url.pathname.split("/").pop()!;
+      if (missingTables.has(table)) return json({ code: "PGRST205", message: `Could not find the table 'public.${table}' in the schema cache` }, 404);
       if (req.method() !== "GET") {
         let body: unknown = null; try { body = JSON.parse(req.postData() ?? "null"); } catch { /* not JSON */ }
         writes.push({ table, method: req.method(), body, query: url.search });

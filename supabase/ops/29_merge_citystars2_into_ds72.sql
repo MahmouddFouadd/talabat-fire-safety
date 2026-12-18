@@ -17,8 +17,10 @@
 -- Nothing is deleted. Unit ids do not change, so photos, history, faults and plans stay attached.
 -- Running it a second time does nothing (it reports "already merged").
 --
--- Undo (if ever needed): move the same unit ids back with
+-- Undo (if ever needed): move the same unit ids back — before migration 37 with
 --   update assets set store_code = 'DS_CITYSTARS2' where id in (<ids from the 'store_merged' audit row>);
+-- after migration 37 with transfer_asset() per unit (a direct update is refused: TRANSFER_REQUIRED).
+-- After migration 37 the merge also writes one asset_transfers row per unit (reason "Branch merge: …").
 -- and reactivate DS_CITYSTARS2 — the audit row keeps the list of moved unit ids for exactly this.
 -- ═══════════════════════════════════════════════════════════════════
 do $merge$
@@ -57,6 +59,11 @@ begin
 
   select coalesce(array_agg(id order by type_code, number), '{}') into v_ids from public.assets where store_code = v_src;
 
+  -- after migration 37 a unit changes branch only together with its move-log row (same transaction)
+  if to_regclass('public.asset_transfers') is not null then
+    insert into public.asset_transfers(asset_id, from_store, to_store, from_number, to_number, reason, moved_by)
+    select id, v_src, v_dst, number, number, 'Branch merge: ' || v_why, public.current_staff_id() from public.assets where store_code = v_src;
+  end if;
   update public.assets            set store_code = v_dst where store_code = v_src;  get diagnostics n_assets = row_count;
   update public.asset_faults      set store_code = v_dst where store_code = v_src;  get diagnostics n_faults = row_count;
   update public.asset_maintenance set store_code = v_dst where store_code = v_src;  get diagnostics n_maint  = row_count;

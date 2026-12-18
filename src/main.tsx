@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { UPDATE_EVENT, UpdateBanner } from "./components/UpdateBanner";
 import { registerSW } from "virtual:pwa-register";
 import { Capacitor } from "@capacitor/core";
 import App from "./App";
@@ -32,7 +33,7 @@ if (Capacitor.isNativePlatform()) {
 } else {
   // PWA: prompt-based update so a technician never loses a half-filled form to a silent reload
   const update = registerSW({
-    onNeedRefresh() { if (confirm(document.documentElement.lang === "ar" ? "فيه تحديث جديد. تحدّث دلوقتي؟" : "A new version is available. Update now?")) update(true); },
+    onNeedRefresh() { window.dispatchEvent(new CustomEvent(UPDATE_EVENT, { detail: () => update(true) })); },
   });
 }
 
@@ -42,6 +43,7 @@ createRoot(document.getElementById("root")!).render(
       <I18nProvider>
         <ToastProvider>
           <AuthProvider><App /></AuthProvider>
+          <UpdateBanner />
         </ToastProvider>
       </I18nProvider>
     </QueryClientProvider>

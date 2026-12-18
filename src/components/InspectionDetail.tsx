@@ -1,7 +1,7 @@
 import { rpc, useInspection, useInspectionItems, useInvalidate } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { EqIcon, useEq } from "./EqIcon";
-import { useErrorToast, useToast } from "./ui";
+import { useConfirm, useErrorToast, useToast } from "./ui";
 import { useI18n, type TKey } from "../lib/i18n";
 import { ErrorBox, Loading, Modal, OverallPill } from "./ui";
 import type { Inspection } from "../lib/types";
@@ -10,9 +10,9 @@ export function InspectionDetail({ id, onClose }: { id: string; onClose: () => v
   const { t, nf, df } = useI18n();
   const { data: r, isLoading, error } = useInspection(id);
   const items = useInspectionItems([id]); const eqm = useEq(); const { staff } = useAuth();
-  const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast();
+  const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast(); const confirmBox = useConfirm();
   async function remove() {
-    if (!r || !confirm(`${t("deleteConfirm")} ${r.inspection_code}؟`)) return;
+    if (!r || !(await confirmBox.ask(`${t("deleteConfirm")} ${r.inspection_code}؟`, true))) return;
     try { await rpc("admin_delete_inspection", { p_id: id }); await inv("inspections", "issues", "dashboard", "store-status", "latest-per-store"); toast(t("deleted"), "ok"); onClose(); } catch (e) { toastErr(e); }
   }
   const v = (x: string | null) => (x ? t(`v_${x}` as TKey) : "—");
@@ -25,6 +25,7 @@ export function InspectionDetail({ id, onClose }: { id: string; onClose: () => v
     <Modal title={r ? `${r.store_name_snapshot} — ${r.inspection_code}` : t("loading")} onClose={onClose} wide footer={<>
       {staff?.role === "admin" && r && <button className="btn danger" style={{ marginInlineEnd: "auto" }} onClick={remove}>{t("delete")}</button>}
       <button className="btn" onClick={onClose}>{t("close")}</button></>}>
+      {confirmBox.node}
       {isLoading ? <Loading /> : error || !r ? <ErrorBox error={error} /> : (
         <>
           <div className="banner info" style={{ justifyContent: "space-between" }}>

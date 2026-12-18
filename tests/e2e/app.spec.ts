@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { dashViews, login, missingColumns, missingRpc, mockSupabase, permsOverride, removed, resetDashViews, rpcCalls, slowTables, uploads, withDeptSettings, withElectrical, writes } from "./mock";
+import { dashViews, login, missingColumns, missingRpc, missingTables, mockSupabase, permsOverride, removed, resetDashViews, rpcCalls, slowTables, uploads, withDeptSettings, withElectrical, writes } from "./mock";
 
 async function noHorizontalOverflow(page: Page) {
   const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
@@ -1627,6 +1627,29 @@ test("units registry lists every catalog type; a unit keeps its own data", async
   await noHorizontalOverflow(page);
 });
 
+test("the unit form has no direct branch change once moves are logged (migration 37)", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("./#/admin/assets?store=DS5");
+  await page.getByTestId("reg-RE").getByRole("button", { name: /^RE-2 / }).click();
+  await expect(page.getByTestId("asset-move-hint")).toBeVisible();                               // points to the logged move on the unit page
+  await expect(page.locator(".modal select")).toHaveCount(0);
+  writes.length = 0;
+  await page.getByTestId("asset-save").click();
+  await expect.poll(() => writes.find((w) => w.table === "assets")?.body).toBeTruthy();
+  expect(writes.find((w) => w.table === "assets")?.body).not.toHaveProperty("store_code");       // a save never sends the branch
+});
+
+test("before migration 37 the unit form keeps its branch selector (unchanged behaviour)", async ({ page }) => {
+  missingTables.add("asset_transfers");
+  try {
+    await login(page, "admin");
+    await page.goto("./#/admin/assets?store=DS5");
+    await page.getByTestId("reg-RE").getByRole("button", { name: /^RE-2 / }).click();
+    await expect(page.locator(".modal select")).toHaveCount(1);
+    await expect(page.getByTestId("asset-move-hint")).toHaveCount(0);
+  } finally { missingTables.delete("asset_transfers"); }
+});
+
 test("maintenance plans: any catalog type, day / week / month, weekly from Saturday, history and delete", async ({ page }) => {
   await login(page, "admin");
   await page.goto("./#/admin/maintenance-settings");
@@ -1901,3 +1924,93 @@ for (const [who, route] of ROUTES) test(`route opens: ${route} (${who})`, async 
   await expect(page.locator(".banner.bad")).toHaveCount(0);
   await noHorizontalOverflow(page);
 });
+
+test("a unit moves to another branch with a reason; its page shows where it has been (QR id unchanged)", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("./#/asset/a0000004-0000-4000-8000-000000000000");
+  await expect(page.getByTestId("move-history").getByTestId("move-row")).toHaveCount(1);
+  await expect(page.getByTestId("move-history")).toContainText("DS7 → DS5");
+  await expect(page.getByTestId("move-history")).toContainText("moved when DS7 was refitted");
+  await page.getByTestId("move-unit").click();
+  await expect(page.getByTestId("move-to").locator("option[value='DS5']")).toHaveCount(0);       // not its own branch
+  await expect(page.getByTestId("move-save")).toBeDisabled();
+  await page.getByTestId("move-to").selectOption("DS7");
+  await page.getByTestId("move-reason").fill("ab");
+  await expect(page.getByTestId("move-save")).toBeDisabled();                                    // reason: 3 characters at least
+  await page.getByTestId("move-number").fill("7x");
+  await expect(page.getByTestId("move-number")).toHaveValue("7");                                // digits only
+  await page.getByTestId("move-reason").fill("DS7 needs a second fridge");
+  rpcCalls.length = 0;
+  await page.getByTestId("move-save").click();
+  await expect.poll(() => rpcCalls.find((c) => c.fn === "transfer_asset")?.body).toEqual({ p: {
+    asset_id: "a0000004-0000-4000-8000-000000000000", to_store: "DS7", number: 7, reason: "DS7 needs a second fridge" } });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await noHorizontalOverflow(page);
+});
+
+test("before migration 37 the unit page has no move button and no move history (nothing breaks)", async ({ page }) => {
+  missingTables.add("asset_transfers");
+  try {
+    await login(page, "admin");
+    await page.goto("./#/asset/a0000004-0000-4000-8000-000000000000");
+    await expect(page.getByTestId("history-faults")).toBeVisible();
+    await expect(page.getByTestId("move-unit")).toHaveCount(0);
+    await expect(page.getByTestId("move-history")).toHaveCount(0);
+  } finally { missingTables.delete("asset_transfers"); }
+});
+
+test("a branch manager sees where a unit has been but cannot move it", async ({ page }) => {
+  await login(page, "bm");
+  await page.goto("./#/asset/a0000004-0000-4000-8000-000000000000");
+  await expect(page.getByTestId("move-history")).toBeVisible();
+  await expect(page.getByTestId("move-unit")).toHaveCount(0);
+});
+
+test("sensitive actions ask inside the app (never the browser's confirm / prompt); Escape closes only the question", async ({ page }) => {
+  const native: string[] = [];
+  page.on("dialog", async (d) => { native.push(d.type()); await d.dismiss(); });
+  await login(page, "admin");
+  // archive a label template: the reason is typed in the app's dialog (3 characters at least)
+  await page.goto("./#/admin/labels?store=DS5");
+  await page.getByTestId("label-template").selectOption("1b000002-0000-4000-8000-000000000000");
+  await page.getByTestId("tpl-archive").click();
+  const yes = page.getByTestId("confirm-yes");
+  await expect(yes).toBeDisabled();
+  await page.getByTestId("confirm-input").fill("ab");
+  await expect(yes).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("confirm-input")).toHaveCount(0);                           // cancelled: nothing sent
+  expect(rpcCalls.some((c) => c.fn === "archive_label_template")).toBe(false);
+  await page.getByTestId("tpl-archive").click();
+  await page.getByTestId("confirm-input").fill("not used any more");
+  await page.getByTestId("confirm-input").press("Enter");
+  await expect.poll(() => rpcCalls.find((c) => c.fn === "archive_label_template")?.body).toEqual({ p: { id: "1b000002-0000-4000-8000-000000000000", reason: "not used any more" } });
+  // delete a branch: the question opens over the branch form; Escape closes the question, the form stays
+  await page.goto("./#/admin/stores");
+  await page.locator("tr.click").first().click();
+  const form = page.getByRole("dialog").first();
+  await form.getByRole("button", { name: "حذف" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  expect(rpcCalls.some((c) => c.fn === "admin_delete_store")).toBe(false);
+  await form.getByRole("button", { name: "حذف" }).click();
+  await page.getByTestId("confirm-yes").click();
+  await expect.poll(() => rpcCalls.filter((c) => c.fn === "admin_delete_store").map((c) => (c.body as { p_force: boolean }).p_force)).toEqual([false]);
+  await expect(page.getByRole("textbox", { name: /اكتب|Type/ })).toBeVisible();              // records exist: typed confirmation next
+  expect(native).toEqual([]);
+});
+
+test("a new app version shows a banner instead of interrupting the screen", async ({ page }) => {
+  await login(page, "admin");
+  await expect(page.getByTestId("update-banner")).toHaveCount(0);
+  await page.evaluate(() => { (window as unknown as { __updated?: boolean }).__updated = false;
+    window.dispatchEvent(new CustomEvent("app-update-ready", { detail: () => { (window as unknown as { __updated?: boolean }).__updated = true; } })); });
+  await expect(page.getByTestId("update-banner")).toBeVisible();
+  await page.getByTestId("update-now").click();
+  expect(await page.evaluate(() => (window as unknown as { __updated?: boolean }).__updated)).toBe(true);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app-update-ready", { detail: () => undefined })));
+  await page.getByTestId("update-banner").getByRole("button", { name: /بعدين|Later/ }).click();
+  await expect(page.getByTestId("update-banner")).toHaveCount(0);
+});
+
