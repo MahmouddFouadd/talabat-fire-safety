@@ -40,5 +40,16 @@ export default defineConfig({
       }
     })
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        // QA-002: the shared libraries in their own long-lived chunk keep every JS file under the 500 kB warning
+        manualChunks(id: string) {
+          if (/[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler|@tanstack|@supabase)[\\/]/.test(id)) return "vendor";
+          return undefined;
+        }
+      }
+    }
+  },
   test: { environment: "node", include: ["src/**/*.test.ts"] }
 } as never);

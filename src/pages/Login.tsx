@@ -74,7 +74,8 @@ export default function Login() {
   const [show, setShow] = useState(false);
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   const [touched, setTouched] = useState(false);
-  const msg = (lang === "ar" ? ps?.login_message_ar : ps?.login_message_en) || t("loginSub");
+  // QA-001: in PIN mode the helper names the PIN; password mode keeps the configured public message
+  const msg = mode === "pin" ? t("loginSubPin") : (lang === "ar" ? ps?.login_message_ar : ps?.login_message_en) || t("loginSub");
   const idErr = touched && !u.trim() ? t("required") : "";
   const secretErr = touched && (!p ? t("required") : mode === "pin" && p.length < 4 ? t("pinShort") : "");
 
