@@ -73,7 +73,7 @@ A screenshot taken right after switching tabs seemed to show the wrong tab highl
 | #53 | `6c38bf6` | `95c8c89` | all green | docs only |
 | #54 | `aee2155` | `88c4695` | all green, incl. iPhone 14 Safari and iPad | web served `88c4695` (Verify production passed) |
 | #55 | `48dd526` (with #53 and #54 merged in) | `9c0715b` | all green: SQL and rehearsals 34–37, web **677 passed + 2 skipped** (7 projects), Android | web served `9c0715b` in pre-37 mode, then Migration 37 applied (run `50281928865`) |
-| #56 | `bf294e6` (with #53, #54 and #55 merged in) | `a4bcfcd` | all green: web **957 passed + 2 skipped** (7 projects), Android | web serves `a4bcfcd` (Verify production passed) |
+| #56 | `bf294e6` (with #53, #54 and #55 merged in) | `a4bcfcd` | all green: web **957 passed + 2 skipped** (7 projects), Android; **post-merge CI on `main` `a4bcfcd`: run `50284203167`, all green (957 + 2 skipped)** | web serves `a4bcfcd` (Verify production run `50284203179`) |
 
 The 2 skips are the PDF export test on WebKit, where `page.pdf` is Chromium-only.
 
