@@ -67,6 +67,13 @@ test("technician sees only own stores and can complete an inspection", async ({ 
 test("technician can sign in with mobile/username + PIN", async ({ page }) => {
   await mockSupabase(page, "tech");
   await page.goto("./");
+  const helper = page.locator(".sub").first();
+  const passwordHelper = "سجّل دخولك باسم المستخدم وكلمة المرور";                              // the configured public message (fixture public_settings)
+  await expect(helper).toHaveText(passwordHelper);
+  await page.getByRole("tab", { name: "PIN" }).click();
+  await expect(helper).toHaveText("ادخل الـ PIN مع رقم موبايلك أو اسم المستخدم.");              // QA-001: PIN mode names the PIN
+  await page.getByRole("tab", { name: "كلمة المرور" }).click();
+  await expect(helper).toHaveText(passwordHelper);
   await page.getByRole("tab", { name: "PIN" }).click();
   await page.getByLabel(/اسم المستخدم/).fill("01012345678");
   await page.getByLabel(/PIN/).fill("1111");
@@ -1880,6 +1887,42 @@ test("a custom user gets exactly the screens of their permissions (plans, templa
       await expect(page.locator("main h1")).toHaveText("شغلي");                                 // not granted: home
     }
   } finally { delete permsOverride.el; }
+});
+
+/* QA route coverage: every declared route pattern is opened by URL as a role allowed to use it (Fixture data,
+   not Production). Each must stay on its URL (no redirect to the role's home), show its page title, show no error
+   banner and not scroll sideways. */
+const ROUTES: [keyof typeof import("./mock").USERS, string][] = [
+  ["admin", "/admin"], ["admin", "/admin/stores"], ["admin", "/admin/equipment"], ["admin", "/admin/issues"], ["admin", "/admin/inspections"],
+  ["admin", "/admin/reports"], ["admin", "/admin/zones"], ["admin", "/admin/staff"], ["admin", "/admin/settings"], ["admin", "/admin/audit"],
+  ["admin", "/admin/assets"], ["admin", "/admin/weekly"], ["admin", "/admin/performance"], ["admin", "/teams"], ["admin", "/admin/due"],
+  ["admin", "/admin/labels"], ["admin", "/admin/notifications"], ["admin", "/admin/branch/DS5"],
+  ["admin", "/admin/zone/716574a7-a41d-48c0-8de4-a7515c5f4ccc"], ["admin", "/admin/audit-templates"], ["admin", "/admin/maintenance-settings"],
+  ["admin", "/admin/access"], ["admin", "/plans"], ["admin", "/due"], ["admin", "/performance"],
+  ["admin", "/asset/a0000004-0000-4000-8000-000000000000"], ["admin", "/service/a0000004-0000-4000-8000-000000000000"],
+  ["admin", "/audits"], ["admin", "/audits/new"], ["admin", "/audits/ca000001-0000-4000-8000-000000000000"],
+  ["tech", "/tech"], ["tech", "/tech/history"], ["tech", "/tech/inspect/DS4"], ["tech", "/inbox"],
+  ["rf", "/m"], ["rf", "/faults"], ["rf", "/faults/f00000e1-0000-4000-8000-000000000000"], ["bm", "/faults/new"],
+];
+test("a fire technician opening a branch that is not theirs gets a clear message, not the form", async ({ page }) => {
+  await login(page, "tech");
+  await page.goto("./#/tech/inspect/DS5");
+  await expect(page.locator(".banner.bad")).toContainText("الفرع مش موجود أو موقوف");
+});
+test("an unknown address falls back to the role's home page", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("./#/no-such-page");
+  await expect(page.locator("main h1").first()).toBeVisible();
+  expect(new URL(page.url()).hash).toBe("#/admin");
+});
+for (const [who, route] of ROUTES) test(`route opens: ${route} (${who})`, async ({ page }) => {
+  await login(page, who);
+  // the role's home is already open after sign-in; navigating to the same URL again only reloads it (WebKit)
+  if (new URL(page.url()).hash.split("?")[0] !== `#${route}`) await page.goto(`./#${route}`);
+  await expect(page.locator("main h1").first()).toBeVisible();
+  expect(new URL(page.url()).hash.split("?")[0]).toBe(`#${route}`);
+  await expect(page.locator(".banner.bad")).toHaveCount(0);
+  await noHorizontalOverflow(page);
 });
 
 test("a unit moves to another branch with a reason; its page shows where it has been (QR id unchanged)", async ({ page }) => {
