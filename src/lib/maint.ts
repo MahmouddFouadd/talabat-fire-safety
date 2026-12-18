@@ -30,7 +30,7 @@ export const useZoneTechs = () => useQuery({ queryKey: ["zone-techs"], queryFn: 
 
 export function useAssetMutations() {
   const inv = useInvalidate();
-  const done = () => inv("assets", "asset", "maint-dashboard");
+  const done = () => inv("assets", "asset", "equipment-search", "asset-overview", "maint-dashboard");
   return {
     create: useMutation({
       mutationFn: async (rows: { store_code: string; type_code: AssetType; number: number }[]) => { await q(supabase.from("assets").insert(rows)); },
@@ -108,7 +108,7 @@ export const useAssetHistory = (id: string | null | undefined) => useQuery({
 
 export function useFaultMutations() {
   const inv = useInvalidate();
-  const done = () => inv("faults", "fault", "asset-history", "notifications", "maint-dashboard");
+  const done = () => inv("faults", "fault", "asset-history", "asset-overview", "asset-timeline", "equipment-search", "notifications", "maint-dashboard");
   return {
     report: useMutation({
       mutationFn: (p: { client_id: string; asset_id: string; description: string; photos: string[] }) =>
@@ -184,7 +184,7 @@ export interface AuditPayload {
 }
 export function useServiceMutations() {
   const inv = useInvalidate();
-  const done = () => inv("asset-history", "maint-due", "maint-dashboard", "weekly");
+  const done = () => inv("asset-history", "asset-overview", "asset-timeline", "maint-due", "maint-dashboard", "weekly");
   return {
     audit: useMutation({ mutationFn: (p: AuditPayload) => q<{ id: string; replayed: boolean }>(supabase.rpc("submit_asset_audit", { p })), onSuccess: done }),
     periodic: useMutation({

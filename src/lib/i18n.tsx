@@ -5,6 +5,7 @@ import { arAccess, enAccess } from "./i18n-access";
 import { arTeams, enTeams } from "./i18n-teams";
 import { arDepts, enDepts } from "./i18n-depts";
 import { arLabels, enLabels } from "./i18n-labels";
+import { arHistory, enHistory } from "./i18n-history";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 export type Lang = "ar" | "en";
@@ -95,6 +96,7 @@ const ar = {
   ...arTeams,
   ...arDepts,
   ...arLabels,
+  ...arHistory,
 };
 
 type Dict = typeof ar;
@@ -171,6 +173,7 @@ const en: Dict = {
   ...enTeams,
   ...enDepts,
   ...enLabels,
+  ...enHistory,
 };
 
 const DICTS: Record<Lang, Dict> = { ar, en };

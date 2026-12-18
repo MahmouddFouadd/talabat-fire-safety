@@ -20,7 +20,7 @@ export interface PlanInput { type_code: string; interval_value: number; interval
 
 export function usePolicyMutations() {
   const inv = useInvalidate();
-  const due = () => inv("maint-plans", "maint-due", "asset-history", "maint-dashboard", "plan-overrides");
+  const due = () => inv("maint-plans", "maint-due", "asset-history", "asset-overview", "maint-dashboard", "plan-overrides");
   return {
     savePlan: useMutation({ mutationFn: (p: PlanInput) => q(supabase.rpc("save_maintenance_plan", { p })), onSuccess: () => { due(); inv("plan-history"); } }),
     deletePlan: useMutation({ mutationFn: (type: string) => q<boolean>(supabase.rpc("delete_maintenance_plan", { p_type: type })), onSuccess: () => { due(); inv("plan-history"); } }),

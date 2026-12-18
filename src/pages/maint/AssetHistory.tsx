@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { TypeName } from "../../components/TypeName";
 import { Shell } from "../../components/Shell";
@@ -10,6 +10,7 @@ import { useCan } from "../../lib/access";
 import { useStores } from "../../lib/api";
 import { useAssetTransfers, useTransferAsset } from "../../lib/transfers";
 import { useAssetHistory } from "../../lib/maint";
+import { isMissing, useAssetOverview, useAssetTimeline, type Overview, type TimelineEntry, type TimelineFilter } from "../../lib/history";
 import { useDeptInfo } from "../../lib/filters";
 import { useI18n, type TKey } from "../../lib/i18n";
 import { FaultStatusPill, useWhen } from "./Faults";
@@ -49,8 +50,8 @@ function MoveDialog({ assetId, from, onClose }: { assetId: string; from: string;
   );
 }
 
-/** Permanent record of one unit: every fault, every repair / maintenance, with analytics. */
-export default function AssetHistory() {
+/** Permanent record of one unit as one block (before migration 38): every fault, every repair / maintenance, with analytics. */
+function LegacyAssetHistory() {
   const { id } = useParams();
   const { t, nf, lang } = useI18n();
   const { staff } = useAuth(); const dinfo = useDeptInfo(); const can = useCan();
@@ -202,6 +203,201 @@ export default function AssetHistory() {
             )}
           </section>
         )}
+      </div>
+    </Shell>
+  );
+}
+
+const FILTERS: { f: TimelineFilter; key: TKey; count?: (o: Overview) => number }[] = [
+  { f: "all", key: "h_all" }, { f: "faults", key: "h_faults", count: (o) => o.counts.fault }, { f: "open", key: "h_open", count: (o) => o.stats.open },
+  { f: "resolved", key: "h_resolved", count: (o) => o.stats.resolved }, { f: "recurring", key: "h_recurring", count: (o) => o.stats.repeats_30d },
+  { f: "maintenance", key: "h_maint", count: (o) => o.counts.maintenance }, { f: "audits", key: "h_audits", count: (o) => o.counts.audit + o.counts.checklist },
+  { f: "moves", key: "h_moves", count: (o) => o.counts.transfer },
+];
+const EMPTY: Partial<Record<TimelineFilter, TKey>> = { all: "h_emptyAll", faults: "noFaults", open: "h_emptyOpen", recurring: "h_emptyRecurring" };
+
+/** One record of the timeline. Faults open their own page (every comment, photo and repair, and the actions there). */
+function Entry({ e, unitStore }: { e: TimelineEntry; unitStore: string }) {
+  const { t, lang, nf } = useI18n(); const when = useWhen();
+  const branch = (code: string) => code !== unitStore ? <span className="code num"> · {t("h_atBranch")} {code}</span> : null;
+  const row = (label: TKey, v: ReactNode) => v ? <div className="code"><span className="muted">{t(label)}:</span> {v}</div> : null;
+  if (e.kind === "fault") {
+    const f = e.data;
+    return (
+      <li className={`t-${f.status}`} data-testid="tl-fault" data-kind="fault" data-recurring={f.recurring || undefined}>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <Link to={`/faults/${f.id}`} data-testid="tl-open-fault"><b className="num">{f.code}</b></Link><FaultStatusPill s={f.status} />
+          {f.recurring && <span className="pill p-warn" title={f.gap_days !== null ? `${t("h_gap")} ${nf(f.gap_days)} ${t("days")}` : undefined}>{t("h_recurringTag")}</span>}
+          <span className="code">{when(f.reported_at)}</span>{branch(f.store_code)}
+        </div>
+        <div style={{ whiteSpace: "pre-wrap" }}>{f.description}</div>
+        {row("reportedBy", f.reporter)}
+        {row("h_assigned", f.assigned_to && <>{f.assigned_to}{f.assigned_at ? ` · ${when(f.assigned_at)}` : ""}</>)}
+        {row("h_assignedBy", f.assigned_by)}
+        {row("h_closeReq", f.close_requested_at && when(f.close_requested_at))}
+        {row("h_approver", f.approver && <>{f.approver}{f.approved_at ? ` · ${when(f.approved_at)}` : ""}</>)}
+        <PhotoStrip paths={f.photos} label={t("faultPhoto")} />
+        {f.events.some((ev) => ev.note) && (
+          <details>
+            <summary className="code">{t("h_events")} ({nf(f.events.length)})</summary>
+            <ol className="tl">
+              {f.events.map((ev, i) => (
+                <li key={i}><span className="code">{when(ev.at)} · {ev.actor} · {t(`h_ev_${ev.kind}` as TKey) || ev.kind}</span>
+                  {ev.to && <> <FaultStatusPill s={ev.to} /></>}{ev.note && <div style={{ whiteSpace: "pre-wrap" }}>{ev.note}</div>}</li>
+              ))}
+            </ol>
+          </details>
+        )}
+        {f.repairs.map((m) => (
+          <div key={m.id} className="banner info" style={{ margin: "6px 0 0", display: "block" }}>
+            <b><Icon name="wrench" size={14} /> {t("repairBy")} {m.by}</b> · <span className="code">{when(m.at)}</span>
+            <div style={{ whiteSpace: "pre-wrap" }}>{m.notes}</div>
+            <PhotoStrip paths={m.photos} label={t("repairPhotos")} />
+          </div>
+        ))}
+        {f.status === "resolved" && <div className="code">{t("resolvedAt")}: {when(f.resolved_at)}{f.resolved_by ? ` · ${f.resolved_by}` : ""} — {f.resolution_notes}</div>}
+        <Link className="btn" style={{ marginTop: 6 }} to={`/faults/${f.id}`}><Icon name="report" size={14} />{t("h_open_fault")}</Link>
+      </li>
+    );
+  }
+  if (e.kind === "maintenance") {
+    const m = e.data;
+    return (
+      <li className="t-resolved" data-kind="maintenance">
+        <b>{t(m.kind === "periodic" ? "periodicMaint" : "addRepair")}</b> · <span className="code">{when(m.at)} · {m.by}</span>{branch(m.store_code)}
+        {m.notes && <div style={{ whiteSpace: "pre-wrap" }}>{m.notes}</div>}
+        <PhotoStrip paths={m.photos} label={t("repairPhotos")} />
+      </li>
+    );
+  }
+  if (e.kind === "audit") {
+    const x = e.data;
+    return (
+      <li className={x.condition === "ok" ? "t-resolved" : "t-open"} data-kind="audit">
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <b>{t("h_weeklyAudit")}</b><span className={`pill ${x.condition === "ok" ? "p-ok" : "p-bad"}`}>{t(x.condition === "ok" ? "condOk" : "condProblem")}</span>
+          <span className="code">{when(x.at)} · {x.by}</span>{branch(x.store_code)}
+        </div>
+        {x.notes && <div style={{ whiteSpace: "pre-wrap" }}>{x.notes}</div>}
+        <div className="num">{t("auditTemp")}: <b>{x.temp}</b> · {t("auditDigital")}: <b>{x.digital}</b></div>
+        <PhotoStrip paths={[...(x.photos.temp ?? []), ...(x.photos.digital ?? [])]} label={`${t("auditTemp")} / ${t("auditDigital")}`} />
+        <div style={{ whiteSpace: "pre-wrap" }}>{t("auditCleaning")}: {x.cleaning}</div>
+        <PhotoStrip paths={x.photos.cleaning ?? []} label={t("cleaningPhotos")} />
+      </li>
+    );
+  }
+  if (e.kind === "checklist") {
+    const c = e.data;
+    return (
+      <li className={c.result === "fault" ? "t-open" : "t-resolved"} data-kind="checklist">
+        <Link to={`/audits/${c.id}`} style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <b>{t("h_checklist")}: {lang === "ar" ? c.template_ar : c.template_en}</b>
+          <AuditResultPill r={c.result as never} /><AuditStatusPill s={c.status as never} />
+        </Link>
+        <span className="code">{c.code} · {when(c.at)} · {c.by}</span>{branch(c.store_code)}
+        {row("h_reviewer", c.reviewer && <>{c.reviewer}{c.reviewed_at ? ` · ${when(c.reviewed_at)}` : ""}</>)}
+      </li>
+    );
+  }
+  const m = e.data;
+  return (
+    <li data-kind="transfer" data-testid="move-row">
+      <b>{t("h_move")}</b> · <b className="num">{m.from_store} → {m.to_store}</b> <span className="code num">#{m.from_number} → #{m.to_number}</span> · <span className="code">{when(m.at)}{m.by ? ` · ${m.by}` : ""}</span>
+      <div style={{ whiteSpace: "pre-wrap" }}>{m.reason}</div>
+    </li>
+  );
+}
+
+/** Complete record of one unit (migration 38): header and figures, then every record newest first, a page at a time. */
+export default function AssetHistory() {
+  const { id } = useParams();
+  const o = useAssetOverview(id);
+  if (o.error && isMissing(o.error)) return <LegacyAssetHistory />;
+  return <UnitHistory id={id!} o={o} />;
+}
+
+function UnitHistory({ id, o }: { id: string; o: ReturnType<typeof useAssetOverview> }) {
+  const { t, nf, lang } = useI18n();
+  const { staff } = useAuth(); const dinfo = useDeptInfo(); const can = useCan();
+  const moves = useAssetTransfers(id);
+  const [moving, setMoving] = useState(false);
+  const [f, setF] = useState<TimelineFilter>("all");
+  const tl = useAssetTimeline(id, f, !!o.data);
+  const when = useWhen();
+  const title = t("unitHistory");
+  if (o.isLoading) return <Shell title={title}><Loading /></Shell>;
+  if (o.error || !o.data) return <Shell title={title}><ErrorBox error={o.error ?? new Error("ASSET_NOT_FOUND")} onRetry={() => o.refetch()} /></Shell>;
+  const { asset: a, store, stats: s, technicians, due } = o.data;
+  const canService = a.active && (staff?.role === "admin" || (!!staff?.role && dinfo.by(a.category)?.builtin_role === staff.role));
+  const check = dinfo.check(a.category);
+  const num = (v: number | null, suffix: string) => (v === null || v === undefined ? "—" : `${nf(Number(v))} ${suffix}`);
+  const entries = tl.data?.pages.flatMap((p) => p.entries) ?? [];
+  const typeName = o.data.type ? (lang === "ar" ? o.data.type.name_ar : o.data.type.name_en) : a.type_code;
+
+  return (
+    <Shell title={`${a.label} · ${store?.name ?? a.store_code}`}
+      actions={<>
+        {staff?.role === "branch_manager" && a.active && <Link className="btn pri" to={`/faults/new?asset=${a.id}`}><Icon name="bell" size={16} />{t("reportFault")}</Link>}
+        {canService && <Link className="btn" to={`/audits/new?asset=${a.id}`} data-testid="start-audit"><Icon name="inspections" size={16} />{t("startAudit")}</Link>}
+        {canService && check !== "none" && <Link className="btn pri" to={`/service/${a.id}`} data-testid="do-service"><Icon name="wrench" size={16} />{t(check === "periodic" ? "doPeriodic" : "doAudit")}</Link>}
+        {canService && check === "both" && <Link className="btn" to={`/service/${a.id}?mode=periodic`} data-testid="do-periodic"><Icon name="wrench" size={16} />{t("doPeriodic")}</Link>}
+        {moves.data?.available && a.active && can("equipment.edit") && <button className="btn" onClick={() => setMoving(true)} data-testid="move-unit"><Icon name="stores" size={16} />{t("mv_move")}</button>}
+      </>}>
+      {moving && <MoveDialog assetId={a.id} from={a.store_code} onClose={() => setMoving(false)} />}
+      <div className="grid" style={{ maxWidth: 900 }}>
+        <section className="card glass" style={{ padding: 16, display: "grid", gap: 6 }} data-testid="history-head">
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <Icon name={dinfo.icon(a.category)} /><h2 style={{ margin: 0 }} className="num">{a.label}</h2>
+            {a.name && <span>{a.name}</span>}
+            <span className="muted">{typeName}</span>
+            {!a.active && <span className="pill p-none">{t("inactive")}</span>}
+          </div>
+          <div className="muted">{store?.name} <span className="code num">{a.store_code}</span>{store?.zone_code && <> · {lang === "ar" ? store.zone_ar : store.zone_en} <span className="code">{store.zone_code}</span></>}</div>
+          {a.serial_no && <div className="code num">{t("es_serial")}: {a.serial_no}</div>}
+          <div className="code">{a.category === "refrigeration" ? t("refrigerationTechs") : a.category === "ac" ? t("acTechs") : `${t("zoneTechsOf")} ${dinfo.name(a.category, lang)}`}: {technicians.length ? technicians.join("، ") : t("noTechs")}</div>
+          {due && (
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }} data-testid="history-due">
+              <DuePill s={due.status} />
+              <span className="code">{t("lastService")}: {when(due.last_service)}</span>
+              {due.due_date && <span className="code num">{t("nextDue")}: {due.due_date}{due.days_overdue ? ` (${nf(due.days_overdue)} ${t("daysLate")})` : ""}</span>}
+            </div>
+          )}
+        </section>
+
+        <section className="stats" data-testid="history-stats">
+          <div className="stat"><b className="num">{nf(s.faults)}</b><span>{t("hTotalFaults")}</span></div>
+          <div className="stat"><b className="num" style={{ color: s.open ? "var(--alarm)" : undefined }}>{nf(s.open)}</b><span>{t("hOpen")}</span></div>
+          <div className="stat"><b className="num">{nf(s.resolved)}</b><span>{t("hResolved")}</span></div>
+          <div className="stat"><b className="num" style={{ color: s.repeats_30d ? "var(--caution-t)" : undefined }}>{nf(s.repeats_30d)}</b><span>{t("hRepeats")}</span></div>
+          <div className="stat"><b className="num">{num(s.avg_days_between, t("days"))}</b><span>{t("hAvgBetween")}</span></div>
+          <div className="stat"><b className="num">{num(s.avg_resolution_hours, t("hours"))}</b><span>{t("hAvgResolution")}</span></div>
+          <div className="stat"><b className="num">{nf(s.repairs)}</b><span>{t("hRepairs")}</span></div>
+          <div className="stat"><b className="num" style={{ fontSize: 14 }}>{when(s.last_fault_at)}</b><span>{t("hLastFault")}</span></div>
+        </section>
+
+        <section className="card glass" style={{ padding: 16, display: "grid", gap: 10 }} data-testid="history-timeline">
+          <h3 style={{ margin: 0 }}>{t("h_timeline")}</h3>
+          <div className="chips" role="group" aria-label={t("h_timeline")} style={{ overflowX: "auto", flexWrap: "nowrap", paddingBottom: 4 }}>
+            {FILTERS.map((x) => (
+              <button key={x.f} type="button" className={`chip${x.f === "open" ? " c-bad" : x.f === "recurring" ? " c-warn" : ""}`} style={{ whiteSpace: "nowrap", flex: "0 0 auto" }}
+                aria-pressed={f === x.f} onClick={() => setF(x.f)} data-testid={`tl-filter-${x.f}`}>
+                {t(x.key)}{x.count ? ` (${nf(x.count(o.data!))})` : ""}
+              </button>
+            ))}
+          </div>
+          {tl.isLoading ? <Loading /> : tl.error ? <ErrorBox error={tl.error} onRetry={() => tl.refetch()} />
+            : entries.length === 0 ? <Empty text={t(EMPTY[f] ?? "h_emptyFilter")} />
+            : (
+              <>
+                <ol className="tl" data-testid="history-entries">
+                  {entries.map((e) => <Entry key={`${e.kind}-${e.rid}`} e={e} unitStore={a.store_code} />)}
+                </ol>
+                {tl.hasNextPage
+                  ? <button className="btn" style={{ justifySelf: "center" }} disabled={tl.isFetchingNextPage} onClick={() => tl.fetchNextPage()} data-testid="tl-more">{tl.isFetchingNextPage ? t("loading") : t("h_more")}</button>
+                  : f === "all" && <p className="code muted" style={{ textAlign: "center", margin: 0 }}>{t("h_end")}</p>}
+              </>
+            )}
+        </section>
       </div>
     </Shell>
   );

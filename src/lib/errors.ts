@@ -19,7 +19,7 @@ const MSG: Record<string, [string, string]> = {
   HAS_ASSETS: ["الفرع عليه معدات تبريد/تكييف مسجّلة وليها تاريخ. اوقف الفرع بدل ما تمسحه.", "This branch has registered refrigeration/AC equipment. Deactivate the branch instead of deleting it."],
   ASSET_NOT_FOUND: ["المعدة مش موجودة.", "Equipment not found."],
   CONDITION_REQUIRED: ["اختار الحالة (سليم / بها مشكلة).", "Choose the condition (OK / problem)."],
-  TEMP_REQUIRED: ["اكتب درجة حرارة الثلاجة.", "Enter the refrigerator temperature."],
+  TEMP_REQUIRED: ["اكتب درجة حرارة الراجع.", "Enter the return-air temperature."],
   DIGITAL_REQUIRED: ["اكتب درجة الديجيتال.", "Enter the digital reading."],
   CLEANING_REQUIRED: ["اكتب الصيانة الدورية والنظافة.", "Describe the periodic maintenance and cleaning."],
   PROBLEM_NOTES_REQUIRED: ["اكتب المشكلة.", "Describe the problem."],
