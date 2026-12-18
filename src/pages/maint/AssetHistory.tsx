@@ -1,10 +1,14 @@
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { TypeName } from "../../components/TypeName";
 import { Shell } from "../../components/Shell";
-import { Empty, ErrorBox, Loading } from "../../components/ui";
+import { Empty, ErrorBox, Field, Loading, Modal, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { PhotoStrip } from "../../components/Photos";
 import { useAuth } from "../../lib/auth";
+import { useCan } from "../../lib/access";
+import { useStores } from "../../lib/api";
+import { useAssetTransfers, useTransferAsset } from "../../lib/transfers";
 import { useAssetHistory } from "../../lib/maint";
 import { useDeptInfo } from "../../lib/filters";
 import { useI18n, type TKey } from "../../lib/i18n";
@@ -19,12 +23,39 @@ export function DuePill({ s }: { s: DueStatus }) {
   return <span className={`pill ${DUE_PILL[s]}`} data-due={s}>{t(`due_${s}` as TKey)}</span>;
 }
 
+/** Move a unit to another branch: same id (QR keeps working), whole history kept; reason required. */
+function MoveDialog({ assetId, from, onClose }: { assetId: string; from: string; onClose: () => void }) {
+  const { t } = useI18n(); const stores = useStores(); const mv = useTransferAsset(); const toast = useToast(); const toastErr = useErrorToast();
+  const [to, setTo] = useState(""); const [num, setNum] = useState(""); const [reason, setReason] = useState("");
+  const ok = !!to && reason.trim().length >= 3 && (num === "" || Number(num) >= 1);
+  const save = async () => {
+    try { const r = await mv.mutateAsync({ asset_id: assetId, to_store: to, number: num ? Number(num) : null, reason: reason.trim() }); toast(`${t("mv_done")}: ${r.label} · ${r.store_code}`, "ok"); onClose(); }
+    catch (e) { toastErr(e); }
+  };
+  return (
+    <Modal title={t("mv_title")} onClose={onClose} footer={<>
+      <button className="btn" onClick={onClose}>{t("cancel")}</button>
+      <button className="btn pri" disabled={!ok || mv.isPending} onClick={save} data-testid="move-save">{t("mv_move")}</button></>}>
+      <p className="code" style={{ marginTop: 0 }}>{t("mv_keeps")}</p>
+      <Field label={t("mv_to")}>
+        <select className="input" value={to} onChange={(e) => setTo(e.target.value)} data-testid="move-to">
+          <option value="">{t("chooseBranch")}</option>
+          {stores.data?.filter((s) => s.active && s.store_code !== from).map((s) => <option key={s.store_code} value={s.store_code}>{s.name} · {s.store_code}</option>)}
+        </select>
+      </Field>
+      <Field label={t("mv_number")} hint={t("mv_numberHint")}><input className="input num" inputMode="numeric" value={num} onChange={(e) => setNum(e.target.value.replace(/[^0-9]/g, ""))} data-testid="move-number" /></Field>
+      <Field label={t("mv_reason")}><input className="input" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} data-testid="move-reason" /></Field>
+    </Modal>
+  );
+}
+
 /** Permanent record of one unit: every fault, every repair / maintenance, with analytics. */
 export default function AssetHistory() {
   const { id } = useParams();
   const { t, nf, lang } = useI18n();
-  const { staff } = useAuth(); const dinfo = useDeptInfo();
-  const h = useAssetHistory(id);
+  const { staff } = useAuth(); const dinfo = useDeptInfo(); const can = useCan();
+  const h = useAssetHistory(id); const moves = useAssetTransfers(id);
+  const [moving, setMoving] = useState(false);
   const checks = useChecklistAudits({ asset: id ?? null });
   const when = useWhen();
   const title = t("unitHistory");
@@ -44,7 +75,10 @@ export default function AssetHistory() {
         {canService && <Link className="btn" to={`/audits/new?asset=${a.id}`} data-testid="start-audit"><Icon name="inspections" size={16} />{t("startAudit")}</Link>}
         {canService && check !== "none" && <Link className="btn pri" to={`/service/${a.id}`} data-testid="do-service"><Icon name="wrench" size={16} />{t(check === "periodic" ? "doPeriodic" : "doAudit")}</Link>}
         {canService && check === "both" && <Link className="btn" to={`/service/${a.id}?mode=periodic`} data-testid="do-periodic"><Icon name="wrench" size={16} />{t("doPeriodic")}</Link>}
+        {/* the server decides (equipment.edit where the unit is and where it goes); the button only shows to who may try */}
+        {moves.data?.available && a.active && can("equipment.edit") && <button className="btn" onClick={() => setMoving(true)} data-testid="move-unit"><Icon name="stores" size={16} />{t("mv_move")}</button>}
       </>}>
+      {moving && <MoveDialog assetId={a.id} from={a.store_code} onClose={() => setMoving(false)} />}
       <div className="grid" style={{ maxWidth: 900 }}>
         <section className="card glass" style={{ padding: 16, display: "grid", gap: 6 }}>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -151,6 +185,21 @@ export default function AssetHistory() {
                 </li>
               ))}
             </ol>
+          </section>
+        )}
+        {moves.data?.available && (
+          <section className="card glass" style={{ padding: 16 }} data-testid="move-history">
+            <h3 style={{ marginTop: 0 }}>{t("mv_history")}</h3>
+            {moves.data.list.length === 0 ? <p className="muted" style={{ margin: 0 }}>{t("mv_none")}</p> : (
+              <ol className="tl">
+                {moves.data.list.map((m) => (
+                  <li key={m.id} data-testid="move-row">
+                    <b className="num">{m.from_store} → {m.to_store}</b> <span className="code num">#{m.from_number} → #{m.to_number}</span> · <span className="code">{when(m.moved_at)}</span>
+                    <div style={{ whiteSpace: "pre-wrap" }}>{m.reason}</div>
+                  </li>
+                ))}
+              </ol>
+            )}
           </section>
         )}
       </div>

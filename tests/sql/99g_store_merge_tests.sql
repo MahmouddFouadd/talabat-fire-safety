@@ -50,6 +50,12 @@ select pg_temp.expect((select (detail->'moved'->>'assets')::int = 3 and jsonb_ar
                          from public.audit_logs where action = 'store_merged' and entity_id = 'DS_CITYSTARS2' order by id desc limit 1), 'one store_merged audit row with counts and unit ids');
 select pg_temp.expect((select count(*) from public.audit_logs where entity = 'assets' and action = 'update') >= :n0 + 3, 'each unit change is in the audit log');
 
+do $$ declare n int; begin
+  if to_regclass('public.asset_transfers') is null then raise notice 'ok - (migration 37 absent: no move log to check)'; return; end if;
+  execute $q$select count(*) from public.asset_transfers where asset_id in (select id from ids) and from_store = 'DS_CITYSTARS2' and to_store = 'DS72' and reason like 'Branch merge:%'$q$ into n;
+  perform pg_temp.expect(n = 3, 'with migration 37 every merged unit has its move-log row');
+end $$;
+
 -- second run: no change
 \i supabase/ops/29_merge_citystars2_into_ds72.sql
 select pg_temp.expect((select count(*) from public.audit_logs where action = 'store_merged') = 1, 'running it again changes nothing');
