@@ -55,7 +55,7 @@ export interface SaveAuditResult { id: string; code: string; status: AuditStatus
 
 export function useAuditMutations() {
   const inv = useInvalidate();
-  const done = () => inv("checklist-audits", "checklist-audit", "asset-history", "faults", "notifications", "maint-dashboard");
+  const done = () => inv("checklist-audits", "checklist-audit", "asset-history", "asset-overview", "asset-timeline", "faults", "notifications", "maint-dashboard");
   return {
     save: useMutation({ mutationFn: (p: SaveAuditPayload) => q<SaveAuditResult>(supabase.rpc("save_checklist_audit", { p })), onSuccess: done }),
     review: useMutation({

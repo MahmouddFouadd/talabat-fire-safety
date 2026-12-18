@@ -1,0 +1,123 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Shell } from "../../components/Shell";
+import { Empty, ErrorBox, Field, Loading } from "../../components/ui";
+import { Icon } from "../../components/icons";
+import { useI18n } from "../../lib/i18n";
+import { useCatalog } from "../../lib/catalog";
+import { useDeptInfo } from "../../lib/filters";
+import { isMissing, useEquipmentSearch, type SearchParams, type SearchRow } from "../../lib/history";
+import { useWhen } from "./Faults";
+
+/** current state of a unit in one word: switched off, has open faults, or fine */
+function UnitStatus({ r }: { r: SearchRow }) {
+  const { t, nf } = useI18n();
+  if (!r.active) return <span className="pill p-none" data-status="inactive">{t("inactive")}</span>;
+  if (r.open_faults > 0) return <span className="pill p-bad" data-status="open">{nf(r.open_faults)} {t("es_openFaults")}</span>;
+  return <span className="pill p-ok" data-status="ok">{t("es_noOpen")}</span>;
+}
+
+/** Find any unit the user may see: by branch code, name / number / serial, type — or several at once. Filters live in the URL. */
+export default function EquipmentSearch() {
+  const { t, lang, nf } = useI18n();
+  const [sp, setSp] = useSearchParams();
+  const catalog = useCatalog(); const dinfo = useDeptInfo(); const when = useWhen();
+  // typing is applied to the URL (and the server) after a short pause
+  const [store, setStore] = useState(sp.get("store") ?? ""); const [q, setQ] = useState(sp.get("q") ?? "");
+  useEffect(() => {
+    const h = setTimeout(() => {
+      const n = new URLSearchParams(sp);
+      for (const [k, v] of [["store", store.trim()], ["q", q.trim()]] as const) { if (v) n.set(k, v); else n.delete(k); }
+      if (n.toString() !== sp.toString()) setSp(n, { replace: true });
+    }, 350);
+    return () => clearTimeout(h);
+  }, [store, q]);
+  const set = (k: string, v: string) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n, { replace: true }); };
+
+  const params: SearchParams = useMemo(() => ({
+    store: sp.get("store") ?? undefined, q: sp.get("q") ?? undefined, type: sp.get("type") ?? undefined, dept: sp.get("dept") ?? undefined,
+    active: (sp.get("active") as SearchParams["active"]) ?? "all",
+  }), [sp]);
+  const asked = !!(params.store || params.q || params.type || params.dept);
+  const s = useEquipmentSearch(params, asked);
+  const rows = s.data?.pages.flatMap((p) => p.rows) ?? [];
+  const total = s.data?.pages[0]?.total ?? 0;
+  const dept = params.dept ?? "";
+  const types = (catalog.data ?? []).filter((c) => c.kind === "type" && (!dept || c.department === dept));
+  const clear = () => { setStore(""); setQ(""); setSp(new URLSearchParams(), { replace: true }); };
+
+  return (
+    <Shell title={t("es_title")}>
+      <div className="grid" style={{ maxWidth: 900 }}>
+        <section className="card glass" style={{ padding: 14, display: "grid", gap: 10 }} data-testid="es-form">
+          <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
+            <Field label={t("es_store")} hint={t("es_storeHint")}>
+              <input className="input num" value={store} maxLength={60} autoCapitalize="characters" autoCorrect="off" spellCheck={false} inputMode="text" enterKeyHint="search"
+                onChange={(e) => setStore(e.target.value)} placeholder="DS20" data-testid="es-store" />
+            </Field>
+            <Field label={t("es_q")} hint={t("es_qHint")}>
+              <input className="input" type="search" value={q} maxLength={80} autoCorrect="off" spellCheck={false} enterKeyHint="search"
+                onChange={(e) => setQ(e.target.value)} placeholder="RE-3" data-testid="es-q" />
+            </Field>
+            <Field label={t("es_dept")}>
+              <select className="input" value={dept} onChange={(e) => { const n = new URLSearchParams(sp); if (e.target.value) n.set("dept", e.target.value); else n.delete("dept"); n.delete("type"); setSp(n, { replace: true }); }} data-testid="es-dept">
+                <option value="">{t("all")}</option>
+                {dinfo.units.map((d) => <option key={d.code} value={d.code}>{lang === "ar" ? d.name_ar : d.name_en}</option>)}
+              </select>
+            </Field>
+            <Field label={t("es_type")}>
+              <select className="input" value={params.type ?? ""} onChange={(e) => set("type", e.target.value)} data-testid="es-type">
+                <option value="">{t("all")}</option>
+                {types.map((c) => <option key={c.code} value={c.code}>{lang === "ar" ? c.name_ar : c.name_en} ({c.code})</option>)}
+              </select>
+            </Field>
+          </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <div className="chips" role="group" aria-label={t("es_state")}>
+              {(["all", "active", "inactive"] as const).map((v) => (
+                <button key={v} type="button" className="chip" aria-pressed={(params.active ?? "all") === v} onClick={() => set("active", v === "all" ? "" : v)}>
+                  {t(v === "all" ? "all" : v === "active" ? "active" : "inactive")}
+                </button>
+              ))}
+            </div>
+            {asked && <button className="btn" onClick={clear} data-testid="es-clear">{t("es_clear")}</button>}
+          </div>
+        </section>
+
+        {!asked ? <Empty text={t("es_start")} />
+          : s.isLoading ? <Loading />
+          : s.error ? (isMissing(s.error) ? <div className="banner info" role="status">{t("es_notReady")}</div> : <ErrorBox error={s.error} onRetry={() => s.refetch()} />)
+          : rows.length === 0 ? <Empty text={t("es_none")} />
+          : (
+            <section style={{ display: "grid", gap: 8 }} aria-live="polite">
+              <p className="muted" style={{ margin: 0 }} data-testid="es-count">{nf(total)} {t("es_results")}</p>
+              <div className="rowlist" data-testid="es-results">
+                {rows.map((r) => {
+                  const body = (
+                    <>
+                      <span style={{ minWidth: 0 }}>
+                        <b className="num">{r.label}</b>{r.name && <> · {r.name}</>}
+                        <span className="muted"> — {lang === "ar" ? r.type_ar ?? r.type_code : r.type_en ?? r.type_code}</span><br />
+                        <span className="code num">{r.store_code}</span> · {r.store_name}
+                        {(r.zone_ar || r.zone_en) && <span className="muted"> · {lang === "ar" ? r.zone_ar : r.zone_en}</span>}<br />
+                        <span className="code num">{t("es_number")}: {nf(r.number)}{r.serial_no ? ` · ${t("es_serial")}: ${r.serial_no}` : ""}{r.last_fault_at ? ` · ${t("hLastFault")}: ${when(r.last_fault_at)}` : ""}</span>
+                      </span>
+                      <span style={{ display: "grid", gap: 6, justifyItems: "end" }}><UnitStatus r={r} />{r.can_history && <Icon name="timeline" size={16} />}</span>
+                    </>
+                  );
+                  return r.can_history
+                    ? <Link key={r.id} to={`/asset/${r.id}`} className="rowitem" data-testid="es-row" data-id={r.id}>{body}</Link>
+                    : <div key={r.id} className="rowitem" data-testid="es-row" data-id={r.id}>{body}</div>;
+                })}
+              </div>
+              {s.hasNextPage && (
+                <button className="btn" style={{ justifySelf: "center" }} disabled={s.isFetchingNextPage} onClick={() => s.fetchNextPage()} data-testid="es-more">
+                  {s.isFetchingNextPage ? t("loading") : `${t("es_more")} (${nf(rows.length)} / ${nf(total)})`}
+                </button>
+              )}
+            </section>
+          )}
+      </div>
+    </Shell>
+  );
+}

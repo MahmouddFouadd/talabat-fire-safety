@@ -1,0 +1,33 @@
+/* Texts of the equipment search and the complete unit history (migration 38). Merged into the main dictionaries in i18n.tsx. */
+export const arHistory = {
+  es_title: "بحث المعدات", es_store: "كود الفرع", es_storeHint: "مثال: DS20 — أو جزء من اسم الفرع",
+  es_q: "اسم أو رقم المعدة", es_qHint: "مثال: RE-3 أو 3 أو اسم الوحدة أو الرقم التسلسلي", es_dept: "القسم", es_type: "نوع المعدة", es_state: "حالة الوحدة",
+  es_clear: "مسح البحث", es_start: "اكتب كود الفرع أو اسم / رقم المعدة أو اختار القسم أو النوع علشان تبدأ. النتايج بتظهر من الفروع والأقسام المسموح لك بيها بس.",
+  es_none: "مفيش معدات بالبيانات دي في الفروع المسموح لك بيها.", es_notReady: "البحث محتاج تحديث قاعدة البيانات (Migration 38) ولسه ما اتطبقش.",
+  es_results: "نتيجة", es_number: "الرقم", es_serial: "الرقم التسلسلي", es_openFaults: "عطل مفتوح", es_noOpen: "مفيش أعطال مفتوحة", es_more: "عرض المزيد",
+  h_timeline: "السجل الكامل للوحدة", h_all: "الكل", h_faults: "كل الأعطال", h_open: "المفتوحة", h_resolved: "المحلولة", h_recurring: "المتكررة",
+  h_maint: "الصيانة", h_audits: "الفحوصات", h_moves: "النقل بين الفروع",
+  h_recurringTag: "عطل متكرر", h_gap: "بعد العطل اللي قبله بـ", h_assigned: "الفني المسؤول", h_assignedBy: "اتكلّف من", h_closeReq: "طلب إغلاق",
+  h_approver: "اعتماد الإغلاق", h_resolvedBy: "اتحل بواسطة", h_events: "التعليقات وتغييرات الحالة", h_open_fault: "تفاصيل العطل والمرفقات", h_atBranch: "اتسجّل في فرع",
+  h_weeklyAudit: "فحص أسبوعي للتلاجة", h_checklist: "فحص بقائمة", h_move: "اتنقلت لفرع تاني", h_reviewer: "المراجع",
+  h_emptyAll: "مفيش سجلات للوحدة دي لسه. أول عطل أو صيانة أو فحص هيظهر هنا.", h_emptyFilter: "مفيش سجلات من النوع ده للوحدة دي.",
+  h_emptyOpen: "مفيش أعطال مفتوحة على الوحدة دي دلوقتي.", h_emptyRecurring: "مفيش أعطال متكررة (عطل خلال 30 يوم من العطل اللي قبله).",
+  h_more: "عرض الأقدم", h_end: "ده أول سجل للوحدة.", h_ev_reported: "اتبلّغ", h_ev_status: "تغيير حالة", h_ev_note: "تعليق", h_ev_assigned: "تكليف",
+  h_photosHidden: "الصور مش متاحة لحسابك.",
+};
+export const enHistory: Record<keyof typeof arHistory, string> = {
+  es_title: "Equipment search", es_store: "Branch code", es_storeHint: "e.g. DS20 — or part of the branch name",
+  es_q: "Equipment name or number", es_qHint: "e.g. RE-3, 3, the unit's name or its serial number", es_dept: "Department", es_type: "Equipment type", es_state: "Unit state",
+  es_clear: "Clear search", es_start: "Type a branch code or an equipment name / number, or pick a department or type. You only see branches and departments you have access to.",
+  es_none: "No equipment matches in the branches you have access to.", es_notReady: "Search needs a database update (migration 38) that is not applied yet.",
+  es_results: "results", es_number: "No.", es_serial: "Serial", es_openFaults: "open fault(s)", es_noOpen: "No open faults", es_more: "Show more",
+  h_timeline: "Complete unit history", h_all: "All", h_faults: "All faults", h_open: "Open", h_resolved: "Resolved", h_recurring: "Recurring",
+  h_maint: "Maintenance", h_audits: "Audits", h_moves: "Branch moves",
+  h_recurringTag: "Recurring fault", h_gap: "after the previous fault by", h_assigned: "Assigned technician", h_assignedBy: "Assigned by", h_closeReq: "Close requested",
+  h_approver: "Close approved by", h_resolvedBy: "Resolved by", h_events: "Comments and status changes", h_open_fault: "Fault details and attachments", h_atBranch: "Recorded at branch",
+  h_weeklyAudit: "Weekly fridge audit", h_checklist: "Checklist audit", h_move: "Moved to another branch", h_reviewer: "Reviewer",
+  h_emptyAll: "No records for this unit yet. Its first fault, maintenance or audit will appear here.", h_emptyFilter: "No records of this kind for this unit.",
+  h_emptyOpen: "This unit has no open faults right now.", h_emptyRecurring: "No recurring faults (a fault within 30 days of the previous one).",
+  h_more: "Show older", h_end: "This is the unit's first record.", h_ev_reported: "Reported", h_ev_status: "Status change", h_ev_note: "Comment", h_ev_assigned: "Assigned",
+  h_photosHidden: "Photos are not available to your account.",
+};

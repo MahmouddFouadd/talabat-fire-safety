@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## Unreleased — equipment search and complete unit history (needs migration 38; not applied, not deployed)
+- Migration 38 (additive, read-only): `search_equipment` (branch code exact / prefix / branch name, unit name / label / number / serial / id, type, department, state; paginated), `asset_overview` and `asset_timeline` (every fault with events, assignee, assigner, close approval, repairs, photos and a recurring flag; maintenance; weekly fridge audits; checklist audits; branch moves — keyset-paginated, filterable by open / resolved / recurring). History joins by `assets.id` only. Access: same predicate as each table's RLS; `equipment.history` per unit. 8 indexes. Rollback script `ops/38`.
+- App: new "Equipment search" screen for every maintenance role; the unit page shows the full timeline with filters and "show older"; falls back to the previous page when 38 is not applied.
+- Label: "Refrigerator temperature" → "Return-air temperature" (درجة حرارة الراجع) in the fridge audit form, its error message and the history.
+- Tests: SQL 99s; CI rollback rehearsal for 38; E2E search / scope / timeline / pagination / fallback.
+
 ## Unreleased — roles, permissions and scopes managed by the admin (PR #46, needs migration 33)
 - Role value `custom` (a user whose access comes only from the roles / permissions the admin gives) — first statement of migration 33 (one migration per PR; the separate draft migration 32 was folded in, never applied anywhere).
 - Migration 33: permission catalog (33, by area), roles with permissions (allow / deny) and scope (departments, zones, branches incl. exclusions, equipment types incl. catalog groups, units, "assigned to me only", "my own only"), per-user roles, ALLOW / DENY and limits. Every existing check keeps its built-in rule and goes through one gate: built-in OR role/ALLOW, and no DENY; a user with nothing configured gets exactly the old result. Writes only through admin functions that require a reason; every change in the audit log. Administration permissions are listed but stay with the main admin. Nobody gains access from the migration.

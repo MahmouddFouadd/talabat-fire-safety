@@ -353,9 +353,10 @@ test("unit history shows every fault, repair and the analytics", async ({ page }
   const st = page.getByTestId("history-stats");
   await expect(st).toContainText("إجمالي الأعطال");
   await expect(st).toContainText("أعطال متكررة (خلال 30 يوم)");
-  await expect(page.getByTestId("history-faults").locator("li")).toHaveCount(3);
-  await expect(page.getByTestId("history-faults")).toContainText("تغيير مروحة المكثف");
-  await expect(page.getByTestId("history-faults")).toContainText("إصلاح بواسطة Karim");
+  const faults = page.getByTestId("history-entries").locator("> li[data-kind='fault']");
+  await expect(faults).toHaveCount(3);
+  await expect(faults.first()).toContainText("تغيير مروحة المكثف");
+  await expect(page.getByTestId("history-entries")).toContainText("إصلاح بواسطة Karim");
   await noHorizontalOverflow(page);
   await page.screenshot({ path: `test-results/shots/${info.project.name}-unit-history.png`, fullPage: true });
 });
@@ -463,8 +464,10 @@ test("admin sets preventive maintenance intervals; unit history shows audits and
   await noHorizontalOverflow(page);
   await page.goto("./#/asset/a0000004-0000-4000-8000-000000000000");
   await expect(page.getByTestId("history-due")).toContainText("مستحقة");
-  await expect(page.getByTestId("history-audits")).toContainText("4°C");
-  await expect(page.getByTestId("history-audits").locator("img")).toHaveCount(4);
+  const audit = page.getByTestId("history-entries").locator("> li[data-kind='audit']");
+  await expect(audit).toContainText("4°C");
+  await expect(audit).toContainText("حرارة الراجع");
+  await expect(audit.locator("img")).toHaveCount(4);
 });
 
 test("admin weekly achievement: Saturday → Friday, all disciplines, drill-down keeps filters", async ({ page }, info) => {
@@ -1928,9 +1931,9 @@ for (const [who, route] of ROUTES) test(`route opens: ${route} (${who})`, async 
 test("a unit moves to another branch with a reason; its page shows where it has been (QR id unchanged)", async ({ page }) => {
   await login(page, "admin");
   await page.goto("./#/asset/a0000004-0000-4000-8000-000000000000");
-  await expect(page.getByTestId("move-history").getByTestId("move-row")).toHaveCount(1);
-  await expect(page.getByTestId("move-history")).toContainText("DS7 → DS5");
-  await expect(page.getByTestId("move-history")).toContainText("moved when DS7 was refitted");
+  await expect(page.getByTestId("history-entries").getByTestId("move-row")).toHaveCount(1);
+  await expect(page.getByTestId("move-row")).toContainText("DS7 → DS5");
+  await expect(page.getByTestId("move-row")).toContainText("moved when DS7 was refitted");
   await page.getByTestId("move-unit").click();
   await expect(page.getByTestId("move-to").locator("option[value='DS5']")).toHaveCount(0);       // not its own branch
   await expect(page.getByTestId("move-save")).toBeDisabled();
@@ -1953,16 +1956,16 @@ test("before migration 37 the unit page has no move button and no move history (
   try {
     await login(page, "admin");
     await page.goto("./#/asset/a0000004-0000-4000-8000-000000000000");
-    await expect(page.getByTestId("history-faults")).toBeVisible();
+    await expect(page.getByTestId("history-entries")).toBeVisible();
     await expect(page.getByTestId("move-unit")).toHaveCount(0);
-    await expect(page.getByTestId("move-history")).toHaveCount(0);
+    await expect(page.getByTestId("move-row")).toHaveCount(0);
   } finally { missingTables.delete("asset_transfers"); }
 });
 
 test("a branch manager sees where a unit has been but cannot move it", async ({ page }) => {
   await login(page, "bm");
   await page.goto("./#/asset/a0000004-0000-4000-8000-000000000000");
-  await expect(page.getByTestId("move-history")).toBeVisible();
+  await expect(page.getByTestId("move-row")).toBeVisible();
   await expect(page.getByTestId("move-unit")).toHaveCount(0);
 });
 
@@ -2014,3 +2017,114 @@ test("a new app version shows a banner instead of interrupting the screen", asyn
   await expect(page.getByTestId("update-banner")).toHaveCount(0);
 });
 
+
+/* ── equipment search + complete unit history (migration 38) ── */
+test("equipment search: by branch code, by name / number, and both together; same label in three branches stays apart", async ({ page }, info) => {
+  await login(page, "admin");
+  await page.goto("./#/equipment-search");
+  await expect(page.getByTestId("es-form")).toBeVisible();
+  await expect(page.locator(".empty")).toContainText("كود الفرع");                           // empty state before searching
+  // 1. branch code (any letter case)
+  await page.getByTestId("es-store").fill("ds5");
+  await expect(page.getByTestId("es-count")).toContainText("9");
+  await expect(page.getByTestId("es-row")).toHaveCount(9);
+  await expect(page.getByTestId("es-results")).not.toContainText("DS7");
+  // 3. branch code + name / number
+  await page.getByTestId("es-q").fill("re-1");
+  await expect(page.getByTestId("es-row")).toHaveCount(1);
+  await expect(page.getByTestId("es-row")).toHaveAttribute("data-id", "a0000001-0000-4000-8000-000000000000");
+  await expect(page.getByTestId("es-row")).toContainText("Lebanon Square");
+  // 2. name / number alone: RE-1 exists in DS1, DS5 and DS7 — three separate units
+  await page.getByTestId("es-store").fill("");
+  await expect(page.getByTestId("es-row")).toHaveCount(3);
+  const ids = await page.getByTestId("es-row").evaluateAll((els) => els.map((e) => e.getAttribute("data-id")));
+  expect(new Set(ids).size).toBe(3);
+  await expect.poll(() => new URL(page.url()).hash).toContain("q=re-1");                       // the search is in the URL
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-equipment-search.png`, fullPage: true });
+  // each result opens its own unit's history (by id, never by name)
+  await page.getByTestId("es-row").filter({ hasText: "DS7" }).click();
+  await expect(page).toHaveURL(/#\/asset\/a0000010-0000-4000-8000-000000000000/);
+  await expect(page.getByTestId("history-head")).toContainText("DS7");
+  // type filter + no match
+  await page.goto("./#/equipment-search?type=AC");
+  await expect(page.getByTestId("es-row")).toHaveCount(2);
+  await page.goto("./#/equipment-search?store=DS5&q=zzz");
+  await expect(page.locator(".empty")).toContainText("مفيش معدات");
+});
+
+test("equipment search follows the user's scope: a branch manager finds only their branch", async ({ page }) => {
+  await login(page, "bm");
+  await page.goto("./#/equipment-search?q=RE-1");
+  await expect(page.getByTestId("es-row")).toHaveCount(1);
+  await expect(page.getByTestId("es-row")).toContainText("DS5");
+  await page.goto("./#/equipment-search?store=DS7");
+  await expect(page.locator(".empty")).toContainText("مفيش معدات");
+  // another branch's unit opened by its link: the server refuses
+  await page.goto("./#/asset/a0000010-0000-4000-8000-000000000000");
+  await expect(page.locator(".banner.bad")).toBeVisible();
+  await expect(page.getByTestId("history-entries")).toHaveCount(0);
+});
+
+test("unit history: every record newest first, filters for open / resolved / recurring, each fault opens its details", async ({ page }, info) => {
+  await login(page, "admin");
+  await page.goto("./#/asset/a0000004-0000-4000-8000-000000000000");
+  const list = page.getByTestId("history-entries");
+  await expect(list.locator("> li[data-kind='fault']")).toHaveCount(3);
+  await expect(list.locator("> li[data-kind='audit']")).toHaveCount(1);
+  await expect(list.locator("> li[data-kind='transfer']")).toHaveCount(1);
+  const ats = await list.locator("> li .code").first().allTextContents();
+  expect(ats.length).toBeGreaterThan(0);
+  await expect(list.locator("> li[data-recurring]")).toHaveCount(2);
+  await page.getByTestId("tl-filter-open").click();
+  await expect(page.locator(".empty")).toContainText("مفيش أعطال مفتوحة");                    // useful empty state
+  await page.getByTestId("tl-filter-recurring").click();
+  await expect(list.locator("> li")).toHaveCount(2);
+  await page.getByTestId("tl-filter-moves").click();
+  await expect(list.getByTestId("move-row")).toHaveCount(1);
+  await page.getByTestId("tl-filter-all").click();
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-unit-timeline.png`, fullPage: true });
+  await list.getByTestId("tl-open-fault").first().click();
+  await expect(page).toHaveURL(/#\/faults\/f0000002-0000-4000-8000-000000000000/);
+});
+
+test("unit history pages: 'show older' loads the next page without repeating records", async ({ page }) => {
+  await login(page, "admin");
+  await page.route(/rest\/v1\/rpc\/asset_timeline/, async (route) => {
+    const body = JSON.parse(route.request().postData() ?? "{}") as { p: { before_id?: string } };
+    const mk = (n: number) => ({ kind: "maintenance", at: new Date(Date.UTC(2026, 10, 30 - n)).toISOString(), rid: `m${n}`,
+      data: { id: `m${n}`, kind: "periodic", notes: `service ${n}`, by: "Karim", at: new Date(Date.UTC(2026, 10, 30 - n)).toISOString(), store_code: "DS5", photos: [] } });
+    const first = !body.p.before_id;
+    const entries = first ? Array.from({ length: 20 }, (_, i) => mk(i)) : [mk(20), mk(21)];
+    await route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify({ entries, has_more: first, next: first ? { before_at: entries[19].at, before_id: "m19" } : null }) });
+  });
+  await page.goto("./#/asset/a0000004-0000-4000-8000-000000000000");
+  const items = page.getByTestId("history-entries").locator("> li");
+  await expect(items).toHaveCount(20);
+  await page.getByTestId("tl-more").click();
+  await expect(items).toHaveCount(22);
+  await expect(page.getByTestId("tl-more")).toHaveCount(0);
+  await expect(page.getByTestId("history-timeline")).toContainText("ده أول سجل للوحدة");
+});
+
+test("before migration 38: the unit page shows the previous full history and search says it is not ready", async ({ page }) => {
+  for (const f of ["asset_overview", "asset_timeline", "search_equipment"]) missingRpc.add(f);
+  try {
+    await login(page, "admin");
+    await page.goto("./#/asset/a0000004-0000-4000-8000-000000000000");
+    await expect(page.getByTestId("history-faults").locator("li")).toHaveCount(3);
+    await page.goto("./#/equipment-search?store=DS5");
+    await expect(page.locator(".banner.info")).toContainText("Migration 38");
+  } finally { for (const f of ["asset_overview", "asset_timeline", "search_equipment"]) missingRpc.delete(f); }
+});
+
+for (const who of ["admin", "bm", "rf", "ac", "mm"] as const) {
+  test(`the search screen is in the menu of ${who}`, async ({ page }) => {
+    await login(page, who);
+    await page.goto("./#/equipment-search");
+    await expect(page.getByTestId("es-form")).toBeVisible();
+    expect(await page.locator("a[href='#/equipment-search']").count()).toBeGreaterThan(0);
+  });
+}

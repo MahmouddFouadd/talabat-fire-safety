@@ -26,6 +26,7 @@ const P: Record<string, string> = {
   wrench: "M14.7 6.3a4 4 0 0 0 5 5L22 14l-8 8-2.3-2.3a4 4 0 0 0-5-5L2 10l8-8z",
   report: "M12 9v4m0 4h.01M4 4h16v16H4z",
   timeline: "M12 8v4l3 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z",
+  search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zm10 2l-4.35-4.35",
   check: "M5 12l5 5L20 7", x: "M18 6 6 18M6 6l12 12", plus: "M12 5v14M5 12h14", refresh: "M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5",
   cloud: "M18 10h-1.3A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z", download: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3",
 };

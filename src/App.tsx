@@ -32,6 +32,7 @@ const ReportFault = lazy(() => import("./pages/maint/ReportFault"));
 const Faults = lazy(() => import("./pages/maint/Faults"));
 const FaultPage = lazy(() => import("./pages/maint/Faults").then((m) => ({ default: m.FaultPage })));
 const AssetHistory = lazy(() => import("./pages/maint/AssetHistory"));
+const EquipmentSearch = lazy(() => import("./pages/maint/EquipmentSearch"));
 const Inbox = lazy(() => import("./pages/maint/Inbox"));
 const Service = lazy(() => import("./pages/maint/Service"));
 const AuditList = lazy(() => import("./pages/audits/Audits"));
@@ -118,6 +119,7 @@ export default function App() {
           <Route path="/faults" element={<FridgeFaults><Faults /></FridgeFaults>} />
           <Route path="/faults/new" element={<Only roles={["branch_manager"]} perm="faults.report"><ReportFault /></Only>} />
           <Route path="/faults/:id" element={<FridgeFaults><FaultPage /></FridgeFaults>} />
+          <Route path="/equipment-search" element={<Only roles={BUILTIN_MAINT} perm={["equipment.view", "equipment.history"]}><EquipmentSearch /></Only>} />
           <Route path="/asset/:id" element={<Only roles={BUILTIN_MAINT} perm={["equipment.history", "equipment.view"]}><AssetHistory /></Only>} />
           <Route path="/service/:id" element={<Only roles={["admin", "refrigeration_tech", "ac_tech"]} perm={["maintenance.perform", "audits.perform"]}><Service /></Only>} />
           <Route path="/audits" element={<Only roles={BUILTIN_MAINT} perm={["audits.view", "audits.perform"]}><AuditList /></Only>} />

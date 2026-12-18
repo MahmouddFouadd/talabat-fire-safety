@@ -35,6 +35,18 @@ select
     and not has_function_privilege('anon', 'public.transfer_asset(jsonb)', 'execute') end     as m37_locked,
   case when exists (select 1 from applied where version = '20261218000037') then
     (select count(*) from public.asset_transfers) end                                          as m37_moves,
+  -- 38 equipment search & unit history: three read-only RPCs for signed-in users only, their indexes
+  case when exists (select 1 from applied where version = '20261218000038') then
+    to_regprocedure('public.search_equipment(jsonb)') is not null
+    and to_regprocedure('public.asset_overview(uuid)') is not null
+    and to_regprocedure('public.asset_timeline(jsonb)') is not null
+    and (select count(*) = 8 from pg_class where relnamespace = 'public'::regnamespace and relkind = 'i' and relname in
+      ('assets_type_number_idx', 'assets_serial_lower_idx', 'stores_code_lower_idx', 'asset_faults_asset_page_idx',
+       'asset_maint_fault_idx', 'asset_maint_asset_page_idx', 'asset_audits_asset_page_idx', 'checklist_audits_asset_sub_idx')) end as m38_objects,
+  case when exists (select 1 from applied where version = '20261218000038') then
+    has_function_privilege('authenticated', 'public.search_equipment(jsonb)', 'execute')
+    and has_function_privilege('authenticated', 'public.asset_overview(uuid)', 'execute')
+    and has_function_privilege('authenticated', 'public.asset_timeline(jsonb)', 'execute') end as m38_granted,
   -- nobody gained access: the new permissions are granted to no role and no user
   (select count(*) from public.role_permissions where permission in ('team.manage', 'labels.print', 'labels.templates') and effect = 'allow')
   + (select count(*) from public.staff_permissions where permission in ('team.manage', 'labels.print', 'labels.templates') and effect = 'allow') as new_perm_grants,
@@ -43,5 +55,6 @@ select
   (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosecdef
      and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%'))           as definer_without_search_path,
   (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace
-     and p.proname in ('save_team', 'add_team_member', 'remove_team_member', 'save_label_template', 'archive_label_template', 'set_label_default', 'label_data', 'transfer_asset')
+     and p.proname in ('save_team', 'add_team_member', 'remove_team_member', 'save_label_template', 'archive_label_template', 'set_label_default', 'label_data', 'transfer_asset',
+                       'search_equipment', 'asset_overview', 'asset_timeline')
      and has_function_privilege('anon', p.oid, 'execute'))                                    as anon_new_rpcs;

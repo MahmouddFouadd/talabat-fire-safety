@@ -394,6 +394,13 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
         if (me_(uid)?.role !== "admin") return json({ code: "P0001", message: "NOT_AUTHORIZED" }, 400);
         return json((rpcCalls[rpcCalls.length - 1].body as Row).p_force ? { deleted: true } : { needs_force: true, inspections: 2, issues: 1 });
       }
+      // equipment search and the paginated unit history (migration 38): same scope as the unit pages
+      if (fn === "search_equipment" || fn === "asset_overview" || fn === "asset_timeline") {
+        if (missingRpc.has(fn)) return json({ code: "PGRST202", message: `Could not find the function public.${fn}` }, 404);
+        const b = rpcCalls[rpcCalls.length - 1].body as Row;
+        const r = fn === "search_equipment" ? searchEquipment(uid, b.p as Row) : fn === "asset_overview" ? assetOverview(uid, String(b.p_asset)) : assetTimeline(uid, b.p as Row);
+        return "error" in r ? json({ code: "P0001", message: r.error }, 400) : json(r);
+      }
       if (fn === "maintenance_due") {
         // same scope rule as the server: stores the user may see, and the user's discipline
         const scope = maintScope(uid); const cat = (rpcCalls[rpcCalls.length - 1].body.p_category as string | null) ?? null;
@@ -452,4 +459,100 @@ function techPerformance(category: string | null) {
   const staff = fx("staff") as Row[];
   return rows.filter((r) => !category || r.discipline === category)
     .map((r) => ({ staff_id: staff.find((s) => s.full_name === r.name)!.id, active: true, ...r }));
+}
+
+/* ── migration 38 stand-ins, built from the fixtures (tests/sql/99s checks the real functions) ── */
+const inScope = (uid: string, a: Row) => { const sc = maintScope(uid); return !sc || (sc.stores.has(String(a.store_code)) && (!sc.category || a.category === sc.category)); };
+const norm = (v: unknown) => String(v ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+function searchEquipment(uid: string, p: Row): Row | { error: string } {
+  const store = String(p.store ?? "").trim().toLowerCase(); const q = String(p.q ?? "").trim(); const ql = q.toLowerCase();
+  const limit = Math.min(Math.max(Number(p.limit ?? 25), 1), 100); const offset = Math.max(Number(p.offset ?? 0), 0);
+  if (q.length > 80 || store.length > 60) return { error: "INVALID_INPUT" };
+  const stores = fx("stores") as Row[]; const types = fx("asset_types") as Row[]; const zones = fx("zones") as Row[]; const depts = fx("departments") as Row[];
+  const faults = fx("asset_faults") as Row[];
+  const exact = stores.some((s) => String(s.store_code).toLowerCase() === store);
+  const prefix = !exact && stores.some((s) => String(s.store_code).toLowerCase().startsWith(store));
+  const rows = (fx("assets") as Row[]).filter((a) => {
+    const st = stores.find((s) => s.store_code === a.store_code); const ty = types.find((t) => t.code === a.type_code);
+    const code = String(a.store_code).toLowerCase();
+    if (store && !(exact ? code === store : prefix ? code.startsWith(store) : String(st?.name ?? "").toLowerCase().includes(store))) return false;
+    if (p.type && a.type_code !== p.type) return false;
+    if (p.dept && a.category !== p.dept) return false;
+    if (p.active === "active" && !a.active) return false;
+    if (p.active === "inactive" && a.active) return false;
+    if (q && !(a.id === q || String(a.number) === q || String(a.label).toLowerCase().includes(ql) || (norm(q) && norm(a.label).includes(norm(q)))
+      || String(a.name ?? "").toLowerCase().includes(ql) || String(a.serial_no ?? "").toLowerCase().includes(ql)
+      || String(ty?.name_ar ?? "").includes(q) || String(ty?.name_en ?? "").toLowerCase().includes(ql))) return false;
+    return inScope(uid, a);
+  }).sort((x, y) => String(x.store_code).localeCompare(String(y.store_code)) || String(x.type_code).localeCompare(String(y.type_code)) || Number(x.number) - Number(y.number));
+  return { total: rows.length, limit, offset, rows: rows.slice(offset, offset + limit).map((a) => {
+    const st = stores.find((s) => s.store_code === a.store_code); const z = zones.find((x) => x.id === st?.zone_id);
+    const ty = types.find((t) => t.code === a.type_code); const d = depts.find((x) => x.code === a.category);
+    const fs = faults.filter((f) => f.asset_id === a.id);
+    return { id: a.id, store_code: a.store_code, store_name: st?.name ?? a.store_code, store_active: st?.active ?? true, zone_code: z?.code ?? null, zone_ar: z?.name_ar ?? null, zone_en: z?.name_en ?? null,
+      category: a.category, dept_ar: d?.name_ar ?? null, dept_en: d?.name_en ?? null, type_code: a.type_code, type_ar: ty?.name_ar ?? null, type_en: ty?.name_en ?? null,
+      number: a.number, label: a.label, name: a.name ?? null, serial_no: a.serial_no ?? null, brand: null, model: null, active: a.active,
+      open_faults: fs.filter((f) => f.status !== "resolved").length, last_fault_at: fs.map((f) => String(f.reported_at)).sort().pop() ?? null, can_history: true };
+  }) };
+}
+/** the unit's records: the full-history fixture for FR-1 (a0000004), the fault tables for any other unit */
+function unitRecords(id: string) {
+  const full = fx("asset_history_full") as Row & { asset: Row; faults: Row[]; maintenance: Row[]; audits: Row[] };
+  if (full.asset.id === id) return { faults: full.faults, maintenance: full.maintenance, audits: full.audits };
+  const ev = fx("asset_fault_events") as Row[]; const ph = fx("asset_photos") as Row[];
+  return { faults: (fx("asset_faults") as Row[]).filter((f) => f.asset_id === id).map((f) => ({ id: f.id, code: f.fault_code, description: f.description, status: f.status,
+    store_code: f.store_code, reporter: f.reporter_name, reported_at: f.reported_at, resolved_at: f.resolved_at, resolution_notes: f.resolution_notes,
+    photos: ph.filter((x) => x.record_kind === "fault" && x.record_id === f.id).map((x) => x.path),
+    events: ev.filter((e) => e.fault_id === f.id).map((e) => ({ kind: e.kind, from: e.from_status, to: e.to_status, note: e.note, actor: e.actor_name, role: e.actor_role, at: e.at })) })),
+    maintenance: [] as Row[], audits: [] as Row[] };
+}
+function unitOf(uid: string, id: string): Row | { error: string } {
+  const a = (fx("assets") as Row[]).find((x) => x.id === id);
+  if (!a) return { error: "ASSET_NOT_FOUND" };
+  return inScope(uid, a) ? a : { error: "NOT_AUTHORIZED" };
+}
+const transfersOf = (id: string) => (missingTables.has("asset_transfers") ? [] : (fx("asset_transfers") as Row[]).filter((t) => t.asset_id === id));
+const checklistsOf = (id: string) => (fx("checklist_audits") as Row[]).filter((c) => c.asset_id === id && c.status !== "draft");
+function assetOverview(uid: string, id: string): Row | { error: string } {
+  const a = unitOf(uid, id); if ("error" in a) return a as { error: string };
+  const full = fx("asset_history_full") as Row & { asset: Row; stats: Row };
+  const r = unitRecords(id); const st = (fx("stores") as Row[]).find((s) => s.store_code === a.store_code); const z = (fx("zones") as Row[]).find((x) => x.id === st?.zone_id);
+  const ty = (fx("asset_types") as Row[]).find((t) => t.code === a.type_code);
+  const due = full.asset.id === id ? full.due : (fx("maintenance_due") as Row[]).find((d) => d.asset_id === id) ?? null;
+  const stats = full.asset.id === id ? full.stats : { faults: r.faults.length, open: r.faults.filter((f) => f.status !== "resolved").length, resolved: r.faults.filter((f) => f.status === "resolved").length,
+    repeats_30d: 0, avg_days_between: null, avg_resolution_hours: null, last_fault_at: r.faults.map((f) => String(f.reported_at)).sort().pop() ?? null, repairs: 0, periodic: 0 };
+  return { asset: a, type: ty ? { name_ar: ty.name_ar, name_en: ty.name_en } : null,
+    store: st ? { store_code: st.store_code, name: st.name, zone_code: z?.code ?? null, zone_ar: z?.name_ar ?? null, zone_en: z?.name_en ?? null } : null,
+    technicians: full.asset.id === id ? full.technicians : [], stats, due,
+    counts: { fault: r.faults.length, maintenance: r.maintenance.filter((m) => !m.fault_id).length, audit: r.audits.length, checklist: checklistsOf(id).length, transfer: transfersOf(id).length } };
+}
+function assetTimeline(uid: string, p: Row): Row | { error: string } {
+  const id = String(p.asset); const a = unitOf(uid, id); if ("error" in a) return a as { error: string };
+  const kinds = (p.kinds as string[] | undefined) ?? ["fault", "maintenance", "audit", "checklist", "transfer"]; const fst = String(p.fault_status ?? "all");
+  const limit = Math.min(Math.max(Number(p.limit ?? 20), 1), 50);
+  const r = unitRecords(id);
+  const sorted = [...r.faults].sort((x, y) => String(x.reported_at).localeCompare(String(y.reported_at)));
+  const gap = (f: Row) => { const i = sorted.indexOf(f); return i > 0 ? (Date.parse(String(f.reported_at)) - Date.parse(String(sorted[i - 1].reported_at))) / 86400_000 : null; };
+  const staffName = (sid: unknown) => (fx("staff") as Row[]).find((x) => x.id === sid)?.full_name ?? null;
+  const raw = fx("asset_faults") as Row[];
+  let e: { kind: string; at: string; rid: string; data: Row }[] = [];
+  if (kinds.includes("fault")) e.push(...r.faults.map((f) => {
+    const g = gap(f); const row = raw.find((x) => x.id === f.id) ?? {};
+    return { kind: "fault", at: String(f.reported_at), rid: String(f.id), data: { ...f, asset_label: a.label, recurring: g !== null && g <= 30, gap_days: g === null ? null : Math.round(g * 10) / 10,
+      assigned_to: staffName(row.assigned_to), assigned_at: row.assigned_at ?? null, assigned_by: staffName(row.assigned_by), close_requested_at: row.close_requested_at ?? null,
+      approver: row.approver_name ?? null, approved_at: row.approved_at ?? null, resolved_by: staffName(row.resolved_by), source_audit_id: null,
+      repairs: r.maintenance.filter((m) => m.fault_id === f.id) } };
+  }).filter((x) => fst === "all" || (fst === "open" ? x.data.status !== "resolved" : fst === "resolved" ? x.data.status === "resolved" : x.data.recurring)));
+  if (fst === "all") {
+    if (kinds.includes("maintenance")) e.push(...r.maintenance.filter((m) => !m.fault_id).map((m) => ({ kind: "maintenance", at: String(m.at), rid: String(m.id), data: { ...m, store_code: a.store_code } })));
+    if (kinds.includes("audit")) e.push(...r.audits.map((x) => ({ kind: "audit", at: String(x.at), rid: String(x.id), data: { ...x, store_code: a.store_code } })));
+    if (kinds.includes("checklist")) e.push(...checklistsOf(id).map((c) => ({ kind: "checklist", at: String(c.submitted_at ?? c.started_at), rid: String(c.id), data: { id: c.id, code: c.audit_code,
+      template_ar: c.template_name_ar, template_en: c.template_name_en, status: c.status, result: c.result, by: c.performer_name, at: c.submitted_at ?? c.started_at,
+      reviewer: c.reviewer_name ?? null, reviewed_at: c.reviewed_at ?? null, fault_id: c.fault_id ?? null, store_code: c.store_code } })));
+    if (kinds.includes("transfer")) e.push(...transfersOf(id).map((t) => ({ kind: "transfer", at: String(t.moved_at), rid: `t${t.id}`, data: { ...t, at: t.moved_at, by: staffName(t.moved_by) } })));
+  }
+  e.sort((x, y) => Date.parse(y.at) - Date.parse(x.at) || y.rid.localeCompare(x.rid));
+  if (p.before_at) e = e.filter((x) => Date.parse(x.at) < Date.parse(String(p.before_at)) || (Date.parse(x.at) === Date.parse(String(p.before_at)) && x.rid < String(p.before_id)));
+  const page = e.slice(0, limit); const more = e.length > limit;
+  return { entries: page, has_more: more, next: more ? { before_at: page[page.length - 1].at, before_id: page[page.length - 1].rid } : null };
 }

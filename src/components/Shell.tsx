@@ -27,6 +27,7 @@ const ADMIN: Item[] = [
   { to: "/admin/equipment", key: "equipment", icon: "equipment", sec: "sec_fire" },
   { to: "/admin/reports", key: "reports", icon: "reports", sec: "sec_fire" },
   { to: "/admin/assets", key: "maintEquipment", icon: "fridge", sec: "sec_cold" },
+  { to: "/equipment-search", key: "es_title", icon: "search", sec: "sec_cold" },
   { to: "/faults", key: "fridgeFaults", icon: "wrench", sec: "sec_cold" },
   { to: "/audits", key: "checklistAudits", icon: "inspections", sec: "sec_cold" },
   { to: "/admin/audit-templates", key: "auditTemplates", icon: "audit", sec: "sec_cold" },
@@ -51,6 +52,7 @@ function maintNav(role: Role, can: (p: string) => boolean): Item[] {
     { to: "/m", key: "ac_myWork", icon: "dashboard" },
     can("faults.report") && { to: "/faults/new", key: "reportFault", icon: "issues" },
     can("faults.view") && { to: "/faults", key: "ac_faults", icon: "wrench" },
+    (can("equipment.view") || can("equipment.history")) && { to: "/equipment-search", key: "es_title", icon: "search" },
     (can("audits.view") || can("audits.perform")) && { to: "/audits", key: "checklistAudits", icon: "inspections" },
     can("maintenance.view") && { to: "/due", key: "w_maintDue", icon: "timeline" },
     can("reports.performance") && { to: "/performance", key: "techPerformance", icon: "reports" },
@@ -58,17 +60,21 @@ function maintNav(role: Role, can: (p: string) => boolean): Item[] {
   ] as (Item | false)[]).filter((x): x is Item => !!x);
   if (role === "branch_manager") return [
     { to: "/m", key: "myBranch", icon: "stores" }, { to: "/faults/new", key: "reportFault", icon: "issues" },
-    { to: "/faults", key: "myReports", icon: "report" }, { to: "/audits", key: "branchAudits", icon: "inspections" }, { to: "/inbox", key: "notifications", icon: "bell" },
+    { to: "/faults", key: "myReports", icon: "report" }, { to: "/audits", key: "branchAudits", icon: "inspections" },
+    { to: "/equipment-search", key: "es_title", icon: "search" }, { to: "/inbox", key: "notifications", icon: "bell" },
   ];
   if (role === "maintenance_manager") return [
     { to: "/m", key: "managerHome", icon: "dashboard" }, { to: "/faults", key: "fridgeFaults", icon: "wrench" },
     { to: "/audits", key: "checklistAudits", icon: "inspections" }, { to: "/due", key: "w_maintDue", icon: "timeline" },
+    { to: "/equipment-search", key: "es_title", icon: "search" },
     { to: "/performance", key: "techPerformance", icon: "reports" }, { to: "/inbox", key: "notifications", icon: "bell" },
   ];
   if (role === "refrigeration_tech") return [
-    { to: "/m", key: "myZone", icon: "fridge" }, { to: "/audits", key: "checklistAudits", icon: "inspections" }, { to: "/faults", key: "rfFaults", icon: "wrench" }, { to: "/inbox", key: "notifications", icon: "bell" },
+    { to: "/m", key: "myZone", icon: "fridge" }, { to: "/audits", key: "checklistAudits", icon: "inspections" }, { to: "/faults", key: "rfFaults", icon: "wrench" },
+    { to: "/equipment-search", key: "es_title", icon: "search" }, { to: "/inbox", key: "notifications", icon: "bell" },
   ];
-  return [{ to: "/m", key: "myZone", icon: "ac" }, { to: "/audits", key: "checklistAudits", icon: "inspections" }, { to: "/faults", key: "acFaults", icon: "wrench" }, { to: "/inbox", key: "notifications", icon: "bell" }];
+  return [{ to: "/m", key: "myZone", icon: "ac" }, { to: "/audits", key: "checklistAudits", icon: "inspections" }, { to: "/faults", key: "acFaults", icon: "wrench" },
+    { to: "/equipment-search", key: "es_title", icon: "search" }, { to: "/inbox", key: "notifications", icon: "bell" }];
 }
 
 export function useTheme() {
