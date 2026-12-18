@@ -1858,3 +1858,52 @@ test("a custom user gets exactly the screens of their permissions (plans, templa
     }
   } finally { delete permsOverride.el; }
 });
+
+test("sensitive actions ask inside the app (never the browser's confirm / prompt); Escape closes only the question", async ({ page }) => {
+  const native: string[] = [];
+  page.on("dialog", async (d) => { native.push(d.type()); await d.dismiss(); });
+  await login(page, "admin");
+  // archive a label template: the reason is typed in the app's dialog (3 characters at least)
+  await page.goto("./#/admin/labels?store=DS5");
+  await page.getByTestId("label-template").selectOption("1b000002-0000-4000-8000-000000000000");
+  await page.getByTestId("tpl-archive").click();
+  const yes = page.getByTestId("confirm-yes");
+  await expect(yes).toBeDisabled();
+  await page.getByTestId("confirm-input").fill("ab");
+  await expect(yes).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("confirm-input")).toHaveCount(0);                           // cancelled: nothing sent
+  expect(rpcCalls.some((c) => c.fn === "archive_label_template")).toBe(false);
+  await page.getByTestId("tpl-archive").click();
+  await page.getByTestId("confirm-input").fill("not used any more");
+  await page.getByTestId("confirm-input").press("Enter");
+  await expect.poll(() => rpcCalls.find((c) => c.fn === "archive_label_template")?.body).toEqual({ p: { id: "1b000002-0000-4000-8000-000000000000", reason: "not used any more" } });
+  // delete a branch: the question opens over the branch form; Escape closes the question, the form stays
+  await page.goto("./#/admin/stores");
+  await page.locator("tr.click").first().click();
+  const form = page.getByRole("dialog").first();
+  await form.getByRole("button", { name: "حذف" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  expect(rpcCalls.some((c) => c.fn === "admin_delete_store")).toBe(false);
+  await form.getByRole("button", { name: "حذف" }).click();
+  await page.getByTestId("confirm-yes").click();
+  await expect.poll(() => rpcCalls.filter((c) => c.fn === "admin_delete_store").map((c) => (c.body as { p_force: boolean }).p_force)).toEqual([false]);
+  await expect(page.getByRole("textbox", { name: /اكتب|Type/ })).toBeVisible();              // records exist: typed confirmation next
+  expect(native).toEqual([]);
+});
+
+test("a new app version shows a banner instead of interrupting the screen", async ({ page }) => {
+  await login(page, "admin");
+  await expect(page.getByTestId("update-banner")).toHaveCount(0);
+  await page.evaluate(() => { (window as unknown as { __updated?: boolean }).__updated = false;
+    window.dispatchEvent(new CustomEvent("app-update-ready", { detail: () => { (window as unknown as { __updated?: boolean }).__updated = true; } })); });
+  await expect(page.getByTestId("update-banner")).toBeVisible();
+  await page.getByTestId("update-now").click();
+  expect(await page.evaluate(() => (window as unknown as { __updated?: boolean }).__updated)).toBe(true);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app-update-ready", { detail: () => undefined })));
+  await page.getByTestId("update-banner").getByRole("button", { name: /بعدين|Later/ }).click();
+  await expect(page.getByTestId("update-banner")).toHaveCount(0);
+});
+
