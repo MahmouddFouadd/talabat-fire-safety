@@ -2053,6 +2053,70 @@ test("equipment search: by branch code, by name / number, and both together; sam
   await expect(page.locator(".empty")).toContainText("مفيش معدات");
 });
 
+test("dashboard: one box finds any unit (branch code, name / number, both, branch name, type) and opens its full history", async ({ page }, info) => {
+  await login(page, "admin");
+  await page.goto("./#/admin");
+  const box = page.getByTestId("quick-search");
+  await expect(box).toBeVisible();
+  // branch code alone → that branch's units (first 5) + a link to all of them
+  await page.getByTestId("qs-input").fill("ds5");
+  await expect(page.getByTestId("qs-row")).toHaveCount(5);
+  await expect(page.getByTestId("qs-results")).not.toContainText("DS7");
+  await expect(page.getByTestId("qs-all")).toContainText("9");
+  // branch code + unit, in either order → exactly that unit
+  await page.getByTestId("qs-input").fill("DS5 re-1");
+  await expect(page.getByTestId("qs-row")).toHaveCount(1);
+  await expect(page.getByTestId("qs-row")).toHaveAttribute("data-id", "a0000001-0000-4000-8000-000000000000");
+  await page.getByTestId("qs-input").fill("re-1 DS5");
+  await expect(page.getByTestId("qs-row")).toHaveAttribute("data-id", "a0000001-0000-4000-8000-000000000000");
+  // unit alone → the same label in every branch, kept apart
+  await page.getByTestId("qs-input").fill("re-1");
+  await expect(page.getByTestId("qs-row")).toHaveCount(3);
+  // a branch name works too
+  await page.getByTestId("qs-input").fill("Lebanon");
+  await expect(page.getByTestId("qs-results")).toContainText("Lebanon Square");
+  // type filter alone
+  await page.getByTestId("qs-input").fill("");
+  await page.getByTestId("qs-type").selectOption("AC");
+  await expect(page.getByTestId("qs-row")).toHaveCount(2);
+  await page.getByTestId("qs-type").selectOption("");
+  // nothing found
+  await page.getByTestId("qs-input").fill("zzz");
+  await expect(page.getByTestId("qs-none")).toBeVisible();
+  // Enter → the full search page with the same search; a result opens the unit's complete history
+  await page.getByTestId("qs-input").fill("DS7 re-1");
+  await expect(page.getByTestId("qs-row")).toHaveCount(1);
+  await noHorizontalOverflow(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-dashboard-quick-search.png`, fullPage: false });
+  await page.getByTestId("qs-input").press("Enter");
+  await expect(page).toHaveURL(/#\/equipment-search\?store=DS7&q=re-1/);
+  await expect(page.getByTestId("es-row")).toHaveCount(1);
+  await page.goBack();
+  await page.getByTestId("qs-input").fill("DS7 re-1");
+  await page.getByTestId("qs-row").click();
+  await expect(page).toHaveURL(/#\/asset\/a0000010-0000-4000-8000-000000000000/);
+  await expect(page.getByTestId("history-head")).toContainText("DS7");
+  await expect(page.getByTestId("history-timeline")).toBeVisible();
+});
+
+test("home of the maintenance roles has the same box, limited to what each user may see", async ({ page }) => {
+  await login(page, "bm");
+  await page.goto("./#/m");
+  await page.getByTestId("qs-input").fill("re-1");
+  await expect(page.getByTestId("qs-row")).toHaveCount(1);
+  await expect(page.getByTestId("qs-row")).toContainText("DS5");
+  await page.getByTestId("qs-input").fill("DS7");
+  await expect(page.getByTestId("qs-none")).toBeVisible();
+});
+
+for (const who of ["rf", "mm"] as const) {
+  test(`the ${who} home shows the equipment box`, async ({ page }) => {
+    await login(page, who);
+    await page.goto("./#/m");
+    await expect(page.getByTestId("quick-search")).toBeVisible();
+  });
+}
+
 test("equipment search follows the user's scope: a branch manager finds only their branch", async ({ page }) => {
   await login(page, "bm");
   await page.goto("./#/equipment-search?q=RE-1");

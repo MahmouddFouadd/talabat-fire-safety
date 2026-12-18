@@ -1,5 +1,8 @@
 /* Texts of the equipment search and the complete unit history (migration 38). Merged into the main dictionaries in i18n.tsx. */
 export const arHistory = {
+  qs_title: "ابحث عن معدة وشوف تاريخها كله", qs_placeholder: "كود الفرع أو اسم / رقم المعدة — مثال: DS5 أو RE-3 أو DS5 RE-3",
+  qs_hint: "اكتب كود الفرع لوحده يطلعلك كل معداته، أو اسم / رقم المعدة، أو الاتنين مع بعض. اختار النوع لو عايز تضيّق البحث، ودوس على أي معدة تفتح سجلها كامل.",
+  qs_anyType: "كل الأنواع", qs_advanced: "بحث متقدم", qs_all: "كل النتائج", qs_history: "السجل", qs_error: "حصلت مشكلة في البحث. جرّب تاني.",
   es_title: "بحث المعدات", es_store: "كود الفرع", es_storeHint: "مثال: DS20 — أو جزء من اسم الفرع",
   es_q: "اسم أو رقم المعدة", es_qHint: "مثال: RE-3 أو 3 أو اسم الوحدة أو الرقم التسلسلي", es_dept: "القسم", es_type: "نوع المعدة", es_state: "حالة الوحدة",
   es_clear: "مسح البحث", es_start: "اكتب كود الفرع أو اسم / رقم المعدة أو اختار القسم أو النوع علشان تبدأ. النتايج بتظهر من الفروع والأقسام المسموح لك بيها بس.",
@@ -16,6 +19,9 @@ export const arHistory = {
   h_photosHidden: "الصور مش متاحة لحسابك.",
 };
 export const enHistory: Record<keyof typeof arHistory, string> = {
+  qs_title: "Find a unit and see its full history", qs_placeholder: "Branch code or equipment name / number — e.g. DS5, RE-3 or DS5 RE-3",
+  qs_hint: "Type a branch code alone for all its equipment, a unit's name / number, or both. Pick a type to narrow it down, then tap any unit to open its complete history.",
+  qs_anyType: "All types", qs_advanced: "Advanced search", qs_all: "All results", qs_history: "History", qs_error: "Search failed. Try again.",
   es_title: "Equipment search", es_store: "Branch code", es_storeHint: "e.g. DS20 — or part of the branch name",
   es_q: "Equipment name or number", es_qHint: "e.g. RE-3, 3, the unit's name or its serial number", es_dept: "Department", es_type: "Equipment type", es_state: "Unit state",
   es_clear: "Clear search", es_start: "Type a branch code or an equipment name / number, or pick a department or type. You only see branches and departments you have access to.",
