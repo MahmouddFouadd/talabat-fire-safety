@@ -1,0 +1,2 @@
+psql:supabase/ops/37_asset_transfers_rollback.sql:14: ERROR:  ROLLBACK_BLOCKED: units have been moved — export public.asset_transfers, then set app.rollback37_discard = 'yes'
+CONTEXT:  PL/pgSQL function inline_code_block line 4 at RAISE

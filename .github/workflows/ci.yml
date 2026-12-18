@@ -92,3 +92,20 @@ jobs:
           psql -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261217000036_labels_qr.sql
           psql -v ON_ERROR_STOP=1 -q -f tests/sql/99q_labels_tests.sql > /dev/null
           echo "rollback rehearsal 36 passed"
+      - name: Rollback rehearsal for migration 37 (fresh database → blocked while moves are logged → rollback → every older test → re-apply 37 → its tests)
+        env: { PGDATABASE: rollback37 }
+        run: |
+          psql -d postgres -c "create database rollback37"
+          psql -v ON_ERROR_STOP=1 -q -f tests/sql/00_supabase_stub.sql
+          for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$f"; done
+          psql -v ON_ERROR_STOP=1 -q -c "with a as (insert into public.assets(store_code, category, type_code, number) select store_code, 'refrigeration', 'RE', 1 from public.stores order by store_code limit 1 returning id, store_code)
+            insert into public.asset_transfers(asset_id, from_store, to_store, from_number, to_number, reason) select a.id, (select store_code from public.stores order by store_code offset 1 limit 1), a.store_code, 1, 1, 'rehearsal move' from a"
+          if psql -v ON_ERROR_STOP=1 -q -f supabase/ops/37_asset_transfers_rollback.sql 2> rb.err; then echo "rollback should refuse while moves are logged"; exit 1; fi
+          grep -q ROLLBACK_BLOCKED rb.err
+          PGOPTIONS="-c app.rollback37_discard=yes" psql -v ON_ERROR_STOP=1 -q -f supabase/ops/37_asset_transfers_rollback.sql
+          test "$(psql -Atq -c "select to_regclass('public.asset_transfers') is null and to_regprocedure('public.transfer_asset(jsonb)') is null")" = t
+          psql -v ON_ERROR_STOP=1 -q -c "delete from public.assets"
+          for t in tests/sql/[1-9]*.sql; do case "$t" in *99r_*) continue;; esac; psql -v ON_ERROR_STOP=1 -q -f "$t" > /dev/null 2>&1 || { echo "FAILED after rollback: $t"; exit 1; }; done
+          psql -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261218000037_asset_transfers.sql
+          psql -v ON_ERROR_STOP=1 -q -f tests/sql/99r_asset_transfer_tests.sql > /dev/null
+          echo "rollback rehearsal 37 passed"

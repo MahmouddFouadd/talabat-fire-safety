@@ -21,8 +21,8 @@
 |---|---|
 | ✅ COMPLETE AND VERIFIED | 71 (منهم E-04 وE-05: اتقفلوا بدمج #48 وتطبيق Migration 35 على Production) |
 | 🟡 PARTIALLY IMPLEMENTED | 11 |
-| 🔵 IMPLEMENTED BUT NOT VERIFIED | 2 (RTL/LTR لكل الشاشات N-05، وAPK 1.26.0 O-02) |
-| 🔴 MISSING | 10 (منهم **إعادة تصميم الويب N-03 والموبايل N-04** — PR #46 مش جزء منهم) |
+| 🔵 IMPLEMENTED BUT NOT VERIFIED | 3 (G-04 نقل المعدات في PR مفتوح، RTL/LTR لكل الشاشات N-05، وAPK 1.26.0 O-02) |
+| 🔴 MISSING | 9 (منهم **إعادة تصميم الويب N-03 والموبايل N-04** — PR #46 مش جزء منهم) |
 | ⛔ BLOCKED | 1 |
 | 🟣 REQUIRES MY DECISION | 2 |
 | **الإجمالي (A–O، من غير جدول القرارات P)** | **97** |
@@ -121,7 +121,7 @@
 | G-01 | كتالوج معدات يديره الأدمن | ✅ | m31؛ `admin/Catalog.tsx`؛ sql:99k؛ e2e | — | — | — | — | — |
 | G-02 | بيانات الوحدة (اسم، ماركة، موديل، سيريال، تاريخ تركيب، مواصفات) | ✅ | m31؛ `admin/Assets.tsx` | — | — | — | — | — |
 | G-03 | سجل المعدة | ✅ | `maint/AssetHistory.tsx`؛ e2e | — | `can_access_asset_id` | — | — | — |
-| G-04 | نقل معدة بين فروع مع سجل | 🔴 | — | — | — | RPC `transfer_asset` + جدول `asset_transfers` | sql | النقل ما يمسحش التاريخ |
+| G-04 | نقل معدة بين فروع مع سجل | 🔵 | **في PR مفتوح (مش متدمج، ومش متطبّق):** Migration 37 `transfer_asset` + سجل `asset_transfers` append-only؛ زر «نقل لفرع تاني» وسجل النقل في صفحة المعدة؛ sql:99r (25)، e2e | الدمج + DEPLOY بموافقتك | صلاحية `equipment.edit` في الفرعين، والمنع بيغلب؛ مرفوض لو فيه عطل مفتوح | — | sql:99r، e2e | النقل مبيمسحش التاريخ، والـ QR بيفضل شغّال ✔ في الاختبار |
 | G-05 | دمج City Stars في DS72 | ✅ | Script الدمج؛ sql:99g؛ Production مؤكد | — | — | — | — | — |
 | G-06 | RE-14 في DS72: سيبه | ✅ | ما اتلمسش | — | — | — | — | — |
 

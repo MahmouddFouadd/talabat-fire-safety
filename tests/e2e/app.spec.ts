@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { dashViews, login, missingColumns, missingRpc, mockSupabase, permsOverride, removed, resetDashViews, rpcCalls, slowTables, uploads, withDeptSettings, withElectrical, writes } from "./mock";
+import { dashViews, login, missingColumns, missingRpc, missingTables, mockSupabase, permsOverride, removed, resetDashViews, rpcCalls, slowTables, uploads, withDeptSettings, withElectrical, writes } from "./mock";
 
 async function noHorizontalOverflow(page: Page) {
   const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
@@ -1858,3 +1858,45 @@ test("a custom user gets exactly the screens of their permissions (plans, templa
     }
   } finally { delete permsOverride.el; }
 });
+
+test("a unit moves to another branch with a reason; its page shows where it has been (QR id unchanged)", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("./#/asset/a0000004-0000-4000-8000-000000000000");
+  await expect(page.getByTestId("move-history").getByTestId("move-row")).toHaveCount(1);
+  await expect(page.getByTestId("move-history")).toContainText("DS7 → DS5");
+  await expect(page.getByTestId("move-history")).toContainText("moved when DS7 was refitted");
+  await page.getByTestId("move-unit").click();
+  await expect(page.getByTestId("move-to").locator("option[value='DS5']")).toHaveCount(0);       // not its own branch
+  await expect(page.getByTestId("move-save")).toBeDisabled();
+  await page.getByTestId("move-to").selectOption("DS7");
+  await page.getByTestId("move-reason").fill("ab");
+  await expect(page.getByTestId("move-save")).toBeDisabled();                                    // reason: 3 characters at least
+  await page.getByTestId("move-number").fill("7x");
+  await expect(page.getByTestId("move-number")).toHaveValue("7");                                // digits only
+  await page.getByTestId("move-reason").fill("DS7 needs a second fridge");
+  rpcCalls.length = 0;
+  await page.getByTestId("move-save").click();
+  await expect.poll(() => rpcCalls.find((c) => c.fn === "transfer_asset")?.body).toEqual({ p: {
+    asset_id: "a0000004-0000-4000-8000-000000000000", to_store: "DS7", number: 7, reason: "DS7 needs a second fridge" } });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await noHorizontalOverflow(page);
+});
+
+test("before migration 37 the unit page has no move button and no move history (nothing breaks)", async ({ page }) => {
+  missingTables.add("asset_transfers");
+  try {
+    await login(page, "admin");
+    await page.goto("./#/asset/a0000004-0000-4000-8000-000000000000");
+    await expect(page.getByTestId("history-faults")).toBeVisible();
+    await expect(page.getByTestId("move-unit")).toHaveCount(0);
+    await expect(page.getByTestId("move-history")).toHaveCount(0);
+  } finally { missingTables.delete("asset_transfers"); }
+});
+
+test("a branch manager sees where a unit has been but cannot move it", async ({ page }) => {
+  await login(page, "bm");
+  await page.goto("./#/asset/a0000004-0000-4000-8000-000000000000");
+  await expect(page.getByTestId("move-history")).toBeVisible();
+  await expect(page.getByTestId("move-unit")).toHaveCount(0);
+});
+
