@@ -14,14 +14,14 @@
 | 🟣 REQUIRES MY DECISION | محتاج قرار منك قبل التنفيذ |
 
 **الأدلة**: `mNN` = ملف Migration رقم NN في `supabase/migrations/`، `sql:NN` = `tests/sql/NN_*.sql`، `e2e` = `tests/e2e/app.spec.ts` (65 اختبار × 5 أجهزة/متصفحات = 345 تشغيل)، `unit` = vitest (20).
-**نتيجة آخر تشغيل على main (`3d51b2f`)**: SQL 790 فحص ناجح، E2E 390 ناجح (5 أجهزة محليًا؛ CI بيزوّد iPhone وiPad)، CI + Verify production + Android خضرا.
+**نتيجة آخر تشغيل (18 ديسمبر، بعد دمج #53–#56)**: SQL 1045 فحص ناجح محليًا + تجارب الرجوع 34–37؛ E2E على main بعد #56: CI run `50281176772` = 957 ناجح + 2 متخطّيين (PDF على WebKit) على 7 أجهزة منهم iPhone وiPad؛ Verify production run `50284203179` ناجح؛ Production بيخدم `a4bcfcd`.
 
 ## ملخص
 | الحالة | العدد |
 |---|---|
-| ✅ COMPLETE AND VERIFIED | 72 (منهم D-04 وE-04 وE-05: اتقفلوا بدمج #48 وتطبيق Migration 35 على Production) |
+| ✅ COMPLETE AND VERIFIED | 73 (منهم D-04 وE-04 وE-05 بدمج #48 وMigration 35، وG-04 بدمج #55 وتطبيق Migration 37 على Production في 18 ديسمبر) |
 | 🟡 PARTIALLY IMPLEMENTED | 10 |
-| 🔵 IMPLEMENTED BUT NOT VERIFIED | 3 (G-04 نقل المعدات في PR مفتوح، RTL/LTR لكل الشاشات N-05، وAPK 1.26.0 O-02) |
+| 🔵 IMPLEMENTED BUT NOT VERIFIED | 2 (RTL/LTR لكل الشاشات N-05، وAPK 1.26.0 O-02) |
 | 🔴 MISSING | 9 (منهم **إعادة تصميم الويب N-03 والموبايل N-04** — PR #46 مش جزء منهم) |
 | ⛔ BLOCKED | 1 |
 | 🟣 REQUIRES MY DECISION | 2 |
@@ -121,7 +121,7 @@
 | G-01 | كتالوج معدات يديره الأدمن | ✅ | m31؛ `admin/Catalog.tsx`؛ sql:99k؛ e2e | — | — | — | — | — |
 | G-02 | بيانات الوحدة (اسم، ماركة، موديل، سيريال، تاريخ تركيب، مواصفات) | ✅ | m31؛ `admin/Assets.tsx` | — | — | — | — | — |
 | G-03 | سجل المعدة | ✅ | `maint/AssetHistory.tsx`؛ e2e | — | `can_access_asset_id` | — | — | — |
-| G-04 | نقل معدة بين فروع مع سجل | 🔵 | **في PR مفتوح (مش متدمج، ومش متطبّق):** Migration 37 `transfer_asset` + سجل `asset_transfers` append-only + `trg_asset_store_guard` (أي تغيير لفرع الوحدة من غير صف نقل في نفس الـ transaction مرفوض حتى للأدمن، وتغيير كود الفرع مسموح)؛ زر «نقل لفرع تاني» وسجل النقل في صفحة المعدة؛ فورم المعدة مابقاش بيغيّر الفرع؛ sql:99r (53 منها 11 التفاف)، e2e؛ **قرار مفتوح:** رؤية الفرع القديم للتاريخ | الدمج + DEPLOY بموافقتك | صلاحية `equipment.edit` في الفرعين، والمنع بيغلب؛ مرفوض لو فيه عطل مفتوح | — | sql:99r، e2e | النقل مبيمسحش التاريخ، والـ QR بيفضل شغّال ✔ في الاختبار |
+| G-04 | نقل معدة بين فروع مع سجل | ✅ | **متدمج (#55 → `9c0715b`) ومتطبّق على Production** (Migration 37، DEPLOY run `50281928865`، بعد backup run `50281212816`): `transfer_asset` + سجل `asset_transfers` append-only + `trg_asset_store_guard` (أي تغيير لفرع الوحدة من غير صف نقل في نفس الـ transaction مرفوض حتى للأدمن، وتغيير كود الفرع مسموح)؛ زر «نقل لفرع تاني» وسجل النقل في صفحة المعدة؛ فورم المعدة مابقاش بيغيّر الفرع؛ sql:99r (53 منها 11 التفاف)، e2e؛ **قرارك (18 ديسمبر): (أ) زي ما هو** — التاريخ بيتنقل مع الوحدة | — | صلاحية `equipment.edit` في الفرعين، والمنع بيغلب؛ مرفوض لو فيه عطل مفتوح | — | sql:99r، e2e، CI، Production: الجدول والدالة موجودين وanon مرفوض (42501) | النقل مبيمسحش التاريخ، والـ QR بيفضل شغّال ✔ في الاختبار. **مش متجرّب على Production بحساب حقيقي** (مفيش حسابات اختبار) |
 | G-05 | دمج City Stars في DS72 | ✅ | Script الدمج؛ sql:99g؛ Production مؤكد | — | — | — | — | — |
 | G-06 | RE-14 في DS72: سيبه | ✅ | ما اتلمسش | — | — | — | — | — |
 
