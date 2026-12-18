@@ -1,6 +1,10 @@
 # CHANGELOG
 
-## Unreleased — equipment search and complete unit history (needs migration 38; not applied, not deployed)
+## Unreleased — equipment search box on the dashboards (app only; no database change)
+- One search box at the top of the admin dashboard and of every maintenance role's home (branch manager, refrigeration / AC technician, maintenance manager, a custom role with equipment access): type a branch code ("DS5"), a unit's name / number ("RE-3"), both in either order ("DS5 RE-3"), or a branch name; optional type filter. The first 5 matches show at once with their state; a tap opens the unit's complete history; Enter or "All results" continues on the full search page with the same search.
+- Uses the migration 38 search (`search_equipment`), so each user only finds what the database lets them see. Unit tests for how the text is read; E2E for admin, branch manager (scope), refrigeration technician, maintenance manager.
+
+## Unreleased — equipment search and complete unit history (migration 38; applied and deployed 18 Dec, PR #58)
 - Migration 38 (additive, read-only): `search_equipment` (branch code exact / prefix / branch name, unit name / label / number / serial / id, type, department, state; paginated), `asset_overview` and `asset_timeline` (every fault with events, assignee, assigner, close approval, repairs, photos and a recurring flag; maintenance; weekly fridge audits; checklist audits; branch moves — keyset-paginated, filterable by open / resolved / recurring). History joins by `assets.id` only. Access: same predicate as each table's RLS; `equipment.history` per unit. 8 indexes. Rollback script `ops/38`.
 - App: new "Equipment search" screen for every maintenance role; the unit page shows the full timeline with filters and "show older"; falls back to the previous page when 38 is not applied.
 - Label: "Refrigerator temperature" → "Return-air temperature" (درجة حرارة الراجع) in the fridge audit form, its error message and the history.

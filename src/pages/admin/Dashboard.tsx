@@ -4,6 +4,7 @@ import { unitDepts, useDepartments, useScope } from "../../lib/filters";
 import { Shell } from "../../components/Shell";
 import { Field, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
+import { QuickEquipmentSearch } from "../../components/QuickEquipmentSearch";
 import { useDashboard, useStoreStatus, useZones } from "../../lib/api";
 import { useWeekly } from "../../lib/maint";
 import { cleanLayout, useDashViewMutations, useDashViews, useMaintDashboard, type DashView, type Size, type Slot } from "../../lib/dashboard";
@@ -111,6 +112,7 @@ export default function Dashboard() {
   return (
     <Shell title={t("dashboard")} actions={toolbar}>
       {confirmNode}
+      {!draft && <QuickEquipmentSearch />}
       {!draft && (
         <div className="segpills dash-sections" role="tablist" aria-label={t("dashSection")} style={{ marginBottom: 12 }} data-testid="dash-sections">
           {([null, ...sections] as (Section | null)[]).map((s) => (

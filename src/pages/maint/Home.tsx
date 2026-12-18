@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Kpi, Loading } from "../../components/ui";
 import { Icon } from "../../components/icons";
+import { QuickEquipmentSearch } from "../../components/QuickEquipmentSearch";
 import { useSettings, useStores, useZones } from "../../lib/api";
 import { useChecklistAudits } from "../../lib/audits";
 import { useMyTeam } from "../../lib/policies";
@@ -76,6 +77,7 @@ function CustomHome() {
   (assets.data ?? []).filter((a) => a.active).forEach((a) => byStore.set(a.store_code, [...(byStore.get(a.store_code) ?? []), a]));
   return (
     <Shell title={title} actions={can("faults.report") ? <Link className="btn pri" to="/faults/new" data-testid="home-report"><Icon name="bell" size={16} />{t("reportFault")}</Link> : undefined}>
+      {(can("equipment.view") || can("equipment.history")) && <QuickEquipmentSearch />}
       {can("faults.view") && (
         <>
           <div className="grid g4" data-testid="custom-kpis" style={{ marginBottom: 12 }}>
@@ -130,6 +132,7 @@ function ManagerHome() {
   const n = (st: string) => f.filter((x) => x.status === st).length;
   return (
     <Shell title={t("managerHome")}>
+      <QuickEquipmentSearch />
       <div className="grid g4" data-testid="manager-kpis">
         <Kpi dot="info" label={t("pendingCloses")} value={n("pending_close")} onClick={() => nav("/faults?status=pending_close")} />
         <Kpi dot="warn" label={t("pendingReview")} value={settings.data?.mm_can_review_audits === false ? null : (audits.data ?? []).length} onClick={() => nav("/audits?status=submitted")} />
@@ -189,6 +192,7 @@ function RoleHome() {
   return (
     <Shell title={title} actions={role === "branch_manager" ? <Link className="btn pri" to="/faults/new" data-testid="home-report"><Icon name="bell" size={16} />{t("reportFault")}</Link>
       : tech ? <Link className="btn pri" to="/audits/new" data-testid="home-audit"><Icon name="inspections" size={16} />{t("startAudit")}</Link> : undefined}>
+      <QuickEquipmentSearch />
       {tech && weekly.data?.rows.map((r) => (
         <section key={r.discipline} className="card glass" style={{ padding: 14, marginBottom: 12 }} data-testid="my-week">
           <div className="q" style={{ margin: "0 0 6px" }}>{t("myWeek")} <span className="code num">({weekly.data!.week_start} → {weekly.data!.week_end})</span></div>
