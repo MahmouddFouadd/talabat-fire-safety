@@ -33,7 +33,8 @@ export function Modal({ title, onClose, children, wide, footer }: { title: strin
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     ref.current?.querySelector<HTMLElement>("input,select,textarea,button")?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    // Escape closes only the top dialog (a confirmation opened over another dialog must not close both)
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && ref.current && [...document.querySelectorAll(".modal")].pop() === ref.current) onClose(); };
     document.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";
     return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = ""; prev?.focus(); };
@@ -51,20 +52,37 @@ export function Modal({ title, onClose, children, wide, footer }: { title: strin
   );
 }
 
+/** In-app confirmation (never the browser's confirm/prompt): ask(text) → yes/no; askText(text, opts) → the typed text or null.
+ *  Keyboard: the first control is focused, Enter confirms, Escape cancels; focus returns to where it was. */
 export function useConfirm() {
   const { t } = useI18n();
-  const [state, setState] = useState<{ text: string; resolve: (v: boolean) => void; danger?: boolean } | null>(null);
-  const ask = (text: string, danger?: boolean) => new Promise<boolean>((resolve) => setState({ text, resolve, danger }));
+  type State = { text: string; resolve: (v: boolean | string | null) => void; danger?: boolean; input?: { label: string; min: number } };
+  const [state, setState] = useState<State | null>(null);
+  const [value, setValue] = useState("");
+  const ask = (text: string, danger?: boolean) => new Promise<boolean>((resolve) => setState({ text, danger, resolve: (v) => resolve(v === true) }));
+  const askText = (text: string, opts: { label: string; min?: number; danger?: boolean }) => new Promise<string | null>((resolve) => {
+    setValue("");
+    setState({ text, danger: opts.danger, input: { label: opts.label, min: opts.min ?? 1 }, resolve: (v) => resolve(typeof v === "string" ? v : null) });
+  });
+  const close = (v: boolean | string | null) => { state?.resolve(v); setState(null); };
+  const ok = !state?.input || value.trim().length >= state.input.min;
+  const yes = () => { if (ok) close(state?.input ? value.trim() : true); };
   const node = state ? (
-    <Modal title={t("confirm")} onClose={() => { state.resolve(false); setState(null); }}
+    <Modal title={t("confirm")} onClose={() => close(state.input ? null : false)}
       footer={<>
-        <button className="btn" onClick={() => { state.resolve(false); setState(null); }}>{t("cancel")}</button>
-        <button className={`btn ${state.danger ? "wine" : "pri"}`} onClick={() => { state.resolve(true); setState(null); }}>{t("confirm")}</button>
+        <button className="btn" onClick={() => close(state.input ? null : false)} data-testid="confirm-no">{t("cancel")}</button>
+        <button className={`btn ${state.danger ? "wine" : "pri"}`} disabled={!ok} onClick={yes} data-testid="confirm-yes">{t("confirm")}</button>
       </>}>
       <p style={{ margin: 0 }}>{state.text}</p>
+      {state.input && (
+        <Field label={state.input.label}>
+          <input className="input" value={value} maxLength={300} onChange={(e) => setValue(e.target.value)} data-testid="confirm-input"
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); yes(); } }} />
+        </Field>
+      )}
     </Modal>
   ) : null;
-  return { ask, node };
+  return { ask, askText, node };
 }
 
 /** value null = cannot be computed from the records: shown as "—", never as 0 */

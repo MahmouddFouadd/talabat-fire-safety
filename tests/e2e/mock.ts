@@ -376,6 +376,11 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
         const w = fx(fn) as { rows: Row[] }; const me = (fx("staff") as Row[]).find((x) => x.auth_user_id === uid);
         return json(me?.role === "admin" ? w : { ...w, rows: w.rows.filter((r) => r.staff_id === me?.id) });
       }
+      // deleting a branch that has records: the server asks for the typed confirmation first
+      if (fn === "admin_delete_store") {
+        if (me_(uid)?.role !== "admin") return json({ code: "P0001", message: "NOT_AUTHORIZED" }, 400);
+        return json((rpcCalls[rpcCalls.length - 1].body as Row).p_force ? { deleted: true } : { needs_force: true, inspections: 2, issues: 1 });
+      }
       if (fn === "maintenance_due") {
         // same scope rule as the server: stores the user may see, and the user's discipline
         const scope = maintScope(uid); const cat = (rpcCalls[rpcCalls.length - 1].body.p_category as string | null) ?? null;
