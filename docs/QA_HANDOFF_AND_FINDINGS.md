@@ -67,7 +67,7 @@ A screenshot taken right after switching tabs seemed to show the wrong tab highl
 | #53 | `6c38bf6` | Phase-zero audit docs and `scripts/audit/security_audit.sql` (read-only). Documentation only. | all green | Ready. It does not change the UI. Its L-1 finding stays open (QA-009). |
 | #54 | `aee2155` | In-app dialogs instead of native ones, and an update banner. | all green, incl. iPhone 14 Safari and iPad | Ready. It fixes QA-008. Merging deploys the web through Workers Builds. |
 | #55 | see PR | Migration 37: transfer, log, guard. Asset form and docs. | see PR | **Keep open.** QA-004/005/006 are fixed there. QA-007 needs your decision before or after merge (see §5). It needs a merge plus a manual DEPLOY of 37 with your approval. |
-| QA PR (this one) | — | QA-001, QA-002, QA-003 and these three documents. | see PR | Web only, no migration. |
+| #56 (QA PR) | `15ba67b` | QA-001, QA-002, QA-003 and these three documents. | see PR | Web only, no migration. |
 
 Nothing was merged, deployed or migrated in this pass. Production data was not read or written.
 
