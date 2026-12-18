@@ -1,6 +1,7 @@
 # UI QA test matrix
 
-**Source of truth:** `src/App.tsx` (40 `Route` patterns, counting `*`) and `tests/e2e/app.spec.ts` on the QA branch.
+**Source of truth:** `src/App.tsx` (40 `Route` patterns, counting `*`) and `tests/e2e/app.spec.ts` on `main` (`a4bcfcd` and later).
+**Final results:** local 685/685 (5 Chromium projects). CI run `50281176772`: 957 passed + 2 skipped (7 projects incl. iPhone 14 Safari and iPad).
 **Production URL:** https://talabat-maintenan.mafsm1133.workers.dev/
 **Statuses and findings:** `docs/QA_HANDOFF_AND_FINDINGS.md`
 
@@ -90,8 +91,8 @@ Not routes, but covered:
 | tablet-768 | 768×1024 touch | local + CI | PASS | BLOCKED |
 | android-pixel7 | Pixel 7 | local + CI | PASS | BLOCKED |
 | small-360 | 360×740 | local + CI | PASS | BLOCKED |
-| iphone-14-safari | iPhone 14 (WebKit) | **CI only** | see QA PR CI | BLOCKED |
-| ipad-safari | iPad gen 7 (WebKit) | **CI only** | see QA PR CI | BLOCKED |
+| iphone-14-safari | iPhone 14 (WebKit) | **CI only** | PASS (CI run `50281176772`) | BLOCKED |
+| ipad-safari | iPad gen 7 (WebKit) | **CI only** | PASS (CI run `50281176772`) | BLOCKED |
 
 The PDF export test is skipped on WebKit (`page.pdf` is Chromium-only).
 

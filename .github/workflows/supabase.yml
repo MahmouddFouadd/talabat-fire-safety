@@ -104,6 +104,7 @@ jobs:
           echo "$r" | jq -e --arg w "$want" '.[0] | .last_migration == $w
             and (.m34_columns != false) and (.m35_tables != false) and (.m35_leads_off != false)
             and ((.m36_templates // 1) >= 1)
+            and (.m37_objects != false) and (.m37_locked != false)
             and .new_perm_grants == 0 and .rls_on_all_tables == true
             and .definer_without_search_path == 0 and .anon_new_rpcs == 0' > /dev/null \
             || { echo "::error::post-migration checks failed (see the JSON above)"; exit 1; }

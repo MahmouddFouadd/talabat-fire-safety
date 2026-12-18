@@ -8,15 +8,20 @@
 
 > This report replaces the copy produced by an earlier AI QA pass in another environment. That copy said both findings were "FIXED" and that "Remaining open QA findings" were 0.
 >
-> Its fixes were **never pushed to this repository**. Checked against `main` here, both findings were still present. They are now fixed on a branch, and that branch is **not merged**.
+> Its fixes were **never pushed to this repository**. Checked against `main` here, both findings were still present.
+>
+> **Final state (18 Dec):** fixed in #56, merged as `a4bcfcd`, and served by Production.
+> - Production `version.json` = `a4bcfcd`.
+> - The live bundle has `vendor-*.js` (435,386 B) and `index-*.js` (218,938 B).
+> - The live bundle contains the PIN helper text.
 
 ## Result at a glance
 
 | ID | Finding | Severity | Status | Evidence |
 |---|---|---|---|---|
-| QA-001 | The PIN tab keeps the password-mode helper (the configured message even says "username and password"). | Low | FIXED LOCALLY, NOT MERGED | E2E PIN sign-in test asserts the PIN helper in PIN mode and the configured message in password mode. |
-| QA-002 | The entry JS chunk is above 500 kB. | Low | FIXED LOCALLY, NOT MERGED | `main`: `index` 650,461 bytes, with a warning. Branch: `vendor` 435,386 + `index` 215,131, with no warning. |
-| QA-003 | 12 route patterns were never opened by URL in tests. | Medium (coverage) | FIXED LOCALLY, NOT MERGED (Fixture) | "route opens: …" E2E tests, 38 of them, plus a fallback test and a negative test. |
+| QA-001 | The PIN tab keeps the password-mode helper (the configured message even says "username and password"). | Low | FIXED AND DEPLOYED (#56 → `a4bcfcd`) | E2E PIN sign-in test asserts the PIN helper in PIN mode and the configured message in password mode. |
+| QA-002 | The entry JS chunk is above 500 kB. | Low | FIXED AND DEPLOYED (#56 → `a4bcfcd`) | `main`: `index` 650,461 bytes, with a warning. Branch: `vendor` 435,386 + `index` 215,131, with no warning. |
+| QA-003 | 12 route patterns were never opened by URL in tests. | Medium (coverage) | FIXED AND MERGED (Fixture tests, #56) | "route opens: …" E2E tests, 38 of them, plus a fallback test and a negative test. |
 
 The new security and integrity findings from the review of PRs #53, #54 and #55 (QA-004 to QA-010) are in `docs/QA_HANDOFF_AND_FINDINGS.md`.
 
@@ -50,8 +55,10 @@ Each declared route pattern is opened by URL as a role allowed to use it. Each t
 
 All of this runs on every configured viewport.
 
-## Checks run on the QA branch
-`npm run lint`, `npm run typecheck`, unit tests (48), `npm run build`, and the full Playwright Fixture suite on 5 Chromium projects. CI adds iPhone 14 Safari and iPad (WebKit). The results are in the QA PR description.
+## Checks run
+- **Local:** lint, typecheck, unit 48, build, and the full Playwright Fixture suite on 5 Chromium projects. That was **685 / 685** after merging #53–#55 into the QA branch.
+- **CI on the final head `bf294e6`** (run `50281176772`): **957 passed + 2 skipped** on 7 projects, including iPhone 14 Safari and iPad. Android build, test-signed APK/AAB and emulator smoke also passed.
+- **After the merge:** Verify production run `50284203179` passed. It confirms the live site serves `a4bcfcd`, and the page and its script load.
 
 ## Blocked
 - Authenticated Production coverage for all roles and routes: there are no authorized test accounts. No credentials were guessed and no user was created.

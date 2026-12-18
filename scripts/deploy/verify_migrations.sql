@@ -21,6 +21,20 @@ select
     (select count(*) from public.label_templates where active) end                             as m36_templates,
   case when exists (select 1 from applied where version = '20261217000036') then
     (select resolver_url from public.label_settings where id) end                              as m36_resolver,
+  -- 37 moving units: log table, guard on assets, append-only log, RPC; writes only through the RPC, never anon
+  case when exists (select 1 from applied where version = '20261218000037') then
+    to_regclass('public.asset_transfers') is not null
+    and to_regprocedure('public.transfer_asset(jsonb)') is not null
+    and exists (select 1 from pg_trigger where tgname = 'trg_asset_store_guard' and tgrelid = 'public.assets'::regclass and not tgisinternal and tgenabled <> 'D')
+    and exists (select 1 from pg_trigger where tgname = 'trg_append_only' and tgrelid = 'public.asset_transfers'::regclass and not tgisinternal and tgenabled <> 'D') end as m37_objects,
+  case when exists (select 1 from applied where version = '20261218000037') then
+    not has_table_privilege('authenticated', 'public.asset_transfers', 'insert')
+    and not has_table_privilege('authenticated', 'public.asset_transfers', 'update')
+    and not has_table_privilege('authenticated', 'public.asset_transfers', 'delete')
+    and not has_table_privilege('anon', 'public.asset_transfers', 'select')
+    and not has_function_privilege('anon', 'public.transfer_asset(jsonb)', 'execute') end     as m37_locked,
+  case when exists (select 1 from applied where version = '20261218000037') then
+    (select count(*) from public.asset_transfers) end                                          as m37_moves,
   -- nobody gained access: the new permissions are granted to no role and no user
   (select count(*) from public.role_permissions where permission in ('team.manage', 'labels.print', 'labels.templates') and effect = 'allow')
   + (select count(*) from public.staff_permissions where permission in ('team.manage', 'labels.print', 'labels.templates') and effect = 'allow') as new_perm_grants,
@@ -29,5 +43,5 @@ select
   (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosecdef
      and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%'))           as definer_without_search_path,
   (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace
-     and p.proname in ('save_team', 'add_team_member', 'remove_team_member', 'save_label_template', 'archive_label_template', 'set_label_default', 'label_data')
+     and p.proname in ('save_team', 'add_team_member', 'remove_team_member', 'save_label_template', 'archive_label_template', 'set_label_default', 'label_data', 'transfer_asset')
      and has_function_privilege('anon', p.oid, 'execute'))                                    as anon_new_rpcs;
