@@ -59,6 +59,7 @@ A screenshot taken right after switching tabs seemed to show the wrong tab highl
 | QA-008 | Medium (UX) | Native `confirm()` / `prompt()` dialogs on sensitive actions: delete branch, archive label template, close inspection. | **FIXED LOCALLY, NOT MERGED** (PR #54, CI green incl. iPhone/iPad) | `useConfirm().askText` | E2E fails on any native dialog. |
 | QA-009 | Low (security) | `login_email(text)` is callable by anon and returns the username for a known phone number. | **STILL OPEN** | documented in PR #53 (L-1) | `scripts/audit/security_audit.sql` |
 | QA-010 | Info | In PIN mode, the admin-configured public login message is no longer shown; the PIN helper replaces it. | By design in the QA-001 fix; tell the owner | `Login.tsx` | — |
+| QA-011 | Unknown | In CI run `50273401763` (iPad Safari, Fixture), re-opening the role's home page right after sign-in — the same URL the sign-in had just landed on — showed no page title within 5 s for `/admin`, `/tech` and `/m`. The same tests passed on iPhone 14 Safari and on all Chromium projects. No screenshot was kept, so the cause is not known. The route tests now skip that redundant reload, because sign-in already opened the route; they still assert the page. | **NOT VERIFIED** | iPad WebKit only | Needs a check on a real iPad: refresh the home page after signing in. |
 
 ## 3. Open PRs reviewed against this audit
 

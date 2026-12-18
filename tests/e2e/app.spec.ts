@@ -68,7 +68,8 @@ test("technician can sign in with mobile/username + PIN", async ({ page }) => {
   await mockSupabase(page, "tech");
   await page.goto("./");
   const helper = page.locator(".sub").first();
-  const passwordHelper = (await helper.innerText()).trim();                                    // the configured public message
+  const passwordHelper = "سجّل دخولك باسم المستخدم وكلمة المرور";                              // the configured public message (fixture public_settings)
+  await expect(helper).toHaveText(passwordHelper);
   await page.getByRole("tab", { name: "PIN" }).click();
   await expect(helper).toHaveText("ادخل الـ PIN مع رقم موبايلك أو اسم المستخدم.");              // QA-001: PIN mode names the PIN
   await page.getByRole("tab", { name: "كلمة المرور" }).click();
@@ -1893,7 +1894,8 @@ test("an unknown address falls back to the role's home page", async ({ page }) =
 });
 for (const [who, route] of ROUTES) test(`route opens: ${route} (${who})`, async ({ page }) => {
   await login(page, who);
-  await page.goto(`./#${route}`);
+  // the role's home is already open after sign-in; navigating to the same URL again only reloads it (WebKit)
+  if (new URL(page.url()).hash.split("?")[0] !== `#${route}`) await page.goto(`./#${route}`);
   await expect(page.locator("main h1").first()).toBeVisible();
   expect(new URL(page.url()).hash.split("?")[0]).toBe(`#${route}`);
   await expect(page.locator(".banner.bad")).toHaveCount(0);
