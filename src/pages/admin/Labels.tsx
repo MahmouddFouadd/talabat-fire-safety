@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
-import { Empty, ErrorBox, Field, Loading, Modal, useErrorToast, useToast } from "../../components/ui";
+import { Empty, ErrorBox, Field, Loading, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { Qr } from "../../components/Qr";
 import { useStores } from "../../lib/api";
@@ -373,7 +373,7 @@ export default function Labels() {
   const [params, setParams] = useSearchParams();
   const store = params.get("store") ?? "";
   const stores = useStores(); const data = useLabelData(store || null); const tpls = useLabelTemplates(); const defs = useLabelDefaults(); const m = useLabelMutations(); const cat = useCatalog();
-  const toastErr = useErrorToast();
+  const toastErr = useErrorToast(); const confirmBox = useConfirm(); const toast = useToast();
   const [skip, setSkip] = useState<Set<string>>(new Set());
   const [tplId, setTplId] = useState<string>("auto");
   const [design, setDesign] = useState<{ tpl: LabelTemplate; copy?: boolean } | null>(null);
@@ -410,6 +410,7 @@ export default function Labels() {
   return (
     <Shell title={t("labels")} actions={store && shownCount ? <button className="btn pri" onClick={() => window.print()} data-testid="print"><Icon name="report" size={16} />{t("print")} ({nf(shownCount)})</button> : undefined}>
       <style>{`@media print{${pageCss}}`}</style>
+      {confirmBox.node}
       <div className="no-print" style={{ display: "grid", gap: 10, marginBottom: 12, maxWidth: 820 }}>
         <div className="g2">
           <Field label={t("chooseBranch")}>
@@ -428,7 +429,7 @@ export default function Labels() {
               {canDesign && <button className="iconbtn" onClick={() => setDesign({ tpl: editTpl, copy: true })} aria-label={t("lb_duplicate")} data-testid="tpl-duplicate"><Icon name="report" size={16} /></button>}
               {canDesign && <button className="iconbtn" onClick={() => setDesign({ tpl: { ...BUILTIN_TEMPLATE, spec: presetSpec("plate") } })} aria-label={t("lb_new")} data-testid="tpl-new"><Icon name="plus" size={16} /></button>}
               {canDesign && chosen && chosen.id !== "builtin" && !chosen.is_default && <button className="iconbtn" aria-label={t("lb_archive")} data-testid="tpl-archive"
-                onClick={async () => { const r = window.prompt(t("lb_reason")); if (r && r.trim().length >= 3) { try { await m.archive.mutateAsync({ id: chosen.id, reason: r.trim() }); setTplId("auto"); } catch (e) { toastErr(e); } } }}><Icon name="x" size={16} /></button>}
+                onClick={async () => { const r = await confirmBox.askText(`${t("lb_archive")}: ${chosen.name}`, { label: t("lb_reason"), min: 3, danger: true }); if (r) { try { await m.archive.mutateAsync({ id: chosen.id, reason: r }); setTplId("auto"); toast(t("saved"), "ok"); } catch (e) { toastErr(e); } } }}><Icon name="x" size={16} /></button>}
             </div>
           </Field>
         </div>

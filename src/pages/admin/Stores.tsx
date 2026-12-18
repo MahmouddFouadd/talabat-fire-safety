@@ -109,7 +109,7 @@ function StoreForm({ store, base, onClose }: { store: Store | null; base?: { p6_
       } catch (e) { toastErr(e); }
     }
     const status = useStoreStatus(); const zones = useZones(); const staff = useStaff();
-    const save = useSaveStore(); const toastErr = useErrorToast(); const toast = useToast();
+    const save = useSaveStore(); const toastErr = useErrorToast(); const toast = useToast(); const confirmBox = useConfirm();
     const [f, setF] = useState({ store_code: store?.store_code ?? "", name: store?.name ?? "", zone_id: store?.zone_id ?? "", assigned_tech_id: store?.assigned_tech_id ?? "", notes: store?.notes ?? "", flagged: store?.flagged ?? false });
     const [b, setB] = useState({ p6_qty: base?.p6_qty ?? 0, co2_qty: base?.co2_qty ?? 0, fs_qty: base?.fs_qty ?? 0, hc_total: base?.hc_total ?? 0 });
     const [setBase, setSetBase] = useState(!!base || !store);
@@ -130,8 +130,9 @@ function StoreForm({ store, base, onClose }: { store: Store | null; base?: { p6_
     return (
       <Modal title={store ? `${t("editStore")} — ${store.store_code}` : t("addStore")} onClose={onClose} wide
         footer={<>
-          {store && <button className="btn danger" style={{ marginInlineEnd: "auto" }} onClick={() => { if (confirm(`${t("deleteConfirm")} ${store.name} (${store.store_code})؟`)) del(false); }}>{t("delete")}</button>}
+          {store && <button className="btn danger" style={{ marginInlineEnd: "auto" }} onClick={async () => { if (await confirmBox.ask(`${t("deleteConfirm")} ${store.name} (${store.store_code})؟`, true)) del(false); }}>{t("delete")}</button>}
           <button className="btn" onClick={onClose}>{t("cancel")}</button><button className="btn pri" disabled={save.isPending} onClick={submit}>{t("save")}</button></>}>
+        {confirmBox.node}
         {delStep && store && (
           <div className="banner bad" style={{ flexDirection: "column", alignItems: "stretch" }}>
             <span>{t("deleteForce")} ({delStep.inspections} / {delStep.issues})</span>
