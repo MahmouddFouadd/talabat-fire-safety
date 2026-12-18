@@ -2054,8 +2054,8 @@ test("equipment search: by branch code, by name / number, and both together; sam
 });
 
 test("dashboard: one box finds any unit (branch code, name / number, both, branch name, type) and opens its full history", async ({ page }, info) => {
-  await login(page, "admin");
-  await page.goto("./#/admin");
+  await login(page, "admin");                                                            // signing in lands on the dashboard (no second navigation:
+  await expect(page).toHaveURL(/#\/admin$/);                                             // WebKit reloads the app on a goto to the same address)
   const box = page.getByTestId("quick-search");
   await expect(box).toBeVisible();
   // branch code alone → that branch's units (first 5) + a link to all of them
@@ -2100,8 +2100,8 @@ test("dashboard: one box finds any unit (branch code, name / number, both, branc
 });
 
 test("home of the maintenance roles has the same box, limited to what each user may see", async ({ page }) => {
-  await login(page, "bm");
-  await page.goto("./#/m");
+  await login(page, "bm");                                                               // lands on the role's home
+  await expect(page).toHaveURL(/#\/m$/);
   await page.getByTestId("qs-input").fill("re-1");
   await expect(page.getByTestId("qs-row")).toHaveCount(1);
   await expect(page.getByTestId("qs-row")).toContainText("DS5");
@@ -2111,8 +2111,8 @@ test("home of the maintenance roles has the same box, limited to what each user 
 
 for (const who of ["rf", "mm"] as const) {
   test(`the ${who} home shows the equipment box`, async ({ page }) => {
-    await login(page, who);
-    await page.goto("./#/m");
+    await login(page, who);                                                              // lands on the role's home
+    await expect(page).toHaveURL(/#\/m$/);
     await expect(page.getByTestId("quick-search")).toBeVisible();
   });
 }
