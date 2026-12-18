@@ -1,2 +1,0 @@
-ERROR:  TRANSFER_REQUIRED
-CONTEXT:  PL/pgSQL function _asset_store_guard() line 15 at RAISE

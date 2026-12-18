@@ -1,2 +1,0 @@
-psql:supabase/ops/36_labels_qr_rollback.sql:35: ERROR:  ROLLBACK_BLOCKED: saved label templates / defaults / QR address exist — export them, then set app.rollback36_discard = 'yes'
-CONTEXT:  PL/pgSQL function inline_code_block line 14 at RAISE
