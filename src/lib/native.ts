@@ -4,8 +4,15 @@ import { SplashScreen } from "@capacitor/splash-screen";
 import { supabase } from "./supabase";
 
 /** Android shell behaviour: status bar, splash, hardware back button. */
+/** the status bar follows the app's look: white with dark icons, or the dark theme's background with light icons */
+async function paintStatusBar() {
+  const dark = document.documentElement.getAttribute("data-theme") === "dark";
+  try { await StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light }); await StatusBar.setBackgroundColor({ color: dark ? "#0B1220" : "#FFFFFF" }); } catch { /* not supported */ }
+}
+
 export async function initNative() {
-  try { await StatusBar.setStyle({ style: Style.Dark }); await StatusBar.setBackgroundColor({ color: "#12302B" }); } catch { /* not supported */ }
+  await paintStatusBar();
+  window.addEventListener("fs-theme", () => { void paintStatusBar(); });
   SplashScreen.hide().catch(() => undefined);
   // The Android WebView can be frozen in the background, so the token timer misses its slot.
   // Renew the session as soon as the app is back in front instead of on the next failed request.

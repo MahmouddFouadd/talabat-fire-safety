@@ -6,12 +6,13 @@ import { arTeams, enTeams } from "./i18n-teams";
 import { arDepts, enDepts } from "./i18n-depts";
 import { arLabels, enLabels } from "./i18n-labels";
 import { arHistory, enHistory } from "./i18n-history";
+import { arUi, enUi } from "./i18n-ui";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 export type Lang = "ar" | "en";
 
 const ar = {
-  app: "إدارة الصيانة والسلامة", brand: "Talabat Mart",
+  app: "منصة إدارة المرافق والصيانة", brand: "Talabat Mart",
   // auth
   username: "اسم المستخدم", loginId: "رقم الموبايل أو اسم المستخدم", password: "كلمة المرور",
   loginHero: "كل فرع وكل معدة\nتحت المتابعة.", loginSub: "ادخل برقم موبايلك أو اسم المستخدم.", loginSubPin: "ادخل الـ PIN مع رقم موبايلك أو اسم المستخدم.", phoneLoginHint: "رقم الموبايل ده هيستخدمه الشخص في الدخول بدل اسم المستخدم.",
@@ -97,13 +98,14 @@ const ar = {
   ...arDepts,
   ...arLabels,
   ...arHistory,
+  ...arUi,
 };
 
 type Dict = typeof ar;
 export type TKey = keyof Dict;
 
 const en: Dict = {
-  app: "Maintenance & Safety", brand: "Talabat Mart",
+  app: "Talabat Mart Facilities", brand: "Talabat Mart",
   username: "Username", loginId: "Mobile number or username", password: "Password",
   loginHero: "Every store, every unit,\nunder control.", loginSub: "Sign in with your mobile number or username.", loginSubPin: "Sign in with your mobile number or username and your PIN.", phoneLoginHint: "This person can sign in with this mobile number instead of the username.",
   hello: "Hello", pendingShort: "To do",
@@ -174,6 +176,7 @@ const en: Dict = {
   ...enDepts,
   ...enLabels,
   ...enHistory,
+  ...enUi,
 };
 
 const DICTS: Record<Lang, Dict> = { ar, en };

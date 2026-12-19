@@ -1,4 +1,4 @@
-import type { Page, Route } from "@playwright/test";
+import { expect, type Locator, type Page, type Route } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -446,6 +446,22 @@ export async function login(page: Page, who: keyof typeof USERS) {
   await page.getByRole("button", { name: /تسجيل الدخول|Sign in/ }).click();
   // wait until signed in (the role's start page is showing), so a following page.goto cannot race the session save
   await page.locator("main h1").waitFor();
+}
+
+/** tap a control after bringing it to the middle of the screen. Phones have a docked bottom bar; WebKit does not scroll
+ *  an element that is already (partly) on screen, so a button at the end of a form can sit under the bar. A person
+ *  scrolls a little; the test does the same. */
+export async function tap(l: Locator) {
+  await l.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await l.click();
+}
+
+/** switch the interface language from the account sheet (language, appearance, PIN and sign-out live there) */
+export async function setLang(page: Page, lang: "ar" | "en") {
+  await page.getByTestId("account").click();
+  await page.getByRole("dialog").getByRole("button", { name: lang === "en" ? "EN" : "ع", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 }
 
 /** tech_performance: fixed figures for the three cold-chain technicians (the SQL tests check the real counting) */

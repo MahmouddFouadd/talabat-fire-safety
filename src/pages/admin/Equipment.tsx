@@ -86,7 +86,7 @@ export default function Equipment() {
       {stores.isLoading || eq.isLoading ? <Loading /> : stores.error ? <ErrorBox error={stores.error} /> : rows.length === 0 ? <Empty /> : (
         <div className="card glass" style={{ padding: "6px 16px" }}>
           <div className="tw">
-            <table className="t" style={{ minWidth: 300 + cols.length * 96 }}>
+            <table className="t sticky1" style={{ minWidth: 300 + cols.length * 96 }}>
               <thead><tr><th>{t("store")}</th>{cols.map((c) => <th key={c.code} title={name(c.code)} style={{ textAlign: "center" }}><span className="th-eq"><EqIcon code={c.code} icon={c.icon} size={18} /><span>{name(c.code)}</span></span></th>)}<th>{t("date")}</th></tr></thead>
               <tbody>
                 {rows.map((s) => {

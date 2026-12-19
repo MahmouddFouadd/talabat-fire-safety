@@ -1,4 +1,6 @@
 import { createPortal } from "react-dom";
+import { Link } from "react-router-dom";
+import { Icon } from "./icons";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useI18n, type TKey } from "../lib/i18n";
 import { errorText } from "../lib/errors";
@@ -49,6 +51,31 @@ export function Modal({ title, onClose, children, wide, footer }: { title: strin
       </div>
     </div>,
     document.body,
+  );
+}
+
+/** A row's secondary actions behind one "⋯" button: a sheet (bottom sheet on phones) with one full-width line per action.
+ *  Keeps lists readable on small screens; every action stays one tap away and keeps its own label and test id. */
+export type MenuAction = { label: string; onClick?: () => void; to?: string; danger?: boolean; testid?: string };
+export function ActionMenu({ title, actions, testid }: { title: string; actions: (MenuAction | false | null | undefined)[]; testid?: string }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const list = actions.filter((a): a is MenuAction => !!a);
+  if (!list.length) return null;
+  return (
+    <>
+      <button type="button" className="iconbtn menu-btn" onClick={() => setOpen(true)} aria-haspopup="dialog" data-testid={testid}
+        aria-label={`${t("ui_moreActions")} — ${title}`} title={t("ui_moreActions")}><Icon name="dots" size={20} /></button>
+      {open && (
+        <Modal title={title} onClose={() => setOpen(false)}>
+          <div className="acct-sheet">
+            {list.map((a) => a.to
+              ? <Link key={a.label} className={`acct-row ${a.danger ? "danger" : ""}`} to={a.to} data-testid={a.testid} onClick={() => setOpen(false)}><span>{a.label}</span></Link>
+              : <button key={a.label} type="button" className={`acct-row ${a.danger ? "danger" : ""}`} data-testid={a.testid} onClick={() => { setOpen(false); a.onClick?.(); }}><span>{a.label}</span></button>)}
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }
 

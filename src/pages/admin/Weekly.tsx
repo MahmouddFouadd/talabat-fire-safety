@@ -76,7 +76,7 @@ export default function Weekly() {
       {d.rows.some((r) => r.late) && <div className="banner warn">{t("lateCapture")}</div>}
       {groups.length === 0 ? <Empty /> : groups.map((g) => (
         <section key={g.d} className="card glass" style={{ padding: 14, marginBottom: 12 }} data-testid={`weekly-${g.d}`}>
-          <h3 style={{ margin: "0 0 10px", display: "flex", gap: 8, alignItems: "center" }}>
+          <h3 style={{ margin: "0 0 10px", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <Icon name={g.d === "fire" ? "flame" : dept(g.d)?.icon ?? "wrench"} size={18} />{label(g.d, false)}
             {g.d !== "fire" && dept(g.d)?.builtin_role && <Link className="btn" style={{ marginInlineStart: "auto", fontSize: 13 }} to={`/admin/performance?disc=${g.d}`} data-testid={`perf-link-${g.d}`}>{t("techPerformance")}</Link>}
             {g.d === "fire" && /* fire stores belong to one technician each; zone units are shared, so no sum there */

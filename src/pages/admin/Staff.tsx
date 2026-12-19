@@ -1,7 +1,6 @@
-import { Link } from "react-router-dom";
 import { useState } from "react";
 import { Shell } from "../../components/Shell";
-import { Empty, ErrorBox, Field, Loading, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
+import { ActionMenu, Empty, ErrorBox, Field, Loading, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { adminUsers, useInvalidate, useStaff, useStoreStatus, useStores, useZones } from "../../lib/api";
 import { supabase } from "../../lib/supabase";
@@ -60,15 +59,17 @@ export default function Staff() {
                 <td className="mh num">{s.role === "technician" || s.role === "admin" ? nf(stores.data?.filter((x) => x.assigned_tech_id === s.id).length ?? 0) : "—"}</td>
                 <td className="mh">{s.auth_user_id ? <span className="pill p-ok">✓</span> : <span className="pill p-none">{t("noLogin")}</span>} {pins.data?.has(s.id) && <span className="pill p-info">PIN</span>}</td>
                 <td><span className={`pill ${s.active ? "p-ok" : "p-none"}`}>{t(s.active ? "active" : "inactive")}</span></td>
-                <td><div className="flow">
+                <td className="row-acts"><div className="flow">
                   <button className="btn" onClick={() => setEdit(s)}>{t("edit")}</button>
-                  <Link className="btn" to={`/admin/audit?actor=${s.id}`} aria-label={`${t("activity")} — ${s.full_name}`}>{t("activity")}</Link>
-                  {s.role !== "admin" && <Link className="btn" to={`/admin/access?tab=users&staff=${s.id}`} data-testid={`staff-access-${s.id}`}>{t("ac_permissions")}</Link>}
-                  <button className="btn" onClick={() => setLogin({ s, mode: s.auth_user_id ? "reset" : "create" })}>{t(s.auth_user_id ? "resetPassword" : "createLogin")}</button>
-                  {s.auth_user_id && <button className="btn" onClick={() => setPinFor(s)}>{t("pin")}</button>}
-                  {s.auth_user_id && <button className="btn" onClick={() => signOutEverywhere(s)}>{t("signOutAll")}</button>}
-                  {s.id !== me?.id && <button className="btn danger" onClick={() => toggle(s)}>{t(s.active ? "deactivate" : "activate")}</button>}
-                  {s.id !== me?.id && <button className="btn danger" onClick={() => removeUser(s)} aria-label={t("delete")}>{t("delete")}</button>}
+                  <ActionMenu title={s.full_name} testid={`staff-menu-${s.id}`} actions={[
+                    { label: t("activity"), to: `/admin/audit?actor=${s.id}` },
+                    s.role !== "admin" && { label: t("ac_permissions"), to: `/admin/access?tab=users&staff=${s.id}`, testid: `staff-access-${s.id}` },
+                    { label: t(s.auth_user_id ? "resetPassword" : "createLogin"), onClick: () => setLogin({ s, mode: s.auth_user_id ? "reset" : "create" }) },
+                    !!s.auth_user_id && { label: t("pin"), onClick: () => setPinFor(s) },
+                    !!s.auth_user_id && { label: t("signOutAll"), onClick: () => signOutEverywhere(s) },
+                    s.id !== me?.id && { label: t(s.active ? "deactivate" : "activate"), onClick: () => toggle(s), danger: true },
+                    s.id !== me?.id && { label: t("delete"), onClick: () => removeUser(s), danger: true },
+                  ]} />
                 </div></td>
               </tr>))}</tbody>
           </table></div>
