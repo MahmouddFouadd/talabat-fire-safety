@@ -377,7 +377,9 @@ table.t tr.click{cursor:pointer} table.t tr.click:hover td{background:var(--surf
 @media (max-width:900px){
   .app{grid-template-columns:1fr}
   .rail{display:none} .bn-only{display:grid}
-  main.content{padding:12px 14px calc(var(--bnav-h) + 48px + env(safe-area-inset-bottom,0px))}
+  /* room under the last control: the bar itself plus a margin. WebKit on iPhone / iPad can stop scrolling ~108px
+     before the document's end (its layout viewport is taller than the visible one), so the margin covers that too */
+  main.content{padding:12px 14px calc(var(--bnav-h) + 128px + env(safe-area-inset-bottom,0px))}
   /* anything scrolled into view (focus, links, find-in-page) stops above the bottom bar, never under it */
   /* the bar is --bnav-h + 13px tall (padding and border); keep a clear gap above it */
   html{scroll-padding-bottom:calc(var(--bnav-h) + 40px + env(safe-area-inset-bottom,0px))}
