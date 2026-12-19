@@ -14,6 +14,8 @@ export default defineConfig({
     { name: "tablet-768", use: { ...devices["Desktop Chrome"], viewport: { width: 768, height: 1024 }, hasTouch: true } },
     { name: "android-pixel7", use: { ...devices["Pixel 7"] } },
     { name: "small-360", use: { ...devices["Pixel 7"], viewport: { width: 360, height: 740 } } },
+    // the layout gate only: a 320 px wide phone stands in for a 360 px phone with the system text size turned up
+    { name: "small-320", testMatch: /layout\.spec\.ts/, use: { ...devices["Pixel 7"], viewport: { width: 320, height: 700 } } },
     ...(local ? [] : [
       { name: "iphone-14-safari", use: { ...devices["iPhone 14"] } },
       { name: "ipad-safari", use: { ...devices["iPad (gen 7)"] } },

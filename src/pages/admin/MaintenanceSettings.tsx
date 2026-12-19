@@ -459,13 +459,13 @@ function DepartmentsCard() {
       {d.isLoading ? <Loading /> : d.error ? <ErrorBox error={d.error} /> : (
         <div className="rowlist">
           {(d.data ?? []).map((x) => (
-            <div key={x.code} className="rowitem" style={{ padding: "8px 12px", flexWrap: "wrap" }} data-testid={`dept-${x.code}`}>
-              <span style={{ display: "flex", gap: 8, alignItems: "center", minWidth: 0 }}>
-                <Icon name={x.icon} size={16} /><b>{lang === "ar" ? x.name_ar : x.name_en}</b>
+            <div key={x.code} className="rowitem dept-row" data-testid={`dept-${x.code}`}>
+              <span className="dept-main">
+                <span className="dept-name"><Icon name={x.icon} size={16} /><b>{lang === "ar" ? x.name_ar : x.name_en}</b>
+                  {x.builtin && <span className="pill p-none">{t("builtinDept")}</span>}</span>
                 <span className="code">{x.code} · {t(`src_${x.source}` as TKey)}</span>
-                {x.builtin && <span className="pill p-none">{t("builtinDept")}</span>}
               </span>
-              <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              <span className="dept-acts">
                 <label className="check" style={{ margin: 0 }}><input type="checkbox" checked={x.active} onChange={(e) => run(supabase.from("departments").update({ active: e.target.checked }).eq("code", x.code))} aria-label={`${t("active")}: ${x.code}`} />{t("active")}</label>
                 {x.source !== "fire" && <button className="btn sm" onClick={() => setOpen(open === x.code ? null : x.code)} aria-expanded={open === x.code} data-testid={`dept-settings-${x.code}`}>
                   <Icon name="settings" size={14} />{t(open === x.code ? "dept_close" : "dept_open")}</button>}
@@ -510,9 +510,9 @@ function DeptSettings({ d, onSaved }: { d: Department; onSaved: () => void }) {
     if (error) { toastErr(error); return; }
     await inv("departments", "maint-due", "maint-dashboard", "weekly", "zone-techs"); toast(t("saved"), "ok"); onSaved();
   };
-  if (!d.configurable) return <p className="code" style={{ width: "100%", margin: "6px 0 0" }} data-testid={`dept-form-${d.code}`}>{t("dept_needsMigration")}</p>;
+  if (!d.configurable) return <p className="code dept-form" style={{ margin: "6px 0 0" }} data-testid={`dept-form-${d.code}`}>{t("dept_needsMigration")}</p>;
   return (
-    <div style={{ width: "100%", display: "grid", gap: 8, marginTop: 8 }} data-testid={`dept-form-${d.code}`}>
+    <div className="dept-form" data-testid={`dept-form-${d.code}`}>
       <p className="code" style={{ margin: 0 }}>{t("dept_settingsHint")}</p>
       <div className="g2">
         <Field label={t("dept_unitCheck")} hint={t("dept_unitCheckHint")}>

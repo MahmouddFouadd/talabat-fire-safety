@@ -12,7 +12,7 @@ export const arExtra = {
   maintEquipment: "معدات التبريد والتكييف", fridgeEquipment: "معدات التبريد", acEquipment: "التكييفات", zoneTechs: "فنيين المناطق",
   t_RE: "تلاجة تبريد", t_FR: "تلاجة تجميد", t_WC: "غرفة تبريد", t_WF: "غرفة تجميد", t_FRESH: "غرفة فريش", t_AC: "تكييف",
   chooseBranch: "اختار الفرع", regHint: "دوس على الرقم عشان تسجّله للفرع. الرقم المسجّل لونه غامق — دوس عليه للتفاصيل. أقصى رقم 15 لكل نوع.",
-  addAc: "إضافة تكييف", registered: "مسجّل", notRegistered: "مش مسجّل", unitsCount: "عدد المعدات", moveToBranch: "نقل لفرع تاني",
+  addAc: "إضافة تكييف", registered: "مسجّل", notRegistered: "مش مسجّل", unitsCount: "معدات", moveToBranch: "نقل لفرع تاني",
   assetHistoryKept: "تاريخ المعدة بيفضل محفوظ لو اتنقلت أو اتوقفت. المعدة اللي ليها تاريخ مينفعش تتمسح — اوقفها بدل كده.",
   refrigerationTechs: "فنيين التبريد", acTechs: "فنيين التكييف", zoneLimitReached: "الزون وصلت للحد الأقصى لفنيين التبريد. تقدر تغيّر الحد من إعدادات الزون.", maxRfTechs: "أقصى عدد فنيين تبريد", noLimit: "بدون حد", maxShort: "الحد", emptyNoLimit: "سيبها فاضية = بدون حد. مينفعش تقل عن عدد الفنيين المتعيّنين حاليًا.", addTech: "إضافة فني", removeTech: "إزالة",
   noTechs: "مفيش فني متعيّن", assignedZones: "المناطق المتعيّنة لك", noAssignment: "لسه مفيش منطقة متعيّنة لك. كلّم مدير النظام.", noBranch: "حسابك مش مربوط بفرع. كلّم مدير النظام.",

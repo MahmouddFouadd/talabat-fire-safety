@@ -39,6 +39,8 @@ const ADMIN: Item[] = [
   { to: "/admin/notifications", key: "notifMonitor", icon: "bell", sec: "sec_admin" },
   { to: "/admin/audit", key: "audit", icon: "audit", sec: "sec_admin" },
 ];
+/** short names for the phone's bottom bar (the full name stays the button's accessible name) */
+const SHORT: Partial<Record<TKey, TKey>> = { dashboard: "ui_home", issues: "ui_fireIssues", managerHome: "ui_home", w_maintDue: "ui_due", techPerformance: "ui_perf" };
 /** the four admin items on the phone's bottom bar; everything else is under "More" */
 const ADMIN_MOBILE = ["/admin", "/admin/stores", "/admin/issues", "/faults"];
 const TECH: Item[] = [
@@ -78,26 +80,62 @@ function maintNav(role: Role, can: (p: string) => boolean): Item[] {
 }
 
 export function useTheme() {
+  // light is the default look; dark only when the user picks it on this device
   const [theme, setTheme] = useState<string>(() => localStorage.getItem("fs-theme") || "");
   useEffect(() => {
     if (theme) document.documentElement.setAttribute("data-theme", theme); else document.documentElement.removeAttribute("data-theme");
     localStorage.setItem("fs-theme", theme);
+    window.dispatchEvent(new Event("fs-theme"));
   }, [theme]);
-  const isDark = theme ? theme === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const isDark = theme === "dark";
   return { isDark, toggle: () => setTheme(isDark ? "light" : "dark") };
 }
 
-export function Tools() {
+export function LangSeg() {
   const { lang, setLang, t } = useI18n();
+  return (
+    <div className="seg" role="group" aria-label={t("language")}>
+      <button aria-pressed={lang === "ar"} onClick={() => setLang("ar")}>ع</button>
+      <button aria-pressed={lang === "en"} onClick={() => setLang("en")}>EN</button>
+    </div>
+  );
+}
+
+export function Tools() {
+  const { t } = useI18n();
   const { isDark, toggle } = useTheme();
   return (
     <>
-      <div className="seg" role="group" aria-label={t("language")}>
-        <button aria-pressed={lang === "ar"} onClick={() => setLang("ar")}>ع</button>
-        <button aria-pressed={lang === "en"} onClick={() => setLang("en")}>EN</button>
-      </div>
+      <LangSeg />
       <button className="iconbtn" onClick={toggle} aria-label={t("theme")}><Icon name={isDark ? "sun" : "moon"} size={18} /></button>
     </>
+  );
+}
+
+/** the account sheet: who is signed in, language, appearance, quick PIN, sign out and the build */
+function AccountSheet({ onClose, onPin }: { onClose: () => void; onPin: () => void }) {
+  const { t } = useI18n();
+  const { staff, signOut } = useAuth();
+  const { isDark, toggle } = useTheme();
+  return (
+    <Modal title={t("ui_account")} onClose={onClose}>
+      <div className="acct-sheet">
+        <div className="acct-who">
+          <div className="av">{(staff?.full_name ?? "?").slice(0, 2).toUpperCase()}</div>
+          <div style={{ minWidth: 0 }}>
+            <b className="ellip">{staff?.full_name}</b>
+            <span className="code">{staff ? t(`role_${staff.role}` as TKey) : ""}</span>
+          </div>
+        </div>
+        <div className="acct-row"><span>{t("language")}</span><LangSeg /></div>
+        <button className="acct-row" role="switch" aria-checked={isDark} onClick={toggle} data-testid="theme-toggle">
+          <span><Icon name={isDark ? "sun" : "moon"} size={18} />{t("ui_darkMode")}</span><i className="switch" aria-hidden="true" />
+        </button>
+        <button className="acct-row" onClick={() => { onClose(); onPin(); }}><span><Icon name="key" size={18} />{t("pinTitle")}</span></button>
+        <button className="acct-row danger" onClick={signOut} data-testid="sign-out"><span><Icon name="logout" size={18} />{t("signOut")}</span></button>
+        <span className="code acct-build" title={BUILD.built_at}>{t("ui_version")} · {buildLabel()}</span>
+      </div>
+    </Modal>
   );
 }
 
@@ -125,8 +163,10 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
   const nav = useNavigate();
   const [more, setMore] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
-  const mobileMain = isAdmin ? ADMIN_MOBILE.map((to) => items.find((i) => i.to === to)!).filter(Boolean) : items;
-  const moreItems = isAdmin ? items.filter((i) => !ADMIN_MOBILE.includes(i.to)) : [];
+  const [acct, setAcct] = useState(false);
+  // the phone's bottom bar holds at most five places: four and "More" when a role has more screens than that
+  const mobileMain = isAdmin ? ADMIN_MOBILE.map((to) => items.find((i) => i.to === to)!).filter(Boolean) : items.length <= 5 ? items : items.slice(0, 4);
+  const moreItems = items.filter((i) => !mobileMain.includes(i));
   const disc = roleDiscipline(staff?.role);
   useEffect(() => {
     if (disc === "all") document.documentElement.removeAttribute("data-disc"); else document.documentElement.setAttribute("data-disc", disc);
@@ -179,40 +219,43 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
       </aside>
 
       <main className="content">
-        <div className="top">
-          <h1>{title}</h1>
-          {staff && disc !== "all" && <span className="disc-chip bn-only" data-testid="disc-chip-m"><Icon name={DISC_ICON[disc]} size={14} />{t(DISC_LABEL[disc])}</span>}
-          <div className="tools">
-            {actions}
+        <header className="top">
+          <div className="top-title">
+            <h1>{title}</h1>
+            {staff && disc !== "all" && <span className="disc-chip bn-only" data-testid="disc-chip-m"><Icon name={DISC_ICON[disc]} size={14} />{t(DISC_LABEL[disc])}</span>}
+          </div>
+          {actions && <div className="top-actions">{actions}</div>}
+          <div className="top-icons">
             {inboxOn && (
               <button className="iconbtn" style={{ position: "relative" }} onClick={() => nav("/inbox")} data-testid="bell"
                 aria-label={`${t("notifications")}${unread ? ` (${unread})` : ""}`} title={t("notifications")}>
                 <Icon name="bell" size={18} />{unread > 0 && <span className="bell-dot num">{unread > 99 ? "99+" : unread}</span>}
               </button>
             )}
-            <Tools />
-            <button className="iconbtn" onClick={() => setPinOpen(true)} aria-label={t("pinTitle")} title={t("pinTitle")}><Icon name="key" size={18} /></button>
-            <button className="iconbtn bn-only" onClick={signOut} aria-label={t("signOut")}><Icon name="logout" size={18} /></button>
+            <button className="iconbtn acct-btn" onClick={() => setAcct(true)} data-testid="account" aria-label={t("ui_account")} title={t("ui_account")}>
+              <span className="av">{(staff?.full_name ?? "?").slice(0, 2).toUpperCase()}</span>
+            </button>
           </div>
-        </div>
+        </header>
         {children}
       </main>
 
-      <nav className="bnav glass" aria-label="Main navigation">
+      <nav className="bnav" aria-label="Main navigation">
         {mobileMain.map((i) => (
           <button key={i.to} className={isActive(i.to) ? "active" : ""} onClick={() => nav(i.to)} aria-current={isActive(i.to) ? "page" : undefined} aria-label={t(i.key)} title={t(i.key)}>
-            <div className="bub"><Icon name={i.icon} /></div><span>{t(i.key)}</span>
+            <span className="bub"><Icon name={i.icon} size={22} /></span><span className="lbl" aria-hidden="true">{t(SHORT[i.key] ?? i.key)}</span>
             {i.key === "issues" && openIssues > 0 && <b className="cnt num">{openIssues}</b>}
             {i.key === "notifications" && unread > 0 && <b className="cnt num">{unread}</b>}
           </button>
         ))}
-        {isAdmin && (
-          <button className={moreItems.some((i) => isActive(i.to)) ? "active" : ""} onClick={() => setMore(true)} aria-label={t("more")} title={t("more")}>
-            <div className="bub"><Icon name="more" /></div><span>{t("more")}</span>
+        {moreItems.length > 0 && (
+          <button className={moreItems.some((i) => isActive(i.to)) ? "active" : ""} onClick={() => setMore(true)} aria-label={t("more")} title={t("more")} data-testid="bnav-more">
+            <span className="bub"><Icon name="more" size={22} /></span><span className="lbl" aria-hidden="true">{t("more")}</span>
           </button>
         )}
       </nav>
 
+      {acct && <AccountSheet onClose={() => setAcct(false)} onPin={() => setPinOpen(true)} />}
       {pinOpen && <PinDialog onClose={() => setPinOpen(false)} />}
       {more && (
         <Modal title={t("more")} onClose={() => setMore(false)}>

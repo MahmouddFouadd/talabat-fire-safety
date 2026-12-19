@@ -1,10 +1,11 @@
+import { ROUTES } from "./routes";
 import { test, expect, type Page } from "@playwright/test";
 import jsQR from "jsqr";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { dashViews, login, missingColumns, missingRpc, missingTables, mockSupabase, permsOverride, removed, resetDashViews, rpcCalls, slowTables, uploads, withDeptSettings, withElectrical, writes } from "./mock";
+import { dashViews, login, setLang, missingColumns, missingRpc, missingTables, mockSupabase, permsOverride, removed, resetDashViews, rpcCalls, slowTables, uploads, withDeptSettings, withElectrical, writes } from "./mock";
 
 async function noHorizontalOverflow(page: Page) {
   const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
@@ -34,7 +35,7 @@ test("language switch flips direction and keeps the page", async ({ page }) => {
   await login(page, "admin");
   await page.goto("./#/admin/stores");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  await page.getByRole("button", { name: "EN" }).first().click();
+  await setLang(page, "en");
   await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
   await expect(page.locator("main h1")).toContainText("Stores");
   await expect(page).toHaveURL(/#\/admin\/stores/);
@@ -1086,12 +1087,12 @@ test("one platform design: neutral login, admin menu grouped by area, accent fol
   await expect(hero).toContainText("كل فرع وكل معدة");
   await expect(hero).toContainText("السلامة من الحريق · التبريد · التكييف");
   await expect(hero).not.toContainText("فحص أسبوعي");
-  await expect(page).toHaveTitle(/Maintenance/);
+  await expect(page).toHaveTitle(/Talabat Mart Facilities/);
 
   await login(page, "admin");
   const rail = page.locator("aside.rail");
   await expect(rail.locator(".nav-sec")).toHaveText(["عام", "السلامة من الحريق", "التبريد والتكييف", "الإدارة"]);
-  await expect(rail).toContainText("إدارة الصيانة والسلامة");
+  await expect(rail).toContainText("منصة إدارة المرافق والصيانة");
   expect(await page.evaluate(() => document.documentElement.getAttribute("data-disc"))).toBeNull();
   await expect(page.getByTestId("disc-chip")).toHaveCount(0);
   // every dashboard card says which area it reports on
@@ -1107,7 +1108,7 @@ for (const [who, disc, label] of [["tech", "fire", "السلامة من الحر
     await expect(page.getByTestId("disc-chip")).toHaveText(label);
     await expect(page.locator('[data-testid^="disc-chip"]:visible')).toHaveCount(1);              // side menu on desktop, under the title on phones
     const accent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim());
-    expect(accent).toBe(disc === "refrigeration" ? "#1C8DD6" : disc === "ac" ? "#0E9F8E" : "#F15A24");
+    expect(accent).toBe(disc === "refrigeration" ? "#1C8DD6" : disc === "ac" ? "#0E9F8E" : "#FF5A00");
   });
 }
 
@@ -1895,18 +1896,7 @@ test("a custom user gets exactly the screens of their permissions (plans, templa
 /* QA route coverage: every declared route pattern is opened by URL as a role allowed to use it (Fixture data,
    not Production). Each must stay on its URL (no redirect to the role's home), show its page title, show no error
    banner and not scroll sideways. */
-const ROUTES: [keyof typeof import("./mock").USERS, string][] = [
-  ["admin", "/admin"], ["admin", "/admin/stores"], ["admin", "/admin/equipment"], ["admin", "/admin/issues"], ["admin", "/admin/inspections"],
-  ["admin", "/admin/reports"], ["admin", "/admin/zones"], ["admin", "/admin/staff"], ["admin", "/admin/settings"], ["admin", "/admin/audit"],
-  ["admin", "/admin/assets"], ["admin", "/admin/weekly"], ["admin", "/admin/performance"], ["admin", "/teams"], ["admin", "/admin/due"],
-  ["admin", "/admin/labels"], ["admin", "/admin/notifications"], ["admin", "/admin/branch/DS5"],
-  ["admin", "/admin/zone/716574a7-a41d-48c0-8de4-a7515c5f4ccc"], ["admin", "/admin/audit-templates"], ["admin", "/admin/maintenance-settings"],
-  ["admin", "/admin/access"], ["admin", "/plans"], ["admin", "/due"], ["admin", "/performance"],
-  ["admin", "/asset/a0000004-0000-4000-8000-000000000000"], ["admin", "/service/a0000004-0000-4000-8000-000000000000"],
-  ["admin", "/audits"], ["admin", "/audits/new"], ["admin", "/audits/ca000001-0000-4000-8000-000000000000"],
-  ["tech", "/tech"], ["tech", "/tech/history"], ["tech", "/tech/inspect/DS4"], ["tech", "/inbox"],
-  ["rf", "/m"], ["rf", "/faults"], ["rf", "/faults/f00000e1-0000-4000-8000-000000000000"], ["bm", "/faults/new"],
-];
+
 test("a fire technician opening a branch that is not theirs gets a clear message, not the form", async ({ page }) => {
   await login(page, "tech");
   await page.goto("./#/tech/inspect/DS5");
