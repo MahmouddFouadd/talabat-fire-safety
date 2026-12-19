@@ -107,6 +107,11 @@ jobs:
           [[ "$cert" =~ ^[0-9A-F]{64}$ ]] || { echo "::error::Could not read the expected signing certificate"; exit 1; }
           echo "Expected signing certificate SHA-256: $cert"
           echo "ANDROID_CERT_SHA256=$cert" >> "$GITHUB_ENV"
+          EXPECTED_ANDROID_CERT_SHA256="A61F1896C8CB226FCB3595F57989847FAE4304B0D45D2CF0CE2631CD935BE059"
+          if [[ "$cert" != "$EXPECTED_ANDROID_CERT_SHA256" ]]; then
+            echo "::error::Signing certificate does not match v1.26.0"
+            exit 1
+          fi
 
       - name: Build signed release APK and AAB
         working-directory: android
