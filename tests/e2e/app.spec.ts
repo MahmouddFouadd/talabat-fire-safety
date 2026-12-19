@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { dashViews, login, setLang, missingColumns, missingRpc, missingTables, mockSupabase, permsOverride, removed, resetDashViews, rpcCalls, slowTables, uploads, withDeptSettings, withElectrical, writes } from "./mock";
+import { dashViews, login, setLang, tap, missingColumns, missingRpc, missingTables, mockSupabase, permsOverride, removed, resetDashViews, rpcCalls, slowTables, uploads, withDeptSettings, withElectrical, writes } from "./mock";
 
 async function noHorizontalOverflow(page: Page) {
   const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
@@ -51,14 +51,14 @@ test("technician sees only own stores and can complete an inspection", async ({ 
   // break the tally → cannot advance
   await page.locator(".counter").first().getByRole("button", { name: "−" }).click();
   await expect(page.locator(".tally.bad")).toBeVisible();
-  await page.getByRole("button", { name: "التالي" }).click();
+  await tap(page.getByRole("button", { name: "التالي" }));
   await expect(page.getByRole("alert")).toBeVisible();
   // mark one as damaged → valid again
   await page.locator(".counter").nth(1).getByRole("button", { name: "+" }).click();
   await expect(page.locator(".tally.ok")).toBeVisible();
   await page.screenshot({ path: `test-results/shots/${info.project.name}-tech-step1.png` });
   // built-in steps + any custom equipment assigned to the store, until the review step
-  for (let i = 0; i < 12 && !(await page.getByRole("button", { name: "إرسال الفحص" }).isVisible()); i++) await page.getByRole("button", { name: "التالي" }).click();
+  for (let i = 0; i < 12 && !(await page.getByRole("button", { name: "إرسال الفحص" }).isVisible()); i++) await tap(page.getByRole("button", { name: "التالي" }));
   await expect(page.getByText("أعطال هتتفتح تلقائياً")).toBeVisible();
   await noHorizontalOverflow(page);
   await page.getByRole("button", { name: "إرسال الفحص" }).click();
@@ -115,7 +115,7 @@ test("fire technician: notifications inbox; an issue update opens the branch", a
 test("custom equipment added by the admin appears as an inspection step", async ({ page }) => {
   await login(page, "tech");
   await page.getByRole("button", { name: /ابدأ الفحص|كمّل المسودة/ }).first().click();
-  for (let i = 0; i < 12 && !(await page.getByRole("heading", { name: "كشافات الطوارئ" }).isVisible()); i++) await page.getByRole("button", { name: "التالي" }).click();
+  for (let i = 0; i < 12 && !(await page.getByRole("heading", { name: "كشافات الطوارئ" }).isVisible()); i++) await tap(page.getByRole("button", { name: "التالي" }));
   await expect(page.getByRole("heading", { name: "كشافات الطوارئ" })).toBeVisible();
   await expect(page.getByText("المجموع مظبوط (3)")).toBeVisible();
 });
@@ -123,7 +123,7 @@ test("custom equipment added by the admin appears as an inspection step", async 
 test("fire alarm: overall status is calculated and a faulty item needs its own comment", async ({ page }, info) => {
   await login(page, "tech");
   await page.getByRole("button", { name: /ابدأ الفحص|كمّل المسودة/ }).first().click();
-  for (let i = 0; i < 12 && !(await page.getByRole("heading", { name: "نظام إنذار الحريق" }).isVisible()); i++) await page.getByRole("button", { name: "التالي" }).click();
+  for (let i = 0; i < 12 && !(await page.getByRole("heading", { name: "نظام إنذار الحريق" }).isVisible()); i++) await tap(page.getByRole("button", { name: "التالي" }));
   // no manual "overall status" choice any more
   await expect(page.getByRole("radiogroup", { name: "الحالة العامة للنظام" })).toHaveCount(0);
   await expect(page.getByTestId("al-overall")).toHaveText("يعمل بشكل طبيعي");
@@ -131,7 +131,7 @@ test("fire alarm: overall status is calculated and a faulty item needs its own c
   await page.getByRole("radiogroup", { name: "أجهزة الإنذار الصوتي" }).getByRole("radio", { name: "خلل" }).click();
   await expect(page.getByTestId("al-overall")).toHaveText("يوجد عطل");
   await expect(page.getByTestId("al-sounders-rmk")).toBeVisible();
-  await page.getByRole("button", { name: "التالي" }).click();
+  await tap(page.getByRole("button", { name: "التالي" }));
   await expect(page.getByRole("alert")).toContainText("اكتب تعليق");
   await noHorizontalOverflow(page);
   await page.screenshot({ path: `test-results/shots/${info.project.name}-tech-alarm.png` });
@@ -142,8 +142,8 @@ test("fire alarm: overall status is calculated and a faulty item needs its own c
   // faulty again, with comment → can continue and submit
   await page.getByRole("radiogroup", { name: "أجهزة الإنذار الصوتي" }).getByRole("radio", { name: "خلل" }).click();
   await page.getByTestId("al-sounders-rmk").fill("الجرس في المخزن مش بيضرب");
-  await page.getByRole("button", { name: "التالي" }).click();
-  for (let i = 0; i < 12 && !(await page.getByRole("button", { name: "إرسال الفحص" }).isVisible()); i++) await page.getByRole("button", { name: "التالي" }).click();
+  await tap(page.getByRole("button", { name: "التالي" }));
+  for (let i = 0; i < 12 && !(await page.getByRole("button", { name: "إرسال الفحص" }).isVisible()); i++) await tap(page.getByRole("button", { name: "التالي" }));
   rpcCalls.length = 0;
   await page.getByRole("button", { name: "إرسال الفحص" }).click();
   await expect(page.getByText("INS-TEST-0001")).toBeVisible();
@@ -406,7 +406,7 @@ test("refrigeration technician audits a unit with the sheet's readings and photo
   await expect(page).toHaveURL(/#\/service\/a0000001/);
   const f = page.getByTestId("audit-form");
   rpcCalls.length = 0;
-  await page.getByTestId("audit-save").click();
+  await tap(page.getByTestId("audit-save"));
   await expect(f.getByText("اختار الحالة.")).toBeVisible();
   expect(rpcCalls.find((c) => c.fn === "submit_asset_audit")).toBeUndefined();
   await f.getByRole("button", { name: "بها مشكلة" }).click();
@@ -417,13 +417,13 @@ test("refrigeration technician audits a unit with the sheet's readings and photo
   await page.getByTestId("audit-digital-photo-input").setInputFiles(JPEG);
   await page.getByTestId("audit-cleaning").fill("تنظيف المكثف");
   await page.getByTestId("audit-cleaning-photo-input").setInputFiles(JPEG);
-  await page.getByTestId("audit-save").click();
+  await tap(page.getByTestId("audit-save"));
   await expect(f.getByText("مطلوب صورتين.")).toBeVisible();                             // cleaning needs two photos
   await page.getByTestId("audit-cleaning-photo-input").setInputFiles({ ...JPEG, name: "c2.jpg" });
   await noHorizontalOverflow(page);
   await page.screenshot({ path: `test-results/shots/${info.project.name}-rf-audit.png`, fullPage: true });
   uploads.length = 0;
-  await page.getByTestId("audit-save").click();
+  await tap(page.getByTestId("audit-save"));
   await expect.poll(() => rpcCalls.find((c) => c.fn === "submit_asset_audit")?.body).toBeTruthy();
   const p = rpcCalls.find((c) => c.fn === "submit_asset_audit")!.body.p as Record<string, unknown>;
   expect(p).toMatchObject({ asset_id: "a0000001-0000-4000-8000-000000000000", condition: "problem", notes: "الكاوتش مقطوع", temp_reading: "6°C", digital_reading: "5.9", cleaning_notes: "تنظيف المكثف" });
@@ -1050,7 +1050,7 @@ test("refrigeration technician dashboard: zone faults and due units, each opens 
   await expect(units).toContainText("RE-1");
   await noHorizontalOverflow(page);
   await page.screenshot({ path: `test-results/shots/${info.project.name}-rf-dashboard.png`, fullPage: true });
-  await units.first().click();                                                                  // straight to the audit form of that unit
+  await tap(units.first());                                                                  // straight to the audit form of that unit
   await expect(page).toHaveURL(/#\/service\/a0000001/);
   await page.goBack();
   await expect(units).toHaveCount(1);                                                          // filter kept
@@ -1291,17 +1291,17 @@ test("refrigeration technician starts an audit at any time: branch → unit → 
   const ed = page.getByTestId("audit-editor");
   await expect(ed).toBeVisible();
   rpcCalls.length = 0;
-  await page.getByTestId("audit-submit").click();                                   // nothing answered yet
+  await tap(page.getByTestId("audit-submit"));                                   // nothing answered yet
   await expect(ed.getByText("البند ده مطلوب.").first()).toBeVisible();
   expect(rpcCalls.find((c) => c.fn === "save_checklist_audit")).toBeUndefined();
   await page.getByTestId("audit-item-1").getByRole("textbox").first().fill("6.5");
   await page.getByTestId("audit-item-2").getByRole("radio", { name: "فيه مشكلة" }).click();
   await page.getByTestId("audit-item-3").getByRole("radio", { name: "سليم" }).click();
   await page.getByTestId("audit-item-4").getByRole("radio", { name: "سليم" }).click();
-  await page.getByTestId("audit-submit").click();
+  await tap(page.getByTestId("audit-submit"));
   await expect(page.getByTestId("audit-item-2").getByText("اكتب ملاحظة لأن البند فيه مشكلة.")).toBeVisible();
   await page.getByTestId("audit-item-2").getByRole("textbox").first().fill("الكاوتش مقطوع");
-  await page.getByTestId("audit-submit").click();
+  await tap(page.getByTestId("audit-submit"));
   await expect(page.getByTestId("audit-item-2").getByText("الصورة مطلوبة للبند ده.")).toBeVisible();   // photo on a problem
   await page.getByTestId("audit-photo-2-input").setInputFiles(JPEG);
   await page.getByTestId("audit-photo-4-input").setInputFiles({ ...JPEG, name: "g.jpg" });
@@ -1309,7 +1309,7 @@ test("refrigeration technician starts an audit at any time: branch → unit → 
   await noHorizontalOverflow(page);
   await page.screenshot({ path: `test-results/shots/${info.project.name}-rf-checklist-audit.png`, fullPage: true });
   uploads.length = 0;
-  await page.getByTestId("audit-submit").click();
+  await tap(page.getByTestId("audit-submit"));
   await expect.poll(() => rpcCalls.find((c) => c.fn === "save_checklist_audit")?.body).toBeTruthy();
   const p = rpcCalls.find((c) => c.fn === "save_checklist_audit")!.body.p as { asset_id: string; submit: boolean; create_fault: boolean; template_id: string;
     answers: { value: string | null; note: string | null; photos: string[] }[] };
