@@ -36,6 +36,7 @@ export function useEq() {
   const types = useEquipmentTypes();
   const find = (code: string) => types.data?.find((x) => x.code === code);
   return {
+    query: types,
     types: types.data ?? [],
     name: (code: string) => { const x = find(code); return x ? (lang === "ar" ? x.name_ar : x.name_en) : t(`eq_${code}` as TKey); },
     icon: (code: string) => find(code)?.icon ?? code,

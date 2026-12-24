@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { dashViews, login, setLang, tap, missingColumns, missingRpc, missingTables, mockSupabase, myFireIssues, permsOverride, removed, resetDashViews, rpcCalls, slowTables, uploads, withDeptSettings, withElectrical, writes } from "./mock";
+import { DB, dashViews, login, setLang, tap, missingColumns, missingRpc, missingTables, mockSupabase, myFireIssues, permsOverride, removed, resetDashViews, rpcCalls, slowTables, uploads, withDeptSettings, withElectrical, writes } from "./mock";
 
 async function noHorizontalOverflow(page: Page) {
   const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
@@ -2280,7 +2280,7 @@ test("signing in after a long break works the first time", async ({ page }) => {
 });
 test("opened without a server: retry or sign out, and sign out really reaches the login screen", async ({ page }) => {
   await login(page, "tech");
-  await page.route(/supabase\.co\//, (r) => r.abort());
+  await page.route(DB, (r) => r.abort());
   await page.reload();
   await expect(page.getByTestId("start-failed")).toBeVisible({ timeout: 20_000 });                 // the client repeats a read for some seconds first
   await page.getByTestId("start-failed").locator(".btn:not(.pri)").click();
@@ -2291,11 +2291,11 @@ test("opened without a server and with an old token: still not shown as signed o
   test.skip(info.project.name !== "desktop-1440", "waits for the 30 s renewal attempts of supabase-js; the same code on every size");
   test.setTimeout(120_000);
   await login(page, "tech");
-  await page.route(/supabase\.co\//, (r) => r.abort());
+  await page.route(DB, (r) => r.abort());
   const expire = () => page.evaluate(() => { const s = JSON.parse(localStorage.getItem("fs-auth")!); s.expires_at = Math.floor(Date.now() / 1000) - 60; localStorage.setItem("fs-auth", JSON.stringify(s)); });
   await expire(); await page.reload();
   await expect(page.getByTestId("start-failed")).toBeVisible({ timeout: 60_000 });
-  await page.unroute(/supabase\.co\//); await mockSupabase(page, "tech");
+  await page.unroute(DB); await mockSupabase(page, "tech");
   await page.getByTestId("start-failed").locator(".btn.pri").click();
   await expect(page.locator("main h1")).toBeVisible({ timeout: 20_000 });
 });

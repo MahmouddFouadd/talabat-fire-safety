@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
-import { ErrorBox, Loading } from "../../components/ui";
+import { Loaded, Loading } from "../../components/ui";
 import { useEquipmentTypes, useInvalidate, useSettings, useStoreEquipment, useStoreItems, useStoreStatus } from "../../lib/api";
 import { latinDigits, useAuth } from "../../lib/auth";
 import { useI18n, type TKey } from "../../lib/i18n";
@@ -80,8 +80,9 @@ export default function Inspect() {
   useEffect(() => { if (p && staff && !result) drafts.save({ payload: p, step, owner: staff.id, updatedAt: Date.now() }); }, [p, step]);
 
   if (st.isLoading || eq.isLoading || types.isLoading) return <Shell title={t("startInspection")}><Loading /></Shell>;
-  if (st.error) return <Shell title={t("startInspection")}><ErrorBox error={st.error} /></Shell>;
+  if (!st.data) return <Shell title={t("startInspection")}><Loaded of={[st]}>{() => null}</Loaded></Shell>;
   if (!store) return <Shell title={t("startInspection")}><div className="banner bad">{errorText(new Error("STORE_NOT_FOUND"), lang)}</div></Shell>;
+  if (!eq.data || !types.data || !storeItems.data) return <Shell title={store.name}><Loaded of={[eq, types, storeItems]}>{() => null}</Loaded></Shell>;
   if (!base) return <Shell title={store.name}><div className="banner bad">{t("noBaseTech")}</div></Shell>;
   if (!p) return <Shell title={store.name}><Loading /></Shell>;
 

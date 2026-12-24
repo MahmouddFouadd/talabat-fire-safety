@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 1.29.0 — 2026-12-24 (quantities cannot be lost, isolated previews; migration 40)
+- Branch quantities: when the list failed to load, or there was no internet, the grid showed 0 everywhere without an error, and saving one cell replaced the branch's other real quantities with 0. Now the grid opens only when every list has loaded; only edited cells are sent, each with the number that was on the screen; an emptied box is not 0; a registered number becomes 0 only after a confirmation. The branch form and the technician's screens follow the same rule.
+- Migration 40: `save_store_quantities` (all or nothing; refuses an edit made on an old number; repeating a request is harmless), `admin_save_store` (branch and quantities in one step), and a guard that refuses a direct write from an older app that would erase a quantity (`APP_UPDATE_REQUIRED`). Rollback: `ops/40`.
+- Deleting an added equipment type says how many branches have quantities of it.
+- Previews, CI and local builds have no database: the production address is not in the files and the page's security policy refuses it. Production is used only by Cloudflare's `main` build or `APP_ENV=production`. A production build opened at a preview address does not connect either. `/version.json` has a new field `database`; *Verify production deploy* checks it.
+- `supabase/setup_all.sql` is current again (it stopped at migration 23), installs an empty project in one transaction, records the applied migrations, and refuses a project in use. CI fails when it is not current.
+- Known-issues register: checked item by item against the code; fixed and duplicate items moved to `KNOWN_ISSUES_CLOSED.md`.
+
 ## 1.28.0 — 2026-12-24 (fixes from the full audit; migration 39)
 - QR labels: `/u/<unit id>` showed a blank page on any browser that had opened the app before (its service worker answered with the saved app page). The service worker now leaves `/u/` to the server, and the Worker rescues devices that still have the old version (their first request for `/u/assets/index-*.js` gets a small script that opens the unit page). QR format and printed labels unchanged.
 - Teams (migration 39, `team_people`): team managers and leads see names instead of ids and can pick exactly the people `add_team_member` accepts.

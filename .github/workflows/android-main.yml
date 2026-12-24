@@ -27,6 +27,7 @@ permissions:
 jobs:
   build-debug:
     name: Build installable debug APK
+    if: github.ref == 'refs/heads/main'   # it uses the production database; other branches get android-pr.yml
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -68,7 +69,8 @@ jobs:
 
       - name: Build web assets and synchronize Capacitor
         run: |
-          npm run build
+          APP_ENV=production npm run build   # this app is for real use: without APP_ENV a build has no database (src/lib/buildTarget.ts)
+          test "$(jq -r .database dist/version.json)" = production
           npx cap sync android
           scripts/android/normalize-gradle-toolchain.sh
 

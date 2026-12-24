@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import { reportSessionExpired } from "./auth";
+import type { QtyChange } from "./quantities";
 import type { InspectionItem, StoreItem, AuditRow, Dashboard, EquipmentType, Inspection, Issue, IssueStatus, Staff, Store, StoreEquipment, StoreStatusRow, Zone } from "./types";
 
 async function q<T>(p: PromiseLike<{ data: unknown; error: unknown; count?: number | null }>): Promise<T> {
@@ -15,8 +16,9 @@ export const useZones = () => useQuery({ queryKey: ["zones"], queryFn: () => q<Z
 export const useStaff = (enabled = true) => useQuery({ enabled, queryKey: ["staff"], queryFn: () => q<Staff[]>(supabase.from("staff").select("*").order("role").order("full_name")) });
 export const useStoreStatus = () => useQuery({ queryKey: ["store-status"], queryFn: () => q<StoreStatusRow[]>(supabase.from("v_store_status").select("*").order("store_code")) });
 export const useStores = () => useQuery({ queryKey: ["stores"], queryFn: () => q<Store[]>(supabase.from("stores").select("*").order("store_code")) });
-export const useStoreEquipment = () => useQuery({ queryKey: ["store-equipment"], queryFn: () => q<StoreEquipment[]>(supabase.from("store_equipment").select("*")) });
-export const useStoreItems = () => useQuery({ queryKey: ["store-items"], queryFn: () => q<StoreItem[]>(supabase.from("store_items").select("store_code,type_code,qty")) });
+// every row: a list cut at 1000 rows would show the missing quantities as 0
+export const useStoreEquipment = () => useQuery({ queryKey: ["store-equipment"], queryFn: () => fetchAll<StoreEquipment>((a, z) => supabase.from("store_equipment").select("*").order("store_code").range(a, z)) });
+export const useStoreItems = () => useQuery({ queryKey: ["store-items"], queryFn: () => fetchAll<StoreItem>((a, z) => supabase.from("store_items").select("store_code,type_code,qty").order("store_code").order("type_code").range(a, z)) });
 export const useInspectionItems = (ids: string[]) => useQuery({
   enabled: ids.length > 0, queryKey: ["inspection-items", ids.join(",")],
   queryFn: async () => {
@@ -119,23 +121,15 @@ export function useInvalidate() {
   return (...keys: string[]) => Promise.all((keys.some((k) => k === "staff" || k === "zone-techs") ? [...keys, "team-people"] : keys).map((k) => qc.invalidateQueries({ queryKey: [k] })));
 }
 
+/** Saves a branch and only the quantities the person changed, in one step (migration 40): a failure leaves nothing half saved. */
 export function useSaveStore() {
   const inv = useInvalidate();
   return useMutation({
-    mutationFn: async ({ isNew, store, base }: { isNew: boolean; store: Partial<Store> & { store_code: string }; base?: Omit<StoreEquipment, "updated_at"> | null }) => {
-      if (isNew) await q(supabase.from("stores").insert(store));
-      else { const { store_code, ...rest } = store; await q(supabase.from("stores").update(rest).eq("store_code", store_code)); }
-      if (base) await q(supabase.from("store_equipment").upsert(base));
-    },
-    onSuccess: () => inv("stores", "store-status", "store-equipment", "dashboard"),
-  });
-}
-
-export function useSaveEquipment() {
-  const inv = useInvalidate();
-  return useMutation({
-    mutationFn: async (rows: Omit<StoreEquipment, "updated_at">[]) => { await q(supabase.from("store_equipment").upsert(rows)); },
-    onSuccess: () => inv("store-equipment", "store-status", "dashboard"),
+    mutationFn: ({ isNew, store, changes }: { isNew: boolean; store: Partial<Store> & { store_code: string }; changes: QtyChange[] }) =>
+      rpc("admin_save_store", { p_store: store, p_is_new: isNew, p_changes: changes }),
+    networkMode: "always",   // without internet it fails at once; by default it would wait silently and save later, even after Cancel
+    // also after an error (not awaited, the message must not wait): the answer may have been lost after the save, or someone else changed the numbers
+    onSettled: (_d, error) => { const done = inv("stores", "store-status", "store-equipment", "dashboard"); return error ? undefined : done; },
   });
 }
 
