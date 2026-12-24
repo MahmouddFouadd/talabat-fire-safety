@@ -4,9 +4,17 @@ on:
   push:
     tags:
       - 'v*'
+  # Repeats a release whose run failed on the pipeline, not on the app: the app is built from the existing tag, untouched,
+  # and only the emulator test scripts come from main.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag that has no published release yet (vX.Y.Z)
+        required: true
+        type: string
 
 concurrency:
-  group: android-release-${{ github.ref_name }}
+  group: android-release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 permissions:
@@ -21,7 +29,7 @@ jobs:
       contents: write
     env:
       APPLICATION_ID: com.talabatmart.firesafety
-      VERSION_NAME: ${{ github.ref_name }}
+      VERSION_NAME: ${{ inputs.tag || github.ref_name }}
       ANDROID_SDK_VERSION: android-36
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -32,23 +40,31 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
-          ref: ${{ github.ref }}
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
 
       - name: Validate tag and source commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Release tags must match vMAJOR.MINOR.PATCH"; exit 1; }
-          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]] || { echo "::error::Checked out commit does not match the tagged source commit"; exit 1; }
-          [[ "$(git rev-list -n1 "refs/tags/$GITHUB_REF_NAME^{commit}")" == "$GITHUB_SHA" ]] || { echo "::error::Tag does not point at the workflow source commit"; exit 1; }
-          want="v$(jq -r .version package.json)"
-          [[ "$GITHUB_REF_NAME" == "$want" ]] || { echo "::error::The tag is $GITHUB_REF_NAME but package.json says $want. The app shows the package.json number, so they must be equal."; exit 1; }
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::The tagged commit is not on main"; exit 1; }
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            echo "::error::A GitHub Release already exists for $GITHUB_REF_NAME"; exit 1
+          [[ "$VERSION_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Release tags must match vMAJOR.MINOR.PATCH"; exit 1; }
+          sha="$(git rev-parse HEAD)"
+          [[ "$(git rev-list -n1 "refs/tags/$VERSION_NAME^{commit}")" == "$sha" ]] || { echo "::error::Tag does not point at the checked out commit"; exit 1; }
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$sha" == "$GITHUB_SHA" ]] || { echo "::error::Checked out commit does not match the tagged source commit"; exit 1; }
+          else
+            [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "::error::Repeat a release from main only"; exit 1; }
           fi
-          echo "Release source: $GITHUB_SHA"
+          want="v$(jq -r .version package.json)"
+          [[ "$VERSION_NAME" == "$want" ]] || { echo "::error::The tag is $VERSION_NAME but package.json says $want. The app shows the package.json number, so they must be equal."; exit 1; }
+          git merge-base --is-ancestor "$sha" origin/main || { echo "::error::The tagged commit is not on main"; exit 1; }
+          if gh release view "$VERSION_NAME" >/dev/null 2>&1; then
+            echo "::error::A GitHub Release already exists for $VERSION_NAME"; exit 1
+          fi
+          echo "SOURCE_SHA=$sha" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/emulator-tests"
+          for f in update-test.sh emulator-smoke.sh; do git show "$GITHUB_SHA:scripts/android/$f" > "$RUNNER_TEMP/emulator-tests/$f"; done
+          echo "Release source: $sha (test scripts: $GITHUB_SHA)"
 
       - name: Determine and validate Android release version code
         run: |
@@ -181,7 +197,7 @@ jobs:
           emulator-boot-timeout: 300
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: scripts/android/update-test.sh previous.apk android/app/build/outputs/apk/release/app-release.apk "$VERSION_NAME" "$VERSION_CODE"
+          script: bash "$RUNNER_TEMP/emulator-tests/update-test.sh" previous.apk android/app/build/outputs/apk/release/app-release.apk "$VERSION_NAME" "$VERSION_CODE"
 
       - name: Keep the emulator logs
         if: always()
@@ -203,8 +219,8 @@ jobs:
             "applicationId": "${APPLICATION_ID}",
             "versionName": "${VERSION_NAME}",
             "versionCode": ${VERSION_CODE},
-            "commitSha": "${GITHUB_SHA}",
-            "gitTag": "${GITHUB_REF_NAME}",
+            "commitSha": "${SOURCE_SHA}",
+            "gitTag": "${VERSION_NAME}",
             "buildTimestampUtc": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
             "javaVersion": "$(java -version 2>&1 | head -1 | tr -d '"\\')",
             "gradleVersion": "$(cd android && ./gradlew --version | sed -n 's/^Gradle \(.*\)$/\1/p' | head -1)",
@@ -218,7 +234,7 @@ jobs:
           cat > out/RELEASE_NOTES.md <<EOF
           ## ${VERSION_NAME}
 
-          Official signed Android release built from commit ${GITHUB_SHA}.
+          Official signed Android release built from commit ${SOURCE_SHA}.
 
           - Application ID: ${APPLICATION_ID}
           - Version code: ${VERSION_CODE}
@@ -228,11 +244,11 @@ jobs:
       - name: Publish official GitHub Release
         uses: softprops/action-gh-release@72f2c25fcb47643c292f7107632f7a47c1df5cd8 # v2.3.2
         with:
-          tag_name: ${{ github.ref_name }}
+          tag_name: ${{ env.VERSION_NAME }}
           body_path: out/RELEASE_NOTES.md
           files: |
-            out/FireSafety-${{ github.ref_name }}.apk
-            out/FireSafety-${{ github.ref_name }}.aab
+            out/FireSafety-${{ env.VERSION_NAME }}.apk
+            out/FireSafety-${{ env.VERSION_NAME }}.aab
             out/SHA256SUMS
             out/build-info.json
           fail_on_unmatched_files: true
