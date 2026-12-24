@@ -375,7 +375,7 @@
 | BTN-0201 | حذف | زر | نافذة إضافة/تعديل الفرع، أسفل النافذة (تعديل فقط) | يطلب تأكيدًا أولًا، ثم يحاول الحذف. لو على الفرع فحوصات أو أعطال سلامة يظهر شريط أحمر يطلب كتابة كود الفرع. | مدير النظام فقط (المسار محمي بـ AdminOnly) | `src/pages/admin/Stores.tsx:133` | Complete-Application-Manual ش155 |
 | BTN-0202 | حذف | زر | نافذة إضافة/تعديل الفرع، داخل الشريط الأحمر للحذف | ينفّذ admin_delete_store بالإجبار. | مدير النظام فقط (المسار محمي بـ AdminOnly). يعمل فقط بعد كتابة كود الفرع مطابقًا تمامًا. | `src/pages/admin/Stores.tsx:140` | Complete-Application-Manual ش155 |
 | BTN-0203 | إلغاء | زر | نافذة إضافة/تعديل الفرع | يغلق النافذة وتضيع التعديلات بدون سؤال (الضغط خارج النافذة أو Escape نفس الأثر). | مدير النظام فقط (المسار محمي بـ AdminOnly) | `src/pages/admin/Stores.tsx:134` | Complete-Application-Manual ش155 |
-| BTN-0204 | حفظ | زر | نافذة إضافة/تعديل الفرع | يفحص البيانات ثم يحفظ الفرع، وبعده الكميات الأساسية. | مدير النظام فقط (المسار محمي بـ AdminOnly) | `src/pages/admin/Stores.tsx:134` | Complete-Application-Manual ش155 |
+| BTN-0204 | حفظ | زر | نافذة إضافة/تعديل الفرع | يفحص البيانات ثم يحفظ الفرع والكميات المعدّلة معًا في خطوة واحدة (من 1.29.0). | مدير النظام فقط (المسار محمي بـ AdminOnly) | `src/pages/admin/Stores.tsx:134` | Complete-Application-Manual ش155 |
 | BTN-0205 | إلغاء | زر | نافذة إيقاف/إعادة تفعيل الفرع | يغلق النافذة بدون تغيير. | مدير النظام فقط (المسار محمي بـ AdminOnly) | `src/pages/admin/MaintenanceSettings.tsx:345` | Complete-Application-Manual ش155 |
 | BTN-0206 | إيقاف الفرع | زر | نافذة إيقاف الفرع | يحفظ الإيقاف مع السبب عن طريق admin_set_store_active. | مدير النظام فقط (المسار محمي بـ AdminOnly) | `src/pages/admin/MaintenanceSettings.tsx:346` | Complete-Application-Manual ش156 |
 | BTN-0207 | إعادة تفعيل | زر | نافذة إعادة تفعيل الفرع | يحفظ التفعيل مع السبب عن طريق admin_set_store_active. | مدير النظام فقط (المسار محمي بـ AdminOnly) | `src/pages/admin/MaintenanceSettings.tsx:346` | Complete-Application-Manual ش156 |
@@ -398,10 +398,10 @@
 | FLD-0028 | ملاحظات | textarea | False | حتى 500 حرف (الواجهة والقاعدة). | stores.notes | `src/pages/admin/Stores.tsx:159` | Complete-Application-Manual ش158 |
 | FLD-0029 | عليه علامة | checkbox | False | لا يوجد. | stores.flagged | `src/pages/admin/Stores.tsx:160` | Complete-Application-Manual ش158 |
 | FLD-0030 | بدون كميات أساسية | checkbox | False | يظهر فقط عند التعديل وعدم وجود كميات أساسية. | لا يُحفظ بنفسه؛ يتحكم في إنشاء سجل store_equipment | `src/pages/admin/Stores.tsx:162` | Complete-Application-Manual ش158 |
-| FLD-0031 | طفايات بودرة 6 كجم | number | False | عدد صحيح من 0 إلى 9999 (الواجهة والقاعدة). الخانة الفارغة تُحسب 0 والكسور تُقطع. | store_equipment.p6_qty | `src/pages/admin/Stores.tsx:167` | Complete-Application-Manual ش159 |
-| FLD-0032 | طفايات CO2 | number | False | عدد صحيح من 0 إلى 9999 (الواجهة والقاعدة). الخانة الفارغة تُحسب 0 والكسور تُقطع. | store_equipment.co2_qty | `src/pages/admin/Stores.tsx:167` | Complete-Application-Manual ش159 |
-| FLD-0033 | معدات Fire Search | number | False | عدد صحيح من 0 إلى 9999 (الواجهة والقاعدة). الخانة الفارغة تُحسب 0 والكسور تُقطع. | store_equipment.fs_qty | `src/pages/admin/Stores.tsx:167` | Complete-Application-Manual ش159 |
-| FLD-0034 | خزائن خراطيم الحريق | number | False | عدد صحيح من 0 إلى 9999 (الواجهة والقاعدة). الخانة الفارغة تُحسب 0 والكسور تُقطع. | store_equipment.hc_total | `src/pages/admin/Stores.tsx:167` | Complete-Application-Manual ش159 |
+| FLD-0031 | طفايات بودرة 6 كجم | number | False | عدد صحيح من 0 إلى 9999 (الواجهة والقاعدة). الخانة الفارغة والكسور تُرفض (من 1.29.0). | store_equipment.p6_qty | `src/pages/admin/Stores.tsx:167` | Complete-Application-Manual ش159 |
+| FLD-0032 | طفايات CO2 | number | False | عدد صحيح من 0 إلى 9999 (الواجهة والقاعدة). الخانة الفارغة والكسور تُرفض (من 1.29.0). | store_equipment.co2_qty | `src/pages/admin/Stores.tsx:167` | Complete-Application-Manual ش159 |
+| FLD-0033 | معدات Fire Search | number | False | عدد صحيح من 0 إلى 9999 (الواجهة والقاعدة). الخانة الفارغة والكسور تُرفض (من 1.29.0). | store_equipment.fs_qty | `src/pages/admin/Stores.tsx:167` | Complete-Application-Manual ش159 |
+| FLD-0034 | خزائن خراطيم الحريق | number | False | عدد صحيح من 0 إلى 9999 (الواجهة والقاعدة). الخانة الفارغة والكسور تُرفض (من 1.29.0). | store_equipment.hc_total | `src/pages/admin/Stores.tsx:167` | Complete-Application-Manual ش159 |
 | FLD-0035 | السبب | textarea | True | مطلوب، حتى 500 حرف؛ القاعدة ترفض الفارغ REASON_REQUIRED. | audit_logs.detail.reason | `src/pages/admin/MaintenanceSettings.tsx:360` | Complete-Application-Manual ش159 |
 
 | الكود | النافذة | بتتفتح من | الوظيفة | الشرح |
@@ -500,7 +500,7 @@
 | FLD-0045 | المنطقة | select | False | من المناطق المسجلة. | لا يُحفظ | `src/pages/admin/Equipment.tsx:73` | Complete-Application-Manual ش191 |
 | FLD-0046 | اللي ناقصها كميات بس | checkbox | False | لا يوجد. | لا يُحفظ | `src/pages/admin/Equipment.tsx:77` | Complete-Application-Manual ش191 |
 | FLD-0047 | النوع | select | conditional | مطلوب للتطبيق الجماعي. | لا يُحفظ | `src/pages/admin/Equipment.tsx:80` | Complete-Application-Manual ش191 |
-| FLD-0048 | الكمية | number | conditional | عدد صحيح من 0 إلى 9999؛ الفارغ = 0. للأنواع من نوع «سليم أو فيه مشكلة» استخدم 1 (موجود) أو 0 (غير موجود). | لا يُحفظ | `src/pages/admin/Equipment.tsx:83` | Complete-Application-Manual ش191 |
+| FLD-0048 | الكمية | number | conditional | عدد صحيح من 0 إلى 9999؛ الفارغ مرفوض (من 1.29.0). للأنواع من نوع «سليم أو فيه مشكلة» استخدم 1 (موجود) أو 0 (غير موجود). | لا يُحفظ | `src/pages/admin/Equipment.tsx:83` | Complete-Application-Manual ش191 |
 | FLD-0049 | طفايات بودرة 6 كجم | number | True | عدد صحيح من 0 إلى 9999 (الواجهة والقاعدة). الفارغ أو الكسر غير مقبول: إطار أحمر ويتعطل «حفظ». | store_equipment.p6_qty | `src/pages/admin/Equipment.tsx:101` | Complete-Application-Manual ش191 |
 | FLD-0050 | طفايات CO2 | number | True | عدد صحيح من 0 إلى 9999 (الواجهة والقاعدة). الفارغ أو الكسر غير مقبول: إطار أحمر ويتعطل «حفظ». | store_equipment.co2_qty | `src/pages/admin/Equipment.tsx:101` | Complete-Application-Manual ش191 |
 | FLD-0051 | معدات Fire Search | number | True | عدد صحيح من 0 إلى 9999 (الواجهة والقاعدة). الفارغ أو الكسر غير مقبول: إطار أحمر ويتعطل «حفظ». | store_equipment.fs_qty | `src/pages/admin/Equipment.tsx:101` | Complete-Application-Manual ش192 |

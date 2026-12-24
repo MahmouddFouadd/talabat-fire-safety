@@ -70,8 +70,8 @@
 | SET-060 | اسم الدخول المحفوظ | `fs-login-id` | text | فاضي | — | — | — | LOW |
 | SET-061 | تأجيل إعداد الـ PIN | `fs-pin-later` | boolean | فاضي = يظهر | — | — | — | LOW |
 | SET-062 | وقت آخر نشاط | `fs-last-activity` | timestamp | وقت الدخول | — | — | — | LOW |
-| SET-063 | عنوان خادم البيانات | `VITE_SUPABASE_URL` | text | عنوان المشروع المكتوب في config.ts | — | — | — | CRITICAL |
-| SET-064 | المفتاح العام | `VITE_SUPABASE_ANON_KEY` | text | المفتاح العام المكتوب في config.ts | — | — | — | CRITICAL |
+| SET-063 | عنوان خادم البيانات | `VITE_SUPABASE_URL` | text | لا يوجد: النسخة بلا قاعدة بيانات. الإنتاج من `main` أو `APP_ENV=production` فقط (من 1.29.0) | — | — | — | CRITICAL |
+| SET-064 | المفتاح العام | `VITE_SUPABASE_ANON_KEY` | text | لا يوجد: النسخة بلا قاعدة بيانات. الإنتاج من `main` أو `APP_ENV=production` فقط (من 1.29.0) | — | — | — | CRITICAL |
 | SET-065 | نطاق أسماء الدخول | `VITE_LOGIN_DOMAIN` | text | fs.local | — | — | — | CRITICAL |
 | SET-066 | نطاق أسماء الدخول في السيرفر | `LOGIN_DOMAIN` | text | fs.local | — | — | — | CRITICAL |
 | SET-067 | المواقع المسموح لها | `ALLOWED_ORIGINS` | text | * | — | — | — | HIGH |
@@ -80,8 +80,8 @@
 | SET-070 | مدة تخزين صلاحيات المستخدم | `my-access staleTime 60_000` | number | 60 | — | — | — | LOW |
 | SET-071 | سطور صفحة سجل التدقيق | `range(page * 50)` | number | 50 | — | — | — | LOW |
 | SET-072 | حد قائمة متابعة الإشعارات | `limit(300)` | number | 300 | — | — | — | LOW |
-| SET-073 | عنوان خادم Supabase | `VITE_SUPABASE_URL` | url | عنوان مشروع الإنتاج (مكتوب في الكود؛ لم يُنسخ هنا) | — | — | — | CRITICAL |
-| SET-074 | المفتاح العام لـ Supabase | `VITE_SUPABASE_ANON_KEY` | text | المفتاح العام لمشروع الإنتاج (مكتوب في الكود؛ لم يُنسخ هنا) | — | — | — | CRITICAL |
+| SET-073 | عنوان خادم Supabase | `VITE_SUPABASE_URL` | url | لا يوجد: النسخة بلا قاعدة بيانات. الإنتاج من `main` أو `APP_ENV=production` فقط (من 1.29.0) | — | — | — | CRITICAL |
+| SET-074 | المفتاح العام لـ Supabase | `VITE_SUPABASE_ANON_KEY` | text | لا يوجد: النسخة بلا قاعدة بيانات. الإنتاج من `main` أو `APP_ENV=production` فقط (من 1.29.0) | — | — | — | CRITICAL |
 | SET-075 | نطاق حسابات الدخول | `VITE_LOGIN_DOMAIN` | text | fs.local | — | — | — | CRITICAL |
 | SET-076 | رقم نسخة الكود المنشورة | `WORKERS_CI_COMMIT_SHA / CF_PAGES_COMMIT_SHA / GITHUB_SHA` | text | أول متغير موجود بالترتيب، ثم git rev-parse HEAD، ثم unknown | — | — | — | LOW |
 | SET-077 | رقم إصدار التطبيق | `package.json version` | text | 1.27.0 | — | — | — | LOW |

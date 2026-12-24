@@ -5,7 +5,7 @@
 This repository builds a Capacitor 6 Android application with:
 
 - Application ID: `com.talabatmart.firesafety`
-- Display name: **Maintenance & Safety**
+- Display name: **Talabat Mart Facilities**
 - Minimum SDK: 22 (unchanged for compatibility with existing installs)
 - Compile/target SDK: 36, aligned with the current Google Play requirement for new apps and updates
 - Android Gradle Plugin: 8.10.1

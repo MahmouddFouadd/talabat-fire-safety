@@ -57,7 +57,7 @@ PGHOST=localhost PGUSER=postgres scripts/backup/restore_check.sh bk/daily/<ال�
    psql "<connection string>" -c "set session_replication_role = replica" -f auth.sql   # لو موجود
    ```
 3. الصور: نزّل الـ Artifact `storage-<run>` من تشغيل النسخة (رابطه في `LOG.md`)، فك `storage.tar.gz`، وتأكد: `scripts/backup/storage_verify.sh <المجلد>`، وبعدين ارفع `files/<bucket>/…` لنفس المسارات في Storage (لوحة Supabase أو `supabase storage cp -r`).
-4. حدّث `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` في Cloudflare وابني تاني.
+4. وصّل الموقع بالمشروع الجديد من الكود: غيّر `PROD_REF` والمفتاح العام (`key`) في `src/lib/buildTarget.ts` وادمج على `main`، وابني نسخة أندرويد جديدة. متغيّرات `VITE_SUPABASE_*` في Cloudflare **مش بتأثر على `main`** (من 1.29.0)، هي للتجارب بس. وغيّر رقم المشروع القديم كمان في ملفات `.github/workflows` (`backup.yml` و`supabase.yml` و`ci.yml`) و`supabase/config.toml`.
 5. لو `auth.sql` مش موجود: سجّل الدخول للأدمن بـ Workflow *Deploy database* (بيعمل أول أدمن) وأعد إنشاء الحسابات من صفحة المستخدمين.
 
 ## نتيجة اختبار الاستعادة (17 ديسمبر 2026)

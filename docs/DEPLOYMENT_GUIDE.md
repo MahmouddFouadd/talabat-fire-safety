@@ -37,18 +37,16 @@
    - المقترح: tech001…tech004، ولو حابب أي اسم تاني غيّره.
 
 ## 4) الموقع (للابتوب والآيفون)
-- **الطريقة (أ):** Cloudflare Pages ← Create ← Connect to Git ← `talabat-fire-safety`.
-  - Build command: `npm run build`
-  - Output: `dist`
-- **الطريقة (ب):** ضيف `CLOUDFLARE_API_TOKEN` و`CLOUDFLARE_ACCOUNT_ID` كـ Secrets، والـ workflow هيرفع تلقائياً مع كل push.
+- الموقع بينشره **Cloudflare Workers Builds** لوحده مع كل دمج على `main` (الإعدادات في `wrangler.jsonc`). لو هتوصّله من الأول: Cloudflare ← Workers & Pages ← Create ← Connect to Git ← المستودع، و Build command: `npm run build`.
+- بعد كل نشر، *Verify production deploy* في Actions بيتأكد إن النسخة الجديدة ظهرت وإنها متصلة بالإنتاج.
 - بعد ما الموقع يشتغل، ضيف رابطه في Supabase ← Edge Functions ← admin-users ← Secrets:
-  - `ALLOWED_ORIGINS=https://talabat-fire-safety.pages.dev,https://localhost`
+  - `ALLOWED_ORIGINS=<رابط الموقع>,https://localhost`
 
 ### نسخ المعاينة
 كل Pull Request بيطلع له رابط معاينة على Cloudflare. النسخة دي **مش متصلة ببيانات الشغل**، وصفحة الدخول بتقول كده. لو محتاج تدخل وتجرّب عليها، اعمل مشروع Supabase منفصل للتجارب، وحط `VITE_SUPABASE_URL` و`VITE_SUPABASE_ANON_KEY` بتوعه في متغيّرات البناء على Cloudflare. مشروع الإنتاج مرفوض فيها حتى لو اتكتب بالغلط، وفرع `main` بيستخدم الإنتاج دايمًا.
 
 ## 5) تطبيق الأندرويد
-- Actions ← **Android APK** ← Run workflow. بعد حوالي 8 دقايق نزّل الـ Artifact، وجواه `FireSafety-…-debug.apk`.
+- Actions ← **Android main testing build** ← Run workflow. بعد حوالي 8 دقايق نزّل الـ Artifact، وجواه `FireSafety-…-debug.apk`.
 - للنسخة الرسمية الموقّعة والـ AAB، شوف `MOBILE_BUILD_GUIDE.md`.
 
 ## 6) الآيفون
