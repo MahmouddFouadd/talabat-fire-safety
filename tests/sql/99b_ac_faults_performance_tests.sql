@@ -89,9 +89,12 @@ select pg_temp.expect((pg_temp.row_of(current_setting('t.p')::jsonb, 'AC1')->>'d
   and pg_temp.row_of(current_setting('t.p')::jsonb, 'AC1')->'zones' ? 'ZR-A', 'AC technician: discipline and zones');
 -- refrigeration technician: equal to the records
 select pg_temp.expect((pg_temp.row_of(current_setting('t.p')::jsonb, 'RF1')->>'resolved')::int
-  = (select count(distinct e.fault_id) from public.asset_fault_events e join public.staff s on s.id = e.actor_id
-      where s.legacy_code = 'RF1' and e.kind = 'status' and e.to_status = 'resolved' and e.at >= ((public.cairo_today() - 6)::timestamp at time zone 'Africa/Cairo')),
-  'refrigeration technician: resolved = fault log');
+  = case when to_regprocedure('public.issue_assignees(uuid)') is null then   -- before migration 42: every «solved» event
+      (select count(distinct e.fault_id) from public.asset_fault_events e join public.staff s on s.id = e.actor_id
+      where s.legacy_code = 'RF1' and e.kind = 'status' and e.to_status = 'resolved' and e.at >= ((public.cairo_today() - 6)::timestamp at time zone 'Africa/Cairo'))
+    else (select count(*) from public.asset_faults f join public.staff s on s.id = f.resolved_by
+      where s.legacy_code = 'RF1' and f.status = 'resolved' and f.resolved_at >= ((public.cairo_today() - 6)::timestamp at time zone 'Africa/Cairo')) end,
+  'refrigeration technician: resolved = the faults that are closed under their name (since 42 a reopened one does not count)');
 select pg_temp.expect((pg_temp.row_of(current_setting('t.p')::jsonb, 'RF1')->>'service')::int
   = (select count(*) from public.asset_audits x join public.staff s on s.id = x.performed_by
       where s.legacy_code = 'RF1' and x.performed_at >= ((public.cairo_today() - 6)::timestamp at time zone 'Africa/Cairo')),

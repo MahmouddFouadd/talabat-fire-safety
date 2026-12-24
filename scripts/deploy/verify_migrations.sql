@@ -60,6 +60,25 @@ select
     coalesce(has_function_privilege('authenticated', to_regprocedure('public.save_store_quantities(jsonb)'), 'execute')
     and has_function_privilege('authenticated', to_regprocedure('public.admin_save_store(jsonb,boolean,jsonb)'), 'execute'), false)
     and exists (select 1 from pg_trigger where tgname = 'trg_quantity_wipe_guard' and tgrelid = 'public.store_equipment'::regclass and tgenabled <> 'D') end as m40_objects,
+  case when exists (select 1 from applied where version = '20261225000041') then
+    coalesce(has_function_privilege('authenticated', to_regprocedure('public.save_settings(jsonb)'), 'execute'), false)
+    and coalesce(has_function_privilege('authenticated', to_regprocedure('public.admin_save_staff(jsonb)'), 'execute'), false)
+    and coalesce(has_function_privilege('authenticated', to_regprocedure('public.my_password_is_temporary()'), 'execute'), false)
+    and not coalesce(has_function_privilege('authenticated', to_regprocedure('public.mark_temporary_password(uuid)'), 'execute'), true)
+    and not has_table_privilege('authenticated', 'public.app_secrets', 'select')
+    and not exists (select 1 from public.staff_pins where locked_until = 'infinity')
+    and (select count(*) = 3 from pg_trigger where tgname in ('trg_settings_stamp', 'trg_zone_scope_guard', 'trg_notify_unassigned') and tgenabled <> 'D') end as m41_objects,
+  -- 42 work-flow fixes: new lists for signed-in users only, helpers for nobody, both guards on, one name for the app
+  case when exists (select 1 from applied where version = '20261225000042') then
+    coalesce(has_function_privilege('authenticated', to_regprocedure('public.issue_assignees(uuid)'), 'execute')
+    and has_function_privilege('authenticated', to_regprocedure('public.my_plan_types()'), 'execute')
+    and has_function_privilege('authenticated', to_regprocedure('public.maintenance_plan_history(text)'), 'execute')
+    and not has_function_privilege('authenticated', to_regprocedure('public._repair_starts_fault(public.asset_faults,public.staff)'), 'execute')
+    and not has_function_privilege('authenticated', to_regprocedure('public._plan_history(public.maintenance_plans)'), 'execute'), false)
+    and (select count(*) from pg_trigger where tgname in ('trg_staff_back_guard', 'trg_quantity_editor') and tgenabled <> 'D') = 2
+    and exists (select 1 from pg_constraint where conname = 'equipment_types_names_check')
+    and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'maintenance_plans' and column_name = 'interval_history')
+    and public.setting_defaults() ->> 'app_name_en' = 'Talabat Mart Facilities' end as m42_objects,
   -- past damage of the bug fixed by 40 (information only): branches where one save by the app turned a quantity into 0 that is still 0
   (select coalesce(string_agg(distinct a.entity_id || ' ' || k.key || ' ' || (k.value->>'from') || '→0 (' || a.at::date || ')', ', '), 'none')
      from public.audit_logs a cross join lateral jsonb_each(a.detail) k join public.store_equipment se on se.store_code = a.entity_id
@@ -86,5 +105,7 @@ select
      and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%'))           as definer_without_search_path,
   (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace
      and p.proname in ('save_team', 'add_team_member', 'remove_team_member', 'save_label_template', 'archive_label_template', 'set_label_default', 'label_data', 'transfer_asset',
-                       'search_equipment', 'asset_overview', 'asset_timeline', 'team_people', 'my_fire_issues', 'work_on_issue', 'save_store_quantities', 'admin_save_store')
+                       'search_equipment', 'asset_overview', 'asset_timeline', 'team_people', 'my_fire_issues', 'work_on_issue', 'save_store_quantities', 'admin_save_store',
+                       'save_settings', 'admin_save_staff', 'mark_temporary_password', 'my_password_is_temporary', 'pin_check',
+                       'issue_assignees', 'my_plan_types', 'maintenance_plan_history')
      and has_function_privilege('anon', p.oid, 'execute'))                                    as anon_new_rpcs;

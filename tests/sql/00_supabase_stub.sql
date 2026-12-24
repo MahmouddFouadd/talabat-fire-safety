@@ -5,6 +5,7 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 create schema if not exists auth;
 create table if not exists auth.users(id uuid primary key, email text unique);
+alter table auth.users add column if not exists encrypted_password text, add column if not exists raw_user_meta_data jsonb;
 create or replace function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
 create or replace function auth.role() returns text language sql stable as $$ select nullif(current_setting('request.jwt.claim.role', true),'') $$;
 grant usage on schema auth to anon, authenticated, service_role;

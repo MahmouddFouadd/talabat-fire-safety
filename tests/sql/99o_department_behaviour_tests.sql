@@ -21,15 +21,18 @@ begin
   end;
   raise exception 'TEST FAILED: % — statement succeeded', msg;
 end $$;
--- the weekly rows exactly as migration 33 computed them (hard-coded refrigeration = audit, AC = periodic)
+-- the weekly rows exactly as migration 33 computed them (hard-coded refrigeration = audit, AC = periodic);
+-- fire safety since migration 42: of the branches the technician covers, inspected by anyone / by them
 create or replace function pg_temp.old_week_rows(p_week date)
 returns table(staff_id uuid, staff_name text, discipline text, done int, by_me int, total int, zones text[]) language sql stable as $$
   with w as (select p_week ws, p_week + 6 we,
                     (p_week::timestamp at time zone 'Africa/Cairo') t0, ((p_week + 7)::timestamp at time zone 'Africa/Cairo') t1)
   select s.id, s.full_name, 'fire',
-         (select count(distinct i.store_code) from public.inspections i, w where i.tech_id = s.id and i.inspection_date between w.ws and w.we)::int,
-         (select count(distinct i.store_code) from public.inspections i, w where i.tech_id = s.id and i.inspection_date between w.ws and w.we)::int,
-         (select count(*) from public.stores st where st.assigned_tech_id = s.id and st.active)::int,
+         case when to_regprocedure('public.issue_assignees(uuid)') is not null then (select count(distinct i.store_code) from public.inspections i join public.stores st on st.store_code = i.store_code and st.active and s.id = any(public._fire_store_techs(st.store_code)), w where i.inspection_date between w.ws and w.we)
+              else (select count(distinct i.store_code) from public.inspections i, w where i.tech_id = s.id and i.inspection_date between w.ws and w.we) end::int,
+         case when to_regprocedure('public.issue_assignees(uuid)') is not null then (select count(distinct i.store_code) from public.inspections i join public.stores st on st.store_code = i.store_code and st.active and s.id = any(public._fire_store_techs(st.store_code)), w where i.tech_id = s.id and i.inspection_date between w.ws and w.we)
+              else (select count(distinct i.store_code) from public.inspections i, w where i.tech_id = s.id and i.inspection_date between w.ws and w.we) end::int,
+         (select count(*) from public.stores st where st.active and case when to_regprocedure('public.issue_assignees(uuid)') is not null then s.id = any(public._fire_store_techs(st.store_code)) else st.assigned_tech_id = s.id end)::int,
          coalesce((select array_agg(z.code) from public.zones z where z.id = s.zone_id), '{}')
     from public.staff s where s.active and s.role::text = 'technician'
   union all

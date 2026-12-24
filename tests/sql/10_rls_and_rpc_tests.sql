@@ -187,7 +187,7 @@ reset role;
 set role anon;
 select pg_temp.expect(public.login_email('+20 101 234 5678') = 'tech002@fs.local', 'phone in +20 format resolves to the login');
 select pg_temp.expect(public.login_email('01012345678') = 'tech002@fs.local', 'phone in 01 format resolves to the login');
-select pg_temp.expect(public.login_email('01099999999') like 'nobody-%@invalid.local', 'unknown phone gets a non-login address');
+select pg_temp.expect(public.login_email('01099999999') like '%@%' and public.login_email('01099999999') <> 'tech002@fs.local', 'unknown phone gets a made-up address, never an error or somebody''s login');
 select pg_temp.expect(public.login_email('tech002') is null, 'username input is left to the app');
 reset role;
 -- ── PIN sign-in ──

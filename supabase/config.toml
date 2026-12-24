@@ -1,5 +1,9 @@
 project_id = "pwijwlcqtjoaqxjnygwh"
 
+[db]
+# production's major version; the postgres image in the workflows is the same
+major_version = 17
+
 # The function verifies the caller itself (auth.getUser + active admin check) before doing anything.
 # Gateway verification is off so an expired/rotated JWT reaches the function and comes back as our
 # own NOT_AUTHENTICATED (the app then renews the session and retries) instead of an opaque gateway error,

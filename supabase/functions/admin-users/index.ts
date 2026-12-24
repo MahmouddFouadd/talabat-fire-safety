@@ -24,6 +24,7 @@ const USERNAME = /^[a-z0-9._-]{3,32}$/;
 function strongPassword(p: unknown): p is string {
   return typeof p === "string" && p.length >= 10 && p.length <= 72 && /[A-Za-z]/.test(p) && /\d/.test(p);
 }
+const tooLong = (p: unknown) => typeof p === "string" && p.length > 72;
 
 Deno.serve(async (req) => {
   const origin = req.headers.get("Origin");
@@ -56,6 +57,23 @@ Deno.serve(async (req) => {
     const { data, error } = await service.rpc("revoke_user_sessions", { p_user: authId });
     return error ? -1 : Number(data ?? 0);
   };
+  // the database keeps the "temporary password" mark where the user cannot edit it (migration 41); an older database answers with an error, which is ignored
+  const markTemporary = () => service.rpc("mark_temporary_password", { p_staff: target.id });
+  // Sign-in service errors are returned to the admin: staff.active already closes the data, the login itself is a second lock.
+  const setBlocked = async (authId: string, blocked: boolean) => {
+    try {
+      const { error } = await service.auth.admin.updateUserById(authId, { ban_duration: blocked ? "876000h" : "none" });
+      if (error) console.error("admin-users ban", error.message);
+      return !error;
+    } catch (e) { console.error("admin-users ban", e); return false; }
+  };
+  // Records that keep this person's id: deleting them would empty the link (weekly archive and teams are refused by the database).
+  const HISTORY: [string, string][] = [
+    ["inspections", "tech_id"], ["issues", "created_by"], ["issues", "assigned_to"], ["issues", "resolved_by"], ["issue_events", "actor_id"],
+    ["asset_faults", "reported_by"], ["asset_faults", "assigned_to"], ["asset_faults", "resolved_by"], ["asset_faults", "approved_by"], ["asset_fault_events", "actor_id"],
+    ["asset_maintenance", "performed_by"], ["asset_audits", "performed_by"], ["checklist_audits", "performed_by"], ["checklist_audits", "reviewed_by"],
+    ["asset_transfers", "moved_by"],
+  ];
   const audit = (act: string, detail: Record<string, unknown>) =>
     service.from("audit_logs").insert({ actor_auth: who.user.id, actor_staff: caller.id, action: act, entity: "auth", entity_id: target.id, detail });
 
@@ -63,6 +81,7 @@ Deno.serve(async (req) => {
     if (action === "create_login") {
       const username = String(body.username ?? target.username ?? "").toLowerCase().trim();
       if (!USERNAME.test(username)) return json({ error: "INVALID_USERNAME" }, 400, origin);
+      if (tooLong(body.password)) return json({ error: "PASSWORD_TOO_LONG" }, 400, origin);
       if (!strongPassword(body.password)) return json({ error: "WEAK_PASSWORD" }, 400, origin);
       if (target.auth_user_id) return json({ error: "LOGIN_EXISTS" }, 409, origin);
       const { data: dup } = await service.from("staff").select("id").eq("username", username).neq("id", target.id).maybeSingle();
@@ -81,39 +100,45 @@ Deno.serve(async (req) => {
         console.error("admin-users link", linkErr);
         return json({ error: "LINK_FAILED", detail: linkErr.message }, 500, origin);
       }
+      await markTemporary();
       await audit("create_login", { username });
       return json({ ok: true, username }, 200, origin);
     }
 
     if (action === "reset_password") {
       if (!target.auth_user_id) return json({ error: "NO_LOGIN" }, 400, origin);
+      if (tooLong(body.password)) return json({ error: "PASSWORD_TOO_LONG" }, 400, origin);
       if (!strongPassword(body.password)) return json({ error: "WEAK_PASSWORD" }, 400, origin);
       const { error } = await service.auth.admin.updateUserById(target.auth_user_id, {
         password: body.password, user_metadata: { staff_id: target.id, must_change_password: true },
       });
       if (error) return json({ error: "RESET_FAILED", detail: error.message }, 400, origin);
+      await markTemporary();
       const ended = await endSessions(target.auth_user_id);
       await audit("reset_password", { sessions_ended: ended });
-      return json({ ok: true }, 200, origin);
+      return json(ended < 0 ? { ok: true, warning: "SESSIONS_NOT_ENDED" } : { ok: true }, 200, origin);
     }
 
     if (action === "set_active") {
       const active = body.active === true;
       if (target.id === caller.id && !active) return json({ error: "CANNOT_DISABLE_SELF" }, 400, origin);
       const { error } = await service.from("staff").update({ active }).eq("id", target.id);
-      if (error) return json({ error: error.message.includes("LAST_ADMIN") ? "LAST_ADMIN" : "UPDATE_FAILED" }, 400, origin);
-      if (target.auth_user_id) {
-        await service.auth.admin.updateUserById(target.auth_user_id, { ban_duration: active ? "none" : "876000h" });
-      }
+      if (error) return json({ error: ["LAST_ADMIN", "PHONE_TAKEN", "ZONE_TECH_LIMIT"].find((c) => error.message.includes(c)) ?? "UPDATE_FAILED" }, 400, origin);
+      const loginOk = target.auth_user_id ? await setBlocked(target.auth_user_id, !active) : true;
       const ended = active ? 0 : await endSessions(target.auth_user_id);
-      await audit(active ? "activate_user" : "deactivate_user", active ? {} : { sessions_ended: ended });
-      return json({ ok: true }, 200, origin);
+      await audit(active ? "activate_user" : "deactivate_user", { ...(active ? {} : { sessions_ended: ended }), ...(loginOk ? {} : { login_change_failed: true }) });
+      // the status is saved either way; "warning" says what is still open (older app versions ignore it)
+      const warning = !loginOk ? (active ? "LOGIN_STILL_BLOCKED" : "LOGIN_NOT_BLOCKED") : ended < 0 ? "SESSIONS_NOT_ENDED" : null;
+      return json(warning ? { ok: true, warning } : { ok: true }, 200, origin);
     }
 
     if (action === "delete") {
       if (target.id === caller.id) return json({ error: "CANNOT_DELETE_SELF" }, 400, origin);
-      const { count } = await service.from("inspections").select("id", { count: "exact", head: true }).eq("tech_id", target.id);
-      if ((count ?? 0) > 0) return json({ error: "HAS_HISTORY" }, 409, origin);
+      const found = await Promise.all(HISTORY.map(([table, col]) => service.from(table).select("id").eq(col, target.id).limit(1)));
+      if (found.some((r) => (r.data?.length ?? 0) > 0)) return json({ error: "HAS_HISTORY" }, 409, origin);
+      // a check that failed is not "no history"
+      const failed = found.find((r) => r.error);
+      if (failed) { console.error("admin-users history", failed.error); return json({ error: "DELETE_FAILED" }, 500, origin); }
       if (target.role === "admin") {
         const { count: admins } = await service.from("staff").select("id", { count: "exact", head: true }).eq("role", "admin").eq("active", true).neq("id", target.id);
         if ((admins ?? 0) === 0) return json({ error: "LAST_ADMIN" }, 400, origin);
