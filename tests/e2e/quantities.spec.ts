@@ -147,12 +147,13 @@ test("branch form: someone else changed the number — the typed number stays, a
   await login(page, "admin");
   const box = await openForm(page); const n = box.locator('input[type="number"]').nth(0);
   await expect(n).toHaveValue("6"); await n.fill("8");
-  await page.route(/rpc\/admin_save_store/, refuse("QTY_CHANGED")); await page.route(EQ, eqWith(7));
-  await box.getByRole("button", { name: "حفظ" }).click();
+  await page.route(/rpc\/admin_save_store/, refuse("QTY_CHANGED")); await page.route(EQ, async (r) => { await new Promise((x) => setTimeout(x, 1500)); await eqWith(7)(r); });
+  await box.getByRole("button", { name: "حفظ" }).click(); await expect(page.locator(".toast.bad")).toBeVisible();
+  await box.locator('input[type="number"]').nth(3).fill("5");   // typed while the new numbers are still loading
   await expect(box.getByTestId("qty-moved")).toBeVisible(); await expect(n).toHaveValue("8");
   await page.unroute(/rpc\/admin_save_store/); await box.getByRole("button", { name: "حفظ" }).click();
   await expect(page.locator(".toast.ok")).toBeVisible();
-  expect(sent("admin_save_store").map((b) => b.p_changes)).toEqual([[{ store_code: "DS5", type_code: "p6", from: 7, to: 8 }]]);
+  expect(sent("admin_save_store").map((b) => b.p_changes)).toEqual([[{ store_code: "DS5", type_code: "p6", from: 7, to: 8 }, { store_code: "DS5", type_code: "hc", from: 2, to: 5 }]]);
 });
 
 test("branch form: saving without internet fails at once, and nothing is sent later after Cancel", async ({ page, context }) => {

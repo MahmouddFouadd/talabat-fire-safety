@@ -140,7 +140,8 @@ function StoreForm({ store, eq, onClose }: { store: Store | null; eq: ReturnType
           toastErr(err);
           if (errorCode(err) !== "QTY_CHANGED") return;
           const r = await eq.refetch(); if (!r.isSuccess) return;
-          const now = savedQty(r.data, []); const x = rebase(edits, (_s, k) => now(code, k)); setEdits(x.edits); setMoved(x.moved);
+          const now = savedQty(r.data, []); const on = (e: QtyEdits) => rebase(e, (_s, k) => now(code, k));
+          setMoved(on(edits).moved); setEdits((cur) => on(cur).edits);   // "cur": also what was typed while the numbers were loading
         },
       });
     }
