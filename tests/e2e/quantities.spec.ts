@@ -164,7 +164,8 @@ test("branch form: saving without internet fails at once, and nothing is sent la
   await context.setOffline(true); await box.getByRole("button", { name: "حفظ" }).click();
   await expect(page.locator(".toast.bad")).toBeVisible(); await box.getByRole("button", { name: "إلغاء" }).click();
   await page.unroute(RPC); await context.setOffline(false); await page.waitForTimeout(1500);
-  expect(tries).toBe(1); expect(sent("admin_save_store")).toEqual([]); expect(direct()).toEqual([]);
+  expect(tries).toBeLessThanOrEqual(1);   // Safari refuses it before it leaves the page; Chrome tries once
+  expect(sent("admin_save_store")).toEqual([]); expect(direct()).toEqual([]);
 });
 
 test("quantities grid: saved, but loading again failed — the saved number is shown, not the old one", async ({ page }) => {
