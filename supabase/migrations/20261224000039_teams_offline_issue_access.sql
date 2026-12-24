@@ -79,7 +79,8 @@ begin
   end if;
 
   -- done without internet and sent later: the day and the week are those of the work, not of the sending.
-  -- the device sends how long it waited (not a date), so a wrong device clock does not matter. Anything that is not a
+  -- the device sends how long it waited (not a date), so a clock that is wrong all along does not matter. A clock
+  -- changed in between does shift it: both times stay on the inspection and a past week is written to the audit log. Anything that is not a
   -- wait of 0 to 7 days keeps today's date, as before; the reported time is still stored in performed_at.
   if jsonb_typeof(p->'offline_seconds') = 'number' then
     v_wait := (p->>'offline_seconds')::numeric;
@@ -232,6 +233,9 @@ begin
     update public.weekly_snapshots w set done = greatest(w.done, x.n), by_me = greatest(w.by_me, x.n)
       from (select count(distinct store_code)::int n from public.inspections where tech_id = me.id and inspection_date between v_week and v_week + 6) x
      where w.week_start = v_week and w.staff_id = me.id and w.discipline = 'fire';
+    insert into public.audit_logs(actor_auth, actor_staff, action, entity, entity_id, detail)
+    values (auth.uid(), me.id, 'late_inspection', 'inspections', r.id::text,
+            jsonb_build_object('store_code', r.store_code, 'week_start', v_week, 'performed_at', v_done_at, 'offline_seconds', v_wait));
   end if;
   insert into public.inspection_items(inspection_id, type_code, kind, qty, good, dmg, miss, ok, status, rmk)
   select r.id, x->>'code', x->>'kind', (x->>'qty')::int, (x->>'good')::int, (x->>'dmg')::int, (x->>'miss')::int, (x->>'ok')::boolean, x->>'status', x->>'rmk'

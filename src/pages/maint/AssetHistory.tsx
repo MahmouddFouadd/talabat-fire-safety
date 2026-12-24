@@ -77,7 +77,7 @@ function LegacyAssetHistory() {
       actions={<>
         {staff?.role === "branch_manager" && a.active && <Link className="btn pri" to={`/faults/new?asset=${a.id}`}><Icon name="bell" size={16} />{t("reportFault")}</Link>}
         {canAuditUnit && <Link className="btn" to={`/audits/new?asset=${a.id}`} data-testid="start-audit"><Icon name="inspections" size={16} />{t("startAudit")}</Link>}
-        {canService && check !== "none" && <Link className="btn pri" to={`/service/${a.id}`} data-testid="do-service"><Icon name="wrench" size={16} />{t(check === "periodic" ? "doPeriodic" : "doAudit")}</Link>}
+        {(check === "periodic" ? canService : check !== "none" && canAuditUnit) && <Link className="btn pri" to={`/service/${a.id}`} data-testid="do-service"><Icon name="wrench" size={16} />{t(check === "periodic" ? "doPeriodic" : "doAudit")}</Link>}
         {canService && check === "both" && <Link className="btn" to={`/service/${a.id}?mode=periodic`} data-testid="do-periodic"><Icon name="wrench" size={16} />{t("doPeriodic")}</Link>}
         {/* the server decides (equipment.edit where the unit is and where it goes); the button only shows to who may try */}
         {moves.data?.available && a.active && can("equipment.edit") && <button className="btn" onClick={() => setMoving(true)} data-testid="move-unit"><Icon name="stores" size={16} />{t("mv_move")}</button>}
@@ -345,7 +345,7 @@ function UnitHistory({ id, o }: { id: string; o: ReturnType<typeof useAssetOverv
       actions={<>
         {staff?.role === "branch_manager" && a.active && <Link className="btn pri" to={`/faults/new?asset=${a.id}`}><Icon name="bell" size={16} />{t("reportFault")}</Link>}
         {canAuditUnit && <Link className="btn" to={`/audits/new?asset=${a.id}`} data-testid="start-audit"><Icon name="inspections" size={16} />{t("startAudit")}</Link>}
-        {canService && check !== "none" && <Link className="btn pri" to={`/service/${a.id}`} data-testid="do-service"><Icon name="wrench" size={16} />{t(check === "periodic" ? "doPeriodic" : "doAudit")}</Link>}
+        {(check === "periodic" ? canService : check !== "none" && canAuditUnit) && <Link className="btn pri" to={`/service/${a.id}`} data-testid="do-service"><Icon name="wrench" size={16} />{t(check === "periodic" ? "doPeriodic" : "doAudit")}</Link>}
         {canService && check === "both" && <Link className="btn" to={`/service/${a.id}?mode=periodic`} data-testid="do-periodic"><Icon name="wrench" size={16} />{t("doPeriodic")}</Link>}
         {moves.data?.available && a.active && can("equipment.edit") && <button className="btn" onClick={() => setMoving(true)} data-testid="move-unit"><Icon name="stores" size={16} />{t("mv_move")}</button>}
       </>}>

@@ -115,7 +115,8 @@ export const useAudit = (page: number, entity: string, actor = "") => useQuery({
 /* ── mutations ── */
 export function useInvalidate() {
   const qc = useQueryClient();
-  return (...keys: string[]) => Promise.all(keys.map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  // whom a team may add depends on the users and their zones
+  return (...keys: string[]) => Promise.all((keys.some((k) => k === "staff" || k === "zone-techs") ? [...keys, "team-people"] : keys).map((k) => qc.invalidateQueries({ queryKey: [k] })));
 }
 
 export function useSaveStore() {

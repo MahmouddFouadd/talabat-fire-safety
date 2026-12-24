@@ -6,6 +6,8 @@ export default defineConfig({
   timeout: 45_000,
   reporter: [["list"], ["html", { open: "never" }]],
   use: { baseURL: "http://localhost:4173/", locale: "ar-EG", timezoneId: "Africa/Cairo",
+    // a service worker makes its requests itself, past the mock: tests must never reach the real server
+    serviceWorkers: "block",
     ...(process.env.PW_CHROMIUM ? { launchOptions: { executablePath: process.env.PW_CHROMIUM } } : {}) },
   webServer: { command: "npx vite preview --port 4173 --strictPort", port: 4173, reuseExistingServer: true },
   projects: [

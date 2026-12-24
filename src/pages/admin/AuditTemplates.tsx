@@ -63,6 +63,7 @@ export default function AuditTemplates() {
 function DecimalInput({ value, onChange }: { value: number | null; onChange: (v: number | null) => void }) {
   const [text, setText] = useState(value == null ? "" : String(value));
   const parse = (v: string) => (v.trim() === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+  if (parse(text) !== value) setText(value == null ? "" : String(value));   // another item moved into this place (reorder, delete)
   return <input className="input num" dir="ltr" inputMode="text" value={text} aria-invalid={text.trim() !== "" && parse(text) === null}
     onChange={(e) => { const v = latinDigits(e.target.value).replace(/[^\d.-]/g, ""); setText(v); onChange(parse(v)); }} />;
 }

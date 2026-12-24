@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import type { Session } from "@supabase/supabase-js";
-import { supabase } from "./supabase";
+import { isAuthRetryableFetchError, type Session } from "@supabase/supabase-js";
+import { AUTH_KEY, supabase } from "./supabase";
 import { LOGIN_DOMAIN } from "./config";
 import type { Staff } from "./types";
 
@@ -47,6 +47,23 @@ async function loadStaff(uid: string): Promise<Staff | null> {
   return (data as Staff) ?? null;
 }
 
+const ACTIVITY = "fs-last-activity";
+/** Signing in is activity: written before the session exists, or the idle check would read the time of the previous use and sign out at once. */
+const touch = () => localStorage.setItem(ACTIVITY, String(Date.now()));
+const stored = () => localStorage.getItem(AUTH_KEY) !== null;
+/** The saved session; `offline` = there is one, but its token is too old to use and no server answered to renew it. */
+async function savedSession(): Promise<{ session: Session | null; offline: boolean }> {
+  const { data, error } = await supabase.auth.getSession();
+  return { session: data.session, offline: !data.session && isAuthRetryableFetchError(error) && stored() };
+}
+/** Ends the session on this device in every case. Without a valid token and without internet supabase-js refuses to sign
+    out and leaves the session saved, so it would come back by itself with the internet. */
+async function leaveDevice(unreachable = !navigator.onLine) {
+  if (unreachable) localStorage.removeItem(AUTH_KEY);        // also avoids waiting for a renewal that cannot succeed
+  const { error } = await supabase.auth.signOut({ scope: "local" });
+  if (error) localStorage.removeItem(AUTH_KEY);
+}
+
 /** Listeners outside React (api.ts) report a session that can no longer be renewed. */
 const expiredListeners = new Set<() => void>();
 export function reportSessionExpired() { expiredListeners.forEach((f) => f()); }
@@ -63,6 +80,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const idleMinutes = useRef(Number(localStorage.getItem("fs-idle-minutes")) || 480);
   const staffRef = useRef<Staff | null>(null);
   staffRef.current = staff;
+  /** opened without internet and with a token too old to use: nothing can be asked from the server */
+  const cutOff = useRef(false); cutOff.current = startFailed && !session;
+
+  const closed = useCallback(() => { setSession(null); setStaff(null); setStartFailed(false); }, []);
 
   useEffect(() => {
     let alive = true;
@@ -70,12 +91,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const m = Number((data as Record<string, unknown> | null)?.session_idle_minutes);
       if (m > 0) { idleMinutes.current = m; localStorage.setItem("fs-idle-minutes", String(m)); }
     });
-    supabase.auth.getSession().then(async ({ data }) => {
+    savedSession().then(async ({ session: saved, offline }) => {
       if (!alive) return;
-      setSession(data.session);
-      const s = data.session ? await loadStaff(data.session.user.id) : null;
+      setSession(saved);
+      const s = saved ? await loadStaff(saved.user.id) : null;
       if (!alive) return;
-      setStaff(s); setStartFailed(!!data.session && !s && !!lastStaffError);
+      // stored(): the idle check may have signed this device out while the user was being loaded
+      setStaff(s); setStartFailed(offline || (!!saved && !s && !!lastStaffError && stored()));
       setLoading(false);
     });
     // Never await Supabase calls inside this callback: supabase-js holds its auth lock while the
@@ -87,7 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // a failed lookup keeps the staff we already have.
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s);
-      if (!s) { setStaff(null); return; }
+      if (!s) { setStaff(null); if (event === "SIGNED_OUT") setStartFailed(false); return; }
       setSessionExpired(false);
       const current = staffRef.current;
       if (event === "TOKEN_REFRESHED" && current?.auth_user_id === s.user.id) return;
@@ -101,31 +123,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     const onExpired = () => {
       setSessionExpired(true);
-      supabase.auth.signOut({ scope: "local" }).finally(() => setStaff(null));
+      leaveDevice().finally(closed);
     };
     expiredListeners.add(onExpired);
     return () => { alive = false; sub.subscription.unsubscribe(); expiredListeners.delete(onExpired); };
-  }, []);
+  }, [closed]);
 
   // Manual sign-out ends the session on every device (refresh tokens revoked server-side).
   const signOut = useCallback(async () => {
-    const { error } = await supabase.auth.signOut({ scope: "global" });
+    const unreachable = !navigator.onLine || cutOff.current;
+    const failed = unreachable || (await supabase.auth.signOut({ scope: "global" })).error;
     // no answer from the server: the session must still leave this device
-    if (error) await supabase.auth.signOut({ scope: "local" });
-    setStaff(null);
-  }, []);
+    if (failed) await leaveDevice(unreachable);
+    closed();
+  }, [closed]);
   // Idle timeout only closes this device, so a phone left idle does not log the user out of the office PC.
   const signOutLocal = useCallback(async () => {
-    await supabase.auth.signOut({ scope: "local" });
-    setStaff(null);
-  }, []);
+    await leaveDevice();
+    closed();
+  }, [closed]);
 
   const retryStart = useCallback(async () => {
-    const { data } = await supabase.auth.getSession();
-    if (!data.session) { setSession(null); setStartFailed(false); return; }
-    const s = await loadStaff(data.session.user.id);
+    // supabase-js answers from its last failure for a while before it asks again; a fresh start asks at once (nothing is open on this screen)
+    if (cutOff.current && navigator.onLine) { window.location.reload(); return; }
+    const { session: saved, offline } = await savedSession();
+    setSession(saved);
+    if (!saved) { setStartFailed(offline); return; }
+    const s = await loadStaff(saved.user.id);
     if (s) setStaff(s);
-    setStartFailed(!s && !!lastStaffError);
+    setStartFailed(!s && !!lastStaffError && stored());
   }, []);
   useEffect(() => {
     if (!startFailed) return;
@@ -140,7 +166,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // idle timeout — tracked across reloads
   useEffect(() => {
     if (!session) return;
-    const KEY = "fs-last-activity";
+    const KEY = ACTIVITY;
     const last = Number(localStorage.getItem(KEY) || Date.now());
     if (Date.now() - last > idleMinutes.current * 60_000) { setIdleExpired(true); signOutLocal(); return; }
     // throttled: touch, scroll and typing all count as activity (scrolling a long list is still "using" the app)
@@ -161,13 +187,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn: AuthState["signIn"] = async (username, password) => {
     setIdleExpired(false); setSessionExpired(false);
     localStorage.setItem("fs-login-method", "password");
+    touch();
     const { data, error } = await supabase.auth.signInWithPassword({ email: await resolveEmail(username), password });
     // no answer from the server (offline, blocked, 5xx) is not a wrong password
     if (error) return error.status === 429 ? "rate" : !error.status || error.status >= 500 ? "network" : "bad";
     const s = await loadStaff(data.user.id);
     if (!s) { const e = lastStaffError; await supabase.auth.signOut(); return e ? `db:${e}` : "nostaff"; }
     setStaff(s);
-    localStorage.setItem("fs-last-activity", String(Date.now()));
+    touch();
     return "ok";
   };
 
@@ -183,12 +210,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const tokens = data as { access_token?: string; refresh_token?: string };
     if (!tokens?.access_token || !tokens.refresh_token) return "error";
     localStorage.setItem("fs-login-method", "pin");
+    touch();
     const { data: sd, error: se } = await supabase.auth.setSession({ access_token: tokens.access_token, refresh_token: tokens.refresh_token });
     if (se || !sd.user) return "error";
     const s = await loadStaff(sd.user.id);
     if (!s) { await supabase.auth.signOut(); return "nostaff"; }
     setStaff(s);
-    localStorage.setItem("fs-last-activity", String(Date.now()));
+    touch();
     return "ok";
   };
 

@@ -2265,6 +2265,93 @@ test("an inspection done offline is sent with how long it waited; the queue is e
   await expect(page.getByText("Maadi", { exact: true }).locator("xpath=ancestor::*[contains(@class,'issue')]")).toHaveCount(0);
 });
 
+/* signing in and out around a break or a lost connection */
+test("signing in after a long break works the first time", async ({ page }) => {
+  await mockSupabase(page, "tech");
+  await page.goto("./");
+  await page.evaluate(() => localStorage.setItem("fs-last-activity", String(Date.now() - 3 * 86400_000)));
+  await page.getByLabel(/اسم المستخدم|Username/).fill("tech002");
+  await page.getByLabel(/كلمة المرور|Password/).fill("Test-password-123");
+  await page.getByRole("button", { name: /تسجيل الدخول|Sign in/ }).click();
+  await page.locator("main h1").waitFor();
+  await page.waitForTimeout(500);
+  await expect(page.locator("main h1")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("fs-auth"))).not.toBeNull();
+});
+test("opened without a server: retry or sign out, and sign out really reaches the login screen", async ({ page }) => {
+  await login(page, "tech");
+  await page.route(/supabase\.co\//, (r) => r.abort());
+  await page.reload();
+  await expect(page.getByTestId("start-failed")).toBeVisible({ timeout: 20_000 });                 // the client repeats a read for some seconds first
+  await page.getByTestId("start-failed").locator(".btn:not(.pri)").click();
+  await expect(page.locator(".lbtn")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("fs-auth"))).toBeNull();
+});
+test("opened without a server and with an old token: still not shown as signed out; it goes on when the server answers", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1440", "waits for the 30 s renewal attempts of supabase-js; the same code on every size");
+  test.setTimeout(120_000);
+  await login(page, "tech");
+  await page.route(/supabase\.co\//, (r) => r.abort());
+  const expire = () => page.evaluate(() => { const s = JSON.parse(localStorage.getItem("fs-auth")!); s.expires_at = Math.floor(Date.now() / 1000) - 60; localStorage.setItem("fs-auth", JSON.stringify(s)); });
+  await expire(); await page.reload();
+  await expect(page.getByTestId("start-failed")).toBeVisible({ timeout: 60_000 });
+  await page.unroute(/supabase\.co\//); await mockSupabase(page, "tech");
+  await page.getByTestId("start-failed").locator(".btn.pri").click();
+  await expect(page.locator("main h1")).toBeVisible({ timeout: 20_000 });
+});
+test("a report resent after a lost answer keeps its id; a changed one is a new report", async ({ page }) => {
+  await login(page, "bm");
+  await page.goto("./#/faults/new");
+  await page.getByTestId("fault-type").getByRole("button", { name: /تلاجة تبريد/ }).click();
+  await page.getByTestId("fault-number").getByRole("button", { name: "RE-2" }).click();
+  await page.getByTestId("fault-desc").fill("التلاجة مش بتبرد");
+  await page.getByTestId("fault-photos-input").setInputFiles(JPEG);
+  await expect(page.getByTestId("fault-photos").locator("img")).toHaveCount(1);
+  const sent: { client_id: string; asset_id: string }[] = [];
+  await page.route(/rpc\/report_fault/, (r) => { if (r.request().method() !== "POST") return r.fallback(); sent.push(JSON.parse(r.request().postData()!).p); return r.abort(); });
+  for (let i = 1; i <= 3; i++) {
+    if (i === 3) await page.getByTestId("fault-number").getByRole("button", { name: "RE-1" }).click();
+    await page.getByTestId("fault-send").click();
+    await expect.poll(() => sent.length).toBe(i);
+    await expect(page.getByTestId("fault-send")).toBeEnabled();
+  }
+  expect(sent[1].client_id).toBe(sent[0].client_id);
+  expect(sent[2].asset_id).not.toBe(sent[0].asset_id);
+  expect(sent[2].client_id).not.toBe(sent[0].client_id);
+});
+test("template editor: the limits move with their question", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("./#/admin/audit-templates");
+  await page.getByTestId("new-template").click();
+  await page.getByTestId("add-item").click();
+  for (const [n, name, min] of [[1, "Fridge", "2.5"], [2, "Freezer", "-22"]] as const) {
+    const it = page.getByTestId(`tpl-item-${n}`);
+    await it.getByLabel("اسم البند (English)").fill(name);
+    await it.getByLabel("نوع الإجابة").selectOption("number");
+    await it.locator(".g3 input").nth(1).pressSequentially(min);
+    await expect(it.locator(".g3 input").nth(1)).toHaveValue(min);
+  }
+  await page.getByTestId("tpl-item-1").locator(".btn.danger").click();
+  await expect(page.getByTestId("tpl-item-1").getByLabel("اسم البند (English)")).toHaveValue("Freezer");
+  await expect(page.getByTestId("tpl-item-1").locator(".g3 input").nth(1)).toHaveValue("-22");
+});
+test("a custom role gets the weekly check button only with the permission the server asks for", async ({ page }) => {
+  try {
+    permsOverride.el = ["equipment.view", "equipment.history", "maintenance.perform"];
+    await login(page, "el");
+    // the electrical department as the admin may set it: a weekly check of every unit
+    await page.route(/rest\/v1\/departments/, (r) => r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify([
+      { code: "electrical", name_ar: "الكهرباء", name_en: "Electrical", icon: "bolt", sort: 1, active: true, unit_check: "weekly_audit", weekly_target: true, fault_prefix: null, zone_techs: false, zone_tech_limit: null, builtin_role: null, notify_name_ar: null }]) }));
+    await page.goto("./#/asset/a00000e1-0000-4000-8000-000000000000");
+    await page.reload();
+    await expect(page.getByTestId("history-head")).toBeVisible();
+    await expect(page.getByTestId("do-service")).toHaveCount(0);
+    permsOverride.el = ["equipment.view", "equipment.history", "audits.perform"];
+    await page.reload();
+    await expect(page.getByTestId("do-service")).toBeVisible();
+  } finally { delete permsOverride.el; }
+});
+
 /* white text on coloured surfaces: 4.5:1 or more, light and dark */
 for (const theme of ["light", "dark"] as const) test(`white text on brand / status surfaces is readable (${theme})`, async ({ page }) => {
   await login(page, "admin");

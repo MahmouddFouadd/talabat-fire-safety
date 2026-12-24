@@ -126,6 +126,11 @@ select pg_temp.expect((select w.done = n.c and w.by_me = n.c and n.c >= 2 and w.
       and i.inspection_date between public.week_start_of(public.cairo_today()) - 7 and public.week_start_of(public.cairo_today()) - 1) n
   where w.week_start = public.week_start_of(public.cairo_today()) - 7 and w.discipline = 'fire' and w.staff_id = (select id from public.staff where auth_user_id = :'TECH2')),
   'an archived week counts the inspection that arrived late');
+select pg_temp.expect((select count(*) = 1 from public.audit_logs l join public.inspections i on i.id::text = l.entity_id where l.action = 'late_inspection' and i.store_code = 'OF9'
+    and (l.detail ->> 'offline_seconds')::int = 604800 and l.detail ->> 'week_start' = (public.week_start_of(public.cairo_today()) - 7)::text and l.actor_staff = i.tech_id),
+  'an inspection counted in a past week is in the audit log');
+select pg_temp.expect(not exists (select 1 from public.audit_logs l join public.inspections i on i.id::text = l.entity_id where l.action = 'late_inspection' and i.store_code in ('OF1', 'OF4', 'OF5')),
+  'one of this week is not');
 
 -- ════ 3. the assignee works on a fire issue ════
 select id as f2 from public.staff where auth_user_id = :'TECH2' \gset

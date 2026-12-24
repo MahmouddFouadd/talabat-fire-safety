@@ -50,7 +50,8 @@ export async function submitPayload(payload: InspectionPayload): Promise<SubmitR
   return data as SubmitResult;
 }
 
-/** Seconds since the inspection was queued. A length of time, not a date: a wrong device clock does not matter. */
+/** Seconds since the inspection was queued. A length of time, not a date, so a clock that is wrong
+    by the same amount all along does not matter; a clock corrected in between shifts it (the server stores both times and logs a past week). */
 export const waitedSeconds = (queuedAt: number, now = Date.now()) => Math.max(0, Math.round((now - queuedAt) / 1000));
 
 // One sync at a time: the "online" event, the page mount and the Sync button can fire together.

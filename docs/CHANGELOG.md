@@ -7,6 +7,9 @@
 - Fire issues (migration 39, `my_fire_issues`, `work_on_issue`): the assigned person has a "My issues" screen — start, comment, finish with a note. Assigning, closing, reopening and deleting stay with the admin.
 - Contrast: surfaces with white text use `#C94700` instead of `#FF5A00` (4.79:1, was 3.13:1); status and department colours with white text are 4.5:1 or more in light and dark. The brand orange stays for the logo, lines, charts and focus.
 - Offline sign-out, previous user's data after sign-out, opening the app offline, Arabic digits, duplicate reports after a lost connection, repair photos on the fault page, buttons the server refuses, and the in-app backup's missing tables. Full list: `docs/user-guides/fixes-1.28.0/README.md` and `docs/user-guides/reference/KNOWN_ISSUES_REGISTER.md`.
+- Sign-in works the first time after a long break (the idle check used the time of the previous use). Opening the app without internet shows a retry screen also when the saved token is old, and sign-out always leaves the device.
+- A fault report changed after a lost connection is a new report; template limits stay with their question when items are moved; the weekly check button follows the permission the server asks for.
+- An offline inspection counted in a past week is written to the audit log.
 - Operations: the daily backup never overwrites history when the `backups` branch cannot be read; deleting a user no longer clears their branches when the deletion fails (`admin-users`).
 - Tests: SQL 99t + rollback rehearsal for 39; E2E for each fix and for the contrast; unit tests for the QR rescue and the waiting time. Reference documents in `docs/user-guides/reference`.
 

@@ -32,7 +32,7 @@ export default function ReportFault() {
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
-  const clientId = useRef(newId());
+  const clientId = useRef(newId()); const sentAs = useRef("");
 
   const units = useMemo(() => (assets.data ?? []).filter((a) => a.active), [assets.data]);
   const cat = useCatalog(); const dinfo = useDeptInfo();
@@ -67,6 +67,10 @@ export default function ReportFault() {
   async function send() {
     setTried(true);
     if (missing || !unit || busy) return;
+    // the id is reused only to resend the same report; another unit or text is another report
+    const what = `${unit.id}|${desc.trim()}`;
+    if (sentAs.current && sentAs.current !== what) clientId.current = newId();
+    sentAs.current = what;
     let paths: string[] = [];
     try {
       setBusy(t("uploading"));

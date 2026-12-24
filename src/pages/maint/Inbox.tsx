@@ -24,6 +24,12 @@ export default function Inbox() {
   /** the issue id when it is assigned to this person; other roles have no inspection screen, so they always go to their list */
   const mineOf = (id: string) => (!admin && (staff?.role !== "technician" || issues.data?.some((i) => i.id === id)) ? id : "");
   const nav = useNavigate();
+  async function openIssue(store: string | null, id: string) {
+    let mine = mineOf(id);
+    // assigned a moment ago: the saved list may not have it yet
+    if (!mine && !admin && navigator.onLine) mine = (await issues.refetch()).data?.some((i) => i.id === id) ? id : "";
+    nav(issueLink(store, admin, mine));
+  }
   const when = useWhen();
   const unread = (n.data ?? []).filter((x) => !x.read_at).length;
   return (
@@ -33,7 +39,7 @@ export default function Inbox() {
         <div className="rowlist" data-testid="inbox">
           {n.data.map((x) => (
             <button key={x.id} className={`notif ${x.read_at ? "" : "unread"}`}
-              onClick={() => { if (!x.read_at) mark.mutate([x.id]); if (x.issue_id) nav(issueLink(x.store_code, admin, mineOf(x.issue_id))); else if (x.audit_id) nav(`/audits/${x.audit_id}`); else if (x.fault_id) nav(`/faults/${x.fault_id}`); else if (x.asset_id) nav(`/asset/${x.asset_id}`); }}>
+              onClick={() => { if (!x.read_at) mark.mutate([x.id]); if (x.issue_id) void openIssue(x.store_code, x.issue_id); else if (x.audit_id) nav(`/audits/${x.audit_id}`); else if (x.fault_id) nav(`/faults/${x.fault_id}`); else if (x.asset_id) nav(`/asset/${x.asset_id}`); }}>
               <Icon name="bell" size={18} />
               <span style={{ minWidth: 0, flex: 1 }}>
                 <b>{x.title}</b>
