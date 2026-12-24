@@ -16,6 +16,6 @@ export const ROUTES: [keyof typeof USERS, string][] = [
 export const ROLE_SCREENS: [keyof typeof USERS, string][] = [
   ["bm", "/m"], ["bm", "/faults"], ["bm", "/audits"], ["bm", "/equipment-search"], ["bm", "/inbox"],
   ["mm", "/m"], ["mm", "/faults"], ["mm", "/due"], ["mm", "/performance"],
-  ["ac", "/m"], ["ac", "/faults"], ["el", "/m"], ["el", "/faults"],
+  ["ac", "/m"], ["ac", "/faults"], ["el", "/m"], ["el", "/faults"], ["el", "/faults/f00000e1-0000-4000-8000-000000000000"],
   ["admin", "/equipment-search?store=DS5"], ["admin", "/faults"], ["admin", "/inbox"],
 ];

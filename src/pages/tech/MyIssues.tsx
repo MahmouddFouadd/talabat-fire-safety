@@ -5,12 +5,13 @@ import { Empty, ErrorBox, Field, Loading, Modal, useErrorToast, useToast } from 
 import { EqIcon, useEq } from "../../components/EqIcon";
 import { useMyIssues, useWorkOnIssue, type MyIssue } from "../../lib/fireIssues";
 import { useI18n, type TKey } from "../../lib/i18n";
+import { useServerText } from "../../lib/useServerText";
 
 type Act = { issue: MyIssue; kind: "start" | "comment" | "resolve" };
 
 /** Fire issues the admin assigned to the signed-in person: start, comment, finish. Assigning, closing and reopening stay with the admin. */
 export default function MyIssues() {
-  const { t, df, dir } = useI18n(); const eqm = useEq();
+  const { t, df, dir } = useI18n(); const eqm = useEq(); const txt = useServerText();
   const list = useMyIssues(); const [act, setAct] = useState<Act | null>(null);
   const [sp] = useSearchParams(); const focus = sp.get("issue");
   // opened from a notification: bring that issue into view
@@ -27,7 +28,7 @@ export default function MyIssues() {
               <div className={`prio pr-${i.priority}`}><EqIcon code={i.equipment} icon={eqm.icon(i.equipment)} size={22} /></div>
               <div style={{ minWidth: 0 }}>
                 <h4>{eqm.name(i.equipment)} — {i.store_name} <span className="code num">({i.store_code})</span></h4>
-                <p>{i.description}</p>
+                <p>{txt.issue(i.description)}</p>
                 <div className="meta num"><span className={`pill ${i.priority === "critical" ? "p-bad" : i.priority === "low" ? "p-none" : "p-warn"}`}>{t(`pr_${i.priority}` as TKey)}</span> <b>{t(`is_${i.status}` as TKey)}</b> · {i.issue_code} · {t("createdAt")} {df(i.created_at)}</div>
                 {i.resolution_notes && <p style={{ marginTop: 6 }}><b>{t("resolutionNotes")}:</b> {i.resolution_notes}</p>}
                 {i.events.length > 0 && (

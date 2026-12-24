@@ -1,7 +1,8 @@
 /* Refrigeration / AC maintenance data access. RLS decides which rows each role receives. */
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { supabase } from "./supabase";
-import { useInvalidate } from "./api";
+import { fetchAll, useInvalidate } from "./api";
+import { cairoDayEnd, cairoDayStart } from "./cairo";
 import type { AppNotification, Asset, TechPerformance, AssetFault, AssetHistoryFull, DueRow, MaintenancePlan, WeeklyAchievement, AssetPhoto, AssetType, FaultEventRow, FaultStatus, ZoneTech } from "./types";
 
 async function q<T>(p: PromiseLike<{ data: unknown; error: unknown }>): Promise<T> {
@@ -17,20 +18,23 @@ export const sortAssets = (a: Asset, b: Asset) => a.store_code.localeCompare(b.s
 
 export const useAssets = (store?: string | null) => useQuery({
   queryKey: ["assets", store ?? "*"],
-  queryFn: async () => {
-    let b = supabase.from("assets").select("*");
+  // every row: one request is cut at 1000 rows without a word
+  queryFn: async () => (await fetchAll<Asset>((a, z) => {
+    let b = supabase.from("assets").select("*").order("id").range(a, z);
     if (store) b = b.eq("store_code", store);
-    return (await q<Asset[]>(b)).sort(sortAssets);
-  },
+    return b;
+  })).sort(sortAssets),
 });
 export const useAsset = (id: string | null | undefined) => useQuery({
   enabled: !!id, queryKey: ["asset", id], queryFn: () => q<Asset>(supabase.from("assets").select("*").eq("id", id!).single()),
 });
+/** The branch a unit is in now: its photos must be saved under it, also for a fault reported before the unit moved. */
+export const currentStore = async (id: string) => (await q<{ store_code: string }>(supabase.from("assets").select("store_code").eq("id", id).single())).store_code;
 export const useZoneTechs = () => useQuery({ queryKey: ["zone-techs"], queryFn: () => q<ZoneTech[]>(supabase.from("zone_technicians").select("*")) });
 
 export function useAssetMutations() {
   const inv = useInvalidate();
-  const done = () => inv("assets", "asset", "equipment-search", "asset-overview", "maint-dashboard");
+  const done = () => inv("assets", "asset", "equipment-search", "asset-overview", "maint-dashboard", "label-data");
   return {
     create: useMutation({
       mutationFn: async (rows: { store_code: string; type_code: AssetType; number: number }[]) => { await q(supabase.from("assets").insert(rows)); },
@@ -73,24 +77,40 @@ export interface FaultFilter { status?: FaultStatus | "active" | null; store?: s
   /** the equipment types of one department (from the catalog); an empty list matches nothing */
   types?: string[] | null; from?: string | null; to?: string | null;
   /** resolved by this technician, closed between rfrom and rto (Cairo days) — the performance page links here */
-  by?: string | null; rfrom?: string | null; rto?: string | null }
-export const useFaults = (f: FaultFilter = {}) => useQuery({
-  queryKey: ["faults", f],
-  queryFn: async () => {
-    let b = supabase.from("asset_faults").select("*").order("reported_at", { ascending: false }).limit(500);
-    if (f.status === "active") b = b.neq("status", "resolved"); else if (f.status) b = b.eq("status", f.status);
-    if (f.store) b = b.eq("store_code", f.store);
-    if (f.zone) b = b.eq("zone_id", f.zone);
-    if (f.asset) b = b.eq("asset_id", f.asset);
-    if (f.type) b = b.eq("type_code", f.type);
-    if (f.types) b = b.in("type_code", f.types.length ? f.types : ["-"]);
-    if (f.from) b = b.gte("reported_at", `${f.from}T00:00:00+02:00`);
-    if (f.to) b = b.lte("reported_at", `${f.to}T23:59:59+02:00`);
-    if (f.by) b = b.eq("resolved_by", f.by);
-    if (f.rfrom) b = b.gte("resolved_at", `${f.rfrom}T00:00:00+02:00`);
-    if (f.rto) b = b.lte("resolved_at", `${f.rto}T23:59:59+02:00`);
-    return q<AssetFault[]>(b);
+  by?: string | null; rfrom?: string | null; rto?: string | null;
+  /** only what the home cards count: not closed yet, or reported / closed in the last 61 days (repeated faults look 60 days back) */
+  recent?: boolean }
+export const FAULT_PAGE = 50;
+function faultQuery(f: FaultFilter) {
+  let b = supabase.from("asset_faults").select("*", { count: "exact" }).order("reported_at", { ascending: false }).order("id");
+  if (f.status === "active") b = b.neq("status", "resolved"); else if (f.status) b = b.eq("status", f.status);
+  if (f.store) b = b.eq("store_code", f.store);
+  if (f.zone) b = b.eq("zone_id", f.zone);
+  if (f.asset) b = b.eq("asset_id", f.asset);
+  if (f.type) b = b.eq("type_code", f.type);
+  if (f.types) b = b.in("type_code", f.types.length ? f.types : ["-"]);
+  if (f.from) b = b.gte("reported_at", cairoDayStart(f.from));
+  if (f.to) b = b.lt("reported_at", cairoDayEnd(f.to));
+  if (f.by) b = b.eq("resolved_by", f.by);
+  if (f.rfrom) b = b.gte("resolved_at", cairoDayStart(f.rfrom));
+  if (f.rto) b = b.lt("resolved_at", cairoDayEnd(f.rto));
+  if (f.recent) { const since = new Date(Date.now() - 61 * 86400_000).toISOString(); b = b.or(`status.neq.resolved,reported_at.gte.${since},resolved_at.gte.${since}`); }
+  return b;
+}
+/** Every matching fault, read in pages (counts, exports). */
+export const fetchFaults = (f: FaultFilter) => fetchAll<AssetFault>((a, z) => faultQuery(f).range(a, z));
+/** Faults for a list, a page at a time. */
+export const useFaultPages = (f: FaultFilter, enabled = true) => useInfiniteQuery({
+  enabled, queryKey: ["faults", "pages", f], initialPageParam: 0, refetchInterval: 60_000,
+  queryFn: async ({ pageParam }) => {
+    const { data, error, count } = await faultQuery(f).range(pageParam, pageParam + FAULT_PAGE - 1);
+    if (error) throw error;
+    return { rows: data as AssetFault[], count };
   },
+  getNextPageParam: (last, pages) => (last.rows.length === FAULT_PAGE && pages.length * FAULT_PAGE !== last.count ? pages.length * FAULT_PAGE : undefined),
+});
+export const useFaults = (f: FaultFilter = {}, enabled = true) => useQuery({
+  enabled, queryKey: ["faults", f], queryFn: () => fetchFaults(f),
   refetchInterval: 60_000,
 });
 export interface FaultRepair { id: string; performer_name: string | null; performed_at: string; notes: string | null }
@@ -104,7 +124,7 @@ export const useFault = (id: string | null | undefined) => useQuery({
       q<FaultRepair[]>(supabase.from("asset_maintenance").select("id, performer_name, performed_at, notes").eq("fault_id", id!).order("performed_at")),
     ]);
     const rph = rep.length ? await q<AssetPhoto[]>(supabase.from("asset_photos").select("*").eq("record_kind", "maintenance").in("record_id", rep.map((r) => r.id))) : [];
-    return { fault: f, events: ev, photos: ph.map((p) => p.path), repairs: rep.map((r) => ({ ...r, photos: rph.filter((p) => p.record_id === r.id).map((p) => p.path) })) };
+    return { fault: f, events: ev, photos: ph.map((p) => p.path), repairs: rep.map((r) => ({ ...r, photos: rph.filter((p) => p.record_id === r.id).map((p) => p.path), before: rph.filter((p) => p.record_id === r.id && p.slot === "before").map((p) => p.path) })) };
   },
 });
 export const useAssetHistory = (id: string | null | undefined) => useQuery({
@@ -132,7 +152,7 @@ export function useFaultMutations() {
     }),
     repair: useMutation({
       mutationFn: (p: { client_id: string; fault_id: string | null; asset_id: string; notes: string; photos: string[]; before_photos?: string[] }) =>
-        q<{ id: string }>(supabase.rpc("add_repair", { p })),
+        q<{ id: string; replayed?: boolean }>(supabase.rpc("add_repair", { p })),
       onSuccess: done,
     }),
   };
@@ -140,49 +160,41 @@ export function useFaultMutations() {
 
 /* ── in-app notifications (persistent inbox) ── */
 /** The caller's own inbox. Filtered by recipient explicitly: an admin may read everyone's (delivery monitor). */
-export const useNotifications = (staffId: string | null | undefined) => useQuery({
-  enabled: !!staffId, queryKey: ["notifications", staffId], refetchInterval: 60_000, refetchOnWindowFocus: true,
-  queryFn: () => q<AppNotification[]>(supabase.from("notifications").select("*").eq("recipient_id", staffId!).order("created_at", { ascending: false }).limit(200)),
+export const useNotifications = (staffId: string | null | undefined, limit = 200) => useQuery({
+  enabled: !!staffId, queryKey: limit === 200 ? ["notifications", staffId] : ["notifications", staffId, limit], placeholderData: limit === 200 ? undefined : keepPreviousData, refetchInterval: 60_000, refetchOnWindowFocus: true,
+  queryFn: () => q<AppNotification[]>(supabase.from("notifications").select("*").eq("recipient_id", staffId!).order("created_at", { ascending: false }).limit(limit)),
 });
 export interface NotificationOverview { recipient_id: string; recipient_name: string; recipient_role: string; recipient_active: boolean; total: number; unread: number; unread_over_24h: number; last_at: string | null; last_read_at: string | null; }
 export const useNotificationOverview = (days: number) => useQuery({
   queryKey: ["notif-overview", days], queryFn: () => q<NotificationOverview[]>(supabase.rpc("notification_overview", { p_days: days })),
 });
-export const useAllNotifications = (recipient: string | null) => useQuery({
-  queryKey: ["notif-all", recipient ?? "*"],
-  queryFn: () => {
-    let b = supabase.from("notifications").select("*").order("created_at", { ascending: false }).limit(300);
+export const NOTIF_PAGE = 100;
+/** Admin: everyone's notifications of the last N days (the same period as the overview), a page at a time. */
+export const useAllNotifications = (recipient: string | null, days: number) => useInfiniteQuery({
+  queryKey: ["notif-all", recipient ?? "*", days], initialPageParam: 0,
+  queryFn: ({ pageParam }) => {
+    let b = supabase.from("notifications").select("*").gte("created_at", new Date(Date.now() - days * 86400_000).toISOString())
+      .order("created_at", { ascending: false }).order("id", { ascending: false }).range(pageParam, pageParam + NOTIF_PAGE - 1);
     if (recipient) b = b.eq("recipient_id", recipient);
     return q<(AppNotification & { recipient_id: string })[]>(b);
   },
+  getNextPageParam: (last, pages) => (last.length === NOTIF_PAGE ? pages.length * NOTIF_PAGE : undefined),
 });
-export function useMarkRead() {
+export function useMarkRead(onError: (e: unknown) => void) {
   const inv = useInvalidate();
   return useMutation({
     mutationFn: (ids: number[] | null) => q<number>(supabase.rpc("mark_notifications_read", { p_ids: ids })),
+    networkMode: "always",   // without internet: say so at once instead of waiting silently
     onSuccess: () => inv("notifications"),
+    onError,                 // here, not in mutate(): a tapped row leaves the page before the answer comes
   });
 }
 
 /* ── audits, AC periodic maintenance, preventive plans ── */
 export const useDue = (category: string | null) => useQuery({
-  queryKey: ["maint-due", category ?? "*"], queryFn: () => q<DueRow[]>(supabase.rpc("maintenance_due", { p_category: category })),
+  queryKey: ["maint-due", category ?? "*"], queryFn: () => fetchAll<DueRow>((a, z) => supabase.rpc("maintenance_due", { p_category: category }).order("asset_id").range(a, z)),
 });
 export const usePlans = () => useQuery({ queryKey: ["maint-plans"], queryFn: () => q<MaintenancePlan[]>(supabase.from("maintenance_plans").select("*")) });
-export function usePlanMutations() {
-  const inv = useInvalidate();
-  const done = () => inv("maint-plans", "maint-due", "asset-history");
-  return {
-    save: useMutation({
-      mutationFn: async (r: { type_code: AssetType; interval_days: number; active: boolean }) => { await q(supabase.from("maintenance_plans").upsert(r)); },
-      onSuccess: done,
-    }),
-    remove: useMutation({
-      mutationFn: async (type: AssetType) => { await q(supabase.from("maintenance_plans").delete().eq("type_code", type)); },
-      onSuccess: done,
-    }),
-  };
-}
 export interface AuditPayload {
   client_id: string; asset_id: string; condition: "ok" | "problem"; temp_reading: string; digital_reading: string; cleaning_notes: string; notes: string | null;
   temp_photos: string[]; digital_photos: string[]; cleaning_photos: string[];
@@ -193,7 +205,7 @@ export function useServiceMutations() {
   return {
     audit: useMutation({ mutationFn: (p: AuditPayload) => q<{ id: string; replayed: boolean }>(supabase.rpc("submit_asset_audit", { p })), onSuccess: done }),
     periodic: useMutation({
-      mutationFn: (p: { client_id: string; asset_id: string; notes: string | null; photos: string[] }) => q<{ id: string }>(supabase.rpc("add_periodic_maintenance", { p })),
+      mutationFn: (p: { client_id: string; asset_id: string; notes: string | null; photos: string[] }) => q<{ id: string; replayed?: boolean }>(supabase.rpc("add_periodic_maintenance", { p })),
       onSuccess: done,
     }),
   };

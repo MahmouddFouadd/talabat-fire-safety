@@ -1,13 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Loading, OverallPill, Pager, useErrorToast } from "../../components/ui";
 import { InspectionDetail } from "../../components/InspectionDetail";
 import { Icon } from "../../components/icons";
-import { PAGE, fetchAll, logEvent, useInspections, useStaff, useZones, type InspectionFilter } from "../../lib/api";
+import { PAGE, fetchAll, fetchInspectionItems, logEvent, useInspections, useStaff, useZones, type InspectionFilter } from "../../lib/api";
 import { supabase } from "../../lib/supabase";
 import { useI18n } from "../../lib/i18n";
 import { download, toCsv } from "../../lib/csv";
+import { customCsv, pageInstead } from "../../lib/inspection";
 import type { Inspection } from "../../lib/types";
 
 export const INS_COLUMNS: (keyof Inspection)[] = ["inspection_code", "store_code", "store_name_snapshot", "zone_snapshot", "tech_name_snapshot", "week_start", "inspection_date", "submitted_at",
@@ -21,24 +22,29 @@ export default function Inspections({ techMode = false }: { techMode?: boolean }
   // filters live in the URL, so links from the dashboard / weekly page open a filtered list and "back" keeps them
   const [sp, setSp] = useSearchParams();
   const f: InspectionFilter = { page: Number(sp.get("page") ?? 0) || 0 };
-  for (const k of ["store", "tech", "zone", "status", "from", "to"] as const) { const v = sp.get(k); if (v) f[k] = v; }
+  for (const k of ["store", "exact", "tech", "zone", "status", "from", "to"] as const) { const v = sp.get(k); if (v) f[k] = v; }
   const setF = (n: InspectionFilter) => setSp(Object.fromEntries(Object.entries(n)
     .filter(([k, v]) => v !== undefined && v !== "" && !(k === "page" && !v)).map(([k, v]) => [k, String(v)])), { replace: true });
   const list = useInspections(f); const staff = useStaff(!techMode); const zones = useZones();
   const [open, setOpen] = useState<string | null>(null); const [busy, setBusy] = useState(false); const toastErr = useErrorToast();
-  const set = (k: keyof InspectionFilter, v: string) => setF({ ...f, [k]: v || undefined, page: 0 });
+  const set = (k: keyof InspectionFilter, v: string) => setF({ ...f, [k]: v || undefined, ...(k === "store" ? { exact: undefined } : {}), page: 0 });
+
+  const beyond = (list.error as { code?: string } | null)?.code === "PGRST103";
+  const instead = beyond ? (f.page > 0 ? 0 : null) : list.data && !list.isPlaceholderData ? pageInstead(f.page, list.data.rows.length, list.data.count, PAGE) : null;
+  useEffect(() => { if (instead !== null) setF({ ...f, page: instead }); }, [instead]);
 
   async function exportCsv() {
     setBusy(true);
     try {
       const rows = await fetchAll<Record<string, unknown>>((from, to) => {
-        let b = supabase.from("inspections").select(INS_COLUMNS.join(",")).order("submitted_at", { ascending: false }).order("id").range(from, to);
-        if (f.store) b = b.ilike("store_code", `%${f.store}%`); if (f.tech) b = b.eq("tech_id", f.tech); if (f.zone) b = b.eq("zone_snapshot", f.zone);
+        let b = supabase.from("inspections").select(["id", ...INS_COLUMNS].join(",")).order("submitted_at", { ascending: false }).order("id").range(from, to);
+        if (f.store) b = f.exact ? b.eq("store_code", f.store) : b.ilike("store_code", `%${f.store}%`); if (f.tech) b = b.eq("tech_id", f.tech); if (f.zone) b = b.eq("zone_snapshot", f.zone);
         if (f.status) b = b.eq("overall_status", f.status); if (f.from) b = b.gte("inspection_date", f.from); if (f.to) b = b.lte("inspection_date", f.to);
         return b;
       });
+      const extra = customCsv(await fetchInspectionItems(rows.map((r) => String(r.id))));
       await logEvent("export_csv", { table: "inspections", rows: rows.length, filter: { ...f, page: undefined } });
-      download("inspections.csv", toCsv([INS_COLUMNS as string[], ...rows.map((r) => INS_COLUMNS.map((c) => r[c] as string))]));
+      download("inspections.csv", toCsv([[...INS_COLUMNS, ...extra.header], ...rows.map((r) => [...INS_COLUMNS.map((c) => r[c] as string), ...extra.cells(String(r.id))])]));
     } catch (e) { toastErr(e); }
     setBusy(false);
   }
@@ -53,10 +59,10 @@ export default function Inspections({ techMode = false }: { techMode?: boolean }
           <option value="">{t("allZones")}</option>{zones.data?.map((z) => <option key={z.id} value={z.code}>{z.code}</option>)}</select>}
         <select className="input" value={f.status ?? ""} onChange={(e) => set("status", e.target.value)} aria-label={t("status")}>
           <option value="">{t("status")}: {t("all")}</option><option value="ok">{t("ov_ok")}</option><option value="warn">{t("ov_warn")}</option></select>
-        <input className="input" type="date" value={f.from ?? ""} onChange={(e) => set("from", e.target.value)} aria-label="from" />
-        <input className="input" type="date" value={f.to ?? ""} onChange={(e) => set("to", e.target.value)} aria-label="to" />
+        <label className="datebox"><span>{t("fi_from")}</span><input className="input" type="date" value={f.from ?? ""} max={f.to} onChange={(e) => set("from", e.target.value)} /></label>
+        <label className="datebox"><span>{t("fi_to")}</span><input className="input" type="date" value={f.to ?? ""} min={f.from} onChange={(e) => set("to", e.target.value)} /></label>
       </div>
-      {list.isLoading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={() => list.refetch()} /> : !list.data?.rows.length ? <Empty /> : (
+      {list.isLoading || instead !== null ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={() => list.refetch()} /> : !list.data?.rows.length ? <Empty /> : (
         <div className="card glass" style={{ padding: "6px 16px" }}>
           <div className="tw">
             <table className="t cards">

@@ -26,13 +26,13 @@ const ar = {
   pin: "PIN", show: "إظهار", hide: "إخفاء", required: "الخانة دي مطلوبة.", pinShort: "الـ PIN من 4 لـ 6 أرقام.", byPassword: "كلمة المرور", byPin: "PIN", pinLabel: "PIN (4 لـ 6 أرقام)", pinConfirm: "تأكيد الـ PIN", pinTitle: "الدخول السريع بـ PIN",
   pinHint: "اختار 4 لـ 6 أرقام سهل تفتكرها، بس مش متتالية (1234) ولا متكررة (1111).", pinSaved: "اتحفظ الـ PIN. تقدر تدخل بيه من المرة الجاية.",
   pinMismatch: "الـ PIN مش متطابق.", pinRemove: "إلغاء الـ PIN", pinActive: "الدخول بـ PIN مفعّل", pinNone: "مفيش PIN", pinSetup: "فعّل الدخول السريع بـ PIN",
-  pinSetupHint: "ادخل بعد كده برقمك + PIN من غير كلمة المرور.", pinLocked: "الـ PIN اتقفل مؤقتاً بسبب محاولات غلط. ادخل بكلمة المرور أو استنى 15 دقيقة.",
+  pinSetupHint: "ادخل بعد كده برقمك + PIN من غير كلمة المرور.", pinLocked: "الـ PIN اتقفل مؤقتاً بسبب محاولات غلط. ادخل بكلمة المرور أو استنى شوية وجرّب تاني.",
   pinBad: "البيانات أو الـ PIN غير صحيحين.", setPinFor: "تعيين PIN لـ", later: "بعدين", thisWeek: "الأسبوع ده", doneOf: "اتفحص", allStores: "الكل", showAll: "عرض الكل", signIn: "تسجيل الدخول", signingIn: "جارٍ التحقق…", signOut: "تسجيل الخروج",
   badLogin: "اسم المستخدم أو كلمة المرور غير صحيحة.", tooMany: "محاولات كثيرة. استنى دقيقة وجرّب تاني.", noStaff: "الحساب ده مش مربوط بأي موظف نشط. كلّم مدير النظام.",
   newPassword: "كلمة مرور جديدة", confirmPassword: "تأكيد كلمة المرور", setPassword: "حفظ كلمة المرور", mustChange: "لازم تغيّر كلمة المرور قبل ما تكمل.",
-  pwRule: "10 حروف على الأقل وفيها حرف ورقم.", pwMismatch: "كلمتين المرور مش متطابقين.", sessionEnded: "انتهت الجلسة بسبب عدم النشاط. سجّل دخولك تاني.", sessionExpired: "انتهت الجلسة. سجّل الدخول مرة أخرى.",
+  pwRule: "من 10 لـ 72 حرف، وفيها حرف إنجليزي ورقم.", pwMismatch: "كلمتين المرور مش متطابقين.", sessionEnded: "انتهت الجلسة بسبب عدم النشاط. سجّل دخولك تاني.", sessionExpired: "انتهت الجلسة. سجّل الدخول مرة أخرى.",
   // nav
-  dashboard: "لوحة المتابعة", stores: "الفروع", equipment: "إعداد المعدات", issues: "الأعطال", inspections: "سجل الفحوصات", reports: "حالة المعدات",
+  dashboard: "لوحة المتابعة", stores: "الفروع", equipment: "إعداد المعدات", issues: "ملاحظات السلامة", inspections: "سجل الفحوصات", reports: "حالة المعدات",
   zones: "المناطق", staff: "المستخدمين", settings: "الإعدادات", audit: "سجل التدقيق", myStores: "فروعي", history: "فحوصاتي", more: "المزيد",
   admin: "مدير", technician: "فني",
   // common
@@ -76,12 +76,12 @@ const ar = {
   assign: "تعيين", startRepair: "بدء الإصلاح", resolve: "تسجيل الحل", reopen: "إعادة فتح", closeIssue: "قفل", assignTo: "تعيين لـ", resolutionNotes: "تفاصيل الحل",
   resolvedAt: "تاريخ الحل", fromInspection: "من فحص", createdAt: "تاريخ الفتح", issueHistory: "سجل العطل",
   // staff
-  addStaff: "إضافة مستخدم", fullName: "الاسم بالكامل", role: "الصلاحية", phone: "الموبايل", login: "حساب الدخول", createLogin: "إنشاء حساب دخول",
+  addStaff: "إضافة مستخدم", fullName: "الاسم بالكامل", role: "الدور", phone: "الموبايل", login: "حساب الدخول", createLogin: "إنشاء حساب دخول",
   resetPassword: "تغيير كلمة المرور", signOutAll: "خروج من كل الأجهزة", signOutAllConfirm: "إنهاء كل جلسات الدخول لـ", noLogin: "مفيش حساب", tempPassword: "كلمة مرور مؤقتة (هيغيّرها أول دخول)", legacy: "الكود القديم",
   // zones
   addZone: "إضافة منطقة", nameAr: "الاسم بالعربي", nameEn: "الاسم بالإنجليزي", sort: "الترتيب",
   // settings
-  general: "عام", appNameAr: "اسم التطبيق (عربي)", appNameEn: "اسم التطبيق (إنجليزي)", loginMsgAr: "رسالة الدخول (عربي)", loginMsgEn: "رسالة الدخول (إنجليزي)",
+  general: "عام", appNameAr: "الاسم في شاشة الدخول (عربي)", appNameEn: "الاسم في شاشة الدخول (إنجليزي)", loginMsgAr: "رسالة الدخول (عربي)", loginMsgEn: "رسالة الدخول (إنجليزي)",
   overdueDays: "يُعتبر الفرع متأخر بعد (يوم)", requireRemarks: "إلزام الفني بكتابة ملاحظات لما يكون فيه مشكلة", idleMinutes: "تسجيل خروج تلقائي بعد عدم نشاط (دقيقة)",
   eqTypes: "أنواع المعدات في الفحص", eqTypesHint: "تقدر تغيّر الأسماء أو توقف نوع. النوع الموقوف مش بيظهر في الفحص.", backup: "نسخة احتياطية",
   backupHint: "تنزيل نسخة JSON من بيانات السلامة والصيانة والصلاحيات. من غير الصور ولا كلمات المرور ولا سجل التدقيق ولا الإشعارات، ومفيش استرجاع تلقائي منها.",
@@ -118,12 +118,12 @@ const en: Dict = {
   pin: "PIN", show: "Show", hide: "Hide", required: "This field is required.", pinShort: "PIN is 4 to 6 digits.", byPassword: "Password", byPin: "PIN", pinLabel: "PIN (4 to 6 digits)", pinConfirm: "Confirm PIN", pinTitle: "Quick sign-in with PIN",
   pinHint: "Pick 4–6 digits you can remember, not a sequence (1234) or repeats (1111).", pinSaved: "PIN saved. You can use it next time you sign in.",
   pinMismatch: "PINs don't match.", pinRemove: "Remove PIN", pinActive: "PIN sign-in is on", pinNone: "No PIN", pinSetup: "Turn on quick sign-in with a PIN",
-  pinSetupHint: "Next time sign in with your number + PIN, no password needed.", pinLocked: "PIN temporarily locked after wrong tries. Use your password or wait 15 minutes.",
+  pinSetupHint: "Next time sign in with your number + PIN, no password needed.", pinLocked: "PIN temporarily locked after wrong tries. Use your password or wait a while and try again.",
   pinBad: "Wrong details or PIN.", setPinFor: "Set PIN for", later: "Later", thisWeek: "This week", doneOf: "inspected", allStores: "All", showAll: "View all", signIn: "Sign in", signingIn: "Checking…", signOut: "Sign out",
   badLogin: "Wrong username or password.", tooMany: "Too many attempts. Wait a minute and try again.", noStaff: "This login is not linked to an active staff member. Contact the administrator.",
   newPassword: "New password", confirmPassword: "Confirm password", setPassword: "Save password", mustChange: "You need to change your password before continuing.",
-  pwRule: "At least 10 characters with a letter and a number.", pwMismatch: "Passwords don't match.", sessionEnded: "Session ended after inactivity. Sign in again.", sessionExpired: "Your session has ended. Please sign in again.",
-  dashboard: "Dashboard", stores: "Stores", equipment: "Equipment setup", issues: "Issues", inspections: "Inspection log", reports: "Equipment status",
+  pwRule: "10 to 72 characters with an English letter and a number.", pwMismatch: "Passwords don't match.", sessionEnded: "Session ended after inactivity. Sign in again.", sessionExpired: "Your session has ended. Please sign in again.",
+  dashboard: "Dashboard", stores: "Stores", equipment: "Equipment setup", issues: "Safety issues", inspections: "Inspection log", reports: "Equipment status",
   zones: "Zones", staff: "Users", settings: "Settings", audit: "Audit log", myStores: "My stores", history: "My inspections", more: "More",
   admin: "Admin", technician: "Technician",
   save: "Save", saved: "Saved", cancel: "Cancel", close: "Close", edit: "Edit", add: "Add", search: "Search name or code", all: "All", none: "—",
@@ -161,7 +161,7 @@ const en: Dict = {
   addStaff: "Add user", fullName: "Full name", role: "Role", phone: "Mobile", login: "Login", createLogin: "Create login",
   resetPassword: "Reset password", signOutAll: "Sign out all devices", signOutAllConfirm: "End every sign-in session of", noLogin: "No login", tempPassword: "Temporary password (changed at first sign-in)", legacy: "Legacy code",
   addZone: "Add zone", nameAr: "Arabic name", nameEn: "English name", sort: "Order",
-  general: "General", appNameAr: "App name (Arabic)", appNameEn: "App name (English)", loginMsgAr: "Sign-in message (Arabic)", loginMsgEn: "Sign-in message (English)",
+  general: "General", appNameAr: "Name on the sign-in screen (Arabic)", appNameEn: "Name on the sign-in screen (English)", loginMsgAr: "Sign-in message (Arabic)", loginMsgEn: "Sign-in message (English)",
   overdueDays: "Store is overdue after (days)", requireRemarks: "Require technician remarks when there's an issue", idleMinutes: "Sign out after inactivity (minutes)",
   eqTypes: "Equipment types in the inspection", eqTypesHint: "Rename or switch off a type. Switched-off types are skipped in the inspection.", backup: "Backup",
   backupHint: "Download a JSON copy of the safety, maintenance and access data. Photos, passwords, the activity log and notifications are not in it, and it is not restored automatically.",
@@ -203,9 +203,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         if (!iso) return "—";
         const d = iso.length === 10 ? new Date(iso + "T00:00:00") : new Date(iso);
         if (isNaN(d.getTime())) return "—";
-        return d.toLocaleString(locale, withTime
+        // isolated (U+2068…U+2069): next to a code or a Latin name the day would change places in Arabic
+        return `\u2068${d.toLocaleString(locale, withTime
           ? { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Cairo" }
-          : { day: "numeric", month: "short", year: "numeric" });
+          : { day: "numeric", month: "short", year: "numeric" })}\u2069`;
       },
     };
   }, [lang]);

@@ -53,7 +53,7 @@ export const useAssetOverview = (id: string | null | undefined) => useQuery({
 });
 
 export interface FaultEvent { kind: string; from: FaultStatus | null; to: FaultStatus | null; note: string | null; actor: string; role: string; at: string }
-export interface Repair { id: string; kind: "corrective" | "periodic"; notes: string | null; by: string; at: string; photos: string[] }
+export interface Repair { id: string; kind: "corrective" | "periodic"; notes: string | null; by: string; at: string; photos: string[]; /** the ones taken before the repair (migration 42) */ before?: string[] }
 export type TimelineEntry =
   | { kind: "fault"; at: string; rid: string; data: { id: string; code: string; description: string; status: FaultStatus; store_code: string; asset_label: string;
       reporter: string; reported_at: string; assigned_to: string | null; assigned_at: string | null; assigned_by: string | null;

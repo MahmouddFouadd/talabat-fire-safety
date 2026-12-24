@@ -83,13 +83,13 @@ function FireCompletion({ c }: { c: Ctx }) {
     const pf = new Intl.NumberFormat(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { style: "percent" });
     return (
       <div className="hero-card" style={{ display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap" }}>
-        <button className="gauge plain" style={{ ["--p" as string]: p ?? 0 }} onClick={() => nav(link("/admin/stores", { status: "ok" }, c.zone))} aria-label={`${t("completion")} ${p ?? "—"}%`}>
+        <button className="gauge plain" style={{ ["--p" as string]: p ?? 0 }} onClick={() => nav(link("/admin/stores", { status: "done" }, c.zone))} aria-label={`${t("completion")} ${p ?? "—"}%`}>
           <div><b className="num">{p === null ? "—" : pf.format(p / 100)}</b><span className="code">{t("completion")}</span></div>
         </button>
         <div>
           <div className="num" style={{ fontSize: 20, fontWeight: 600 }}>{nf(done)} {t("of")} {nf(s.stores)}</div>
           <p className="muted2" style={{ margin: "4px 0" }}>{t("doneThisWeek")}</p>
-          {s.no_base > 0 && <button className="hero-chip" onClick={() => nav("/admin/equipment?missing=1")}>{nf(s.no_base)} {t("noBase")}</button>}
+          {s.no_base > 0 && <button className="hero-chip" onClick={() => nav(link("/admin/equipment", { missing: 1 }, c.zone))}>{nf(s.no_base)} {t("noBase")}</button>}
         </div>
       </div>
     );
@@ -196,7 +196,7 @@ function StoreMap({ c }: { c: Ctx }) {
             </div>
           ))}
         </div>
-        {f && <p style={{ marginBottom: 0 }}><Link to={link("/admin/stores", { status: f === "never" ? "pending" : f }, c.zone)}>{t("openList")} ({nf(count(f))})</Link></p>}
+        {f && <p style={{ marginBottom: 0 }}><Link to={link("/admin/stores", { status: f }, c.zone)}>{t("openList")} ({nf(count(f))})</Link></p>}
         <div className="legend" style={{ marginTop: 12, marginBottom: 0 }}>{ORDER.map((k) => <span key={k}><i className={`sq s-${k} mini`} />{t(`st_${k}` as TKey)}</span>)}</div>
       </>
     );
@@ -205,15 +205,17 @@ function StoreMap({ c }: { c: Ctx }) {
 
 /* ── refrigeration / AC faults ── */
 function FaultKpis({ c }: { c: Ctx }) {
-  const { t, nf } = useI18n(); const nav = useNavigate();
+  const { t, nf, lang } = useI18n(); const nav = useNavigate();
+  const dept = c.units.find((d) => d.code === cat(c));
   return <Wait q={c.maint}>{(m) => (
     <div className="grid g2">
-      <Kpi dot="bad" label={t("is_open")} value={m.faults.open} hint={t(cat(c) ? `tab_${cat(c)}` as TKey : "fridgeFaults")} onClick={() => nav(link("/faults", { status: "open", category: cat(c) }, c.zone))} />
+      <Kpi dot="bad" label={t("is_open")} value={m.faults.open} hint={dept ? dName(dept, lang) : t("fridgeFaults")} onClick={() => nav(link("/faults", { status: "open", category: cat(c) }, c.zone))} />
       <Kpi dot="info" label={t("is_in_progress")} value={m.faults.in_progress} onClick={() => nav(link("/faults", { status: "in_progress", category: cat(c) }, c.zone))} />
+      {m.faults.pending_close !== undefined && <Kpi dot="warn" label={t("is_pending_close")} value={m.faults.pending_close} onClick={() => nav(link("/faults", { status: "pending_close", category: cat(c) }, c.zone))} />}
       <Kpi dot="warn" label={t("repeatFaults")} value={m.faults.repeat_30d} hint={t("repeatHint")} onClick={() => nav(link("/faults", { repeat: 1, category: cat(c) }, c.zone))} />
       <Kpi dot="ok" label={t("avgResolution")} value={m.faults.avg_resolution_hours} unit={t("hoursShort")}
         hint={m.faults.avg_resolution_hours === null ? t("noResolved90") : `${nf(m.faults.resolved_90d)} ${t("resolved90")}`}
-        onClick={() => nav(link("/faults", { status: "resolved", from: daysAgo(90), category: cat(c) }, c.zone))} />
+        onClick={() => nav(link("/faults", { status: "resolved", rfrom: daysAgo(90), category: cat(c) }, c.zone))} />
     </div>
   )}</Wait>;
 }
@@ -234,10 +236,14 @@ function FaultsByType({ c }: { c: Ctx }) {
       <div className="rev">
         <div className="r muted code"><span>{t("type")}</span><span>{t("activeFaults")} · {t("last90")}</span></div>
         {m.by_type.map((x) => (
-          <Link className="r drill" key={x.type_code} to={link("/faults", { type: x.type_code, status: "all", from: daysAgo(90) }, c.zone)}>
+          <div className="r" key={x.type_code}>
             <span><Icon name={icon(x.type_code)} size={16} /> <TypeName code={x.type_code} /></span>
-            <span className="num"><b>{nf(x.active)}</b> · {nf(x.last_90d)}</span>
-          </Link>
+            {/* two numbers, two lists */}
+            <span className="num two-links">
+              <Link to={link("/faults", { type: x.type_code }, c.zone)} aria-label={`${t("activeFaults")}: ${nf(x.active)}`} data-testid={`active-${x.type_code}`}><b>{nf(x.active)}</b></Link>·
+              <Link to={link("/faults", { type: x.type_code, status: "all", from: daysAgo(90) }, c.zone)} aria-label={`${t("last90")}: ${nf(x.last_90d)}`} data-testid={`last90-${x.type_code}`}>{nf(x.last_90d)}</Link>
+            </span>
+          </div>
         ))}
       </div>
     );
@@ -278,6 +284,7 @@ function MaintDue({ c }: { c: Ctx }) {
                   <Link className="pill p-warn num" to={link("/admin/due", { category: k, status: "due" }, c.zone)}>{t("due_due")}: {nf(d.due)}</Link>
                   <Link className="pill p-ok num" to={link("/admin/due", { category: k, status: "ok" }, c.zone)}>{t("due_ok")}: {nf(d.ok)}</Link>
                   {d.no_plan > 0 && <Link className="pill p-none num" to={link("/admin/due", { category: k, status: "no_plan" }, c.zone)}>{t("due_no_plan")}: {nf(d.no_plan)}</Link>}
+                  {(d.unapproved ?? 0) > 0 && <Link className="pill p-info num" to={link("/admin/due", { category: k, status: "unapproved" }, c.zone)}>{t("due_unapproved")}: {nf(d.unapproved!)}</Link>}
                 </span>
               )}
             </div>
@@ -329,6 +336,9 @@ function ColdWeek({ c }: { c: Ctx }) {
   }}</Wait>;
 }
 
+/** the figures of this card are always the whole company's: said on the card when a zone is chosen */
+function WholeCompany({ c }: { c: Ctx }) { const { t } = useI18n(); return c.zone ? <p className="whole"><span className="pill p-none">{t("sh_allZonesCard")}</span></p> : null; }
+
 /* ── performance ── */
 function WeeklyTeam({ c }: { c: Ctx }) {
   const { t, nf } = useI18n();
@@ -337,6 +347,7 @@ function WeeklyTeam({ c }: { c: Ctx }) {
     if (!rows.length) return <p className="muted">{t("empty")}</p>;
     return (
       <div className="bars">
+        <WholeCompany c={c} />
         {rows.map(({ r, p }) => <BarRow key={`${r.staff_id}-${r.discipline}`} to={r.discipline === "fire" ? link("/admin/inspections", { tech: r.staff_id, from: w.week_start, to: w.week_end }, null) : `/admin/weekly?disc=${r.discipline}`}
           label={<><Icon name={r.discipline === "fire" ? "flame" : c.units.find((d) => d.code === r.discipline)?.icon ?? "wrench"} size={14} /> {r.staff_name}</>} value={r.done} max={r.total} text={`${nf(p)}%`} />)}
         <Link to={c.disc ? `/admin/weekly?disc=${c.disc}` : "/admin/weekly"} className="code">{t("weeklyAchievement")} ›</Link>
@@ -348,12 +359,13 @@ function WeeklyTeam({ c }: { c: Ctx }) {
 /* ── notifications ── */
 function NotifHealth({ c }: { c: Ctx }) {
   const { t, nf } = useI18n(); const nav = useNavigate();
-  return <Wait q={c.maint}>{(m) => (
+  return <Wait q={c.maint}>{(m) => (<>
+    <WholeCompany c={c} />
     <div className="grid g2">
       <Kpi dot={m.notifications.unread_24h ? "bad" : "ok"} label={t("notSeen24h")} value={m.notifications.unread_24h} hint={`${nf(m.notifications.recipients_24h)} ${t("recipient")}`} onClick={() => nav("/admin/notifications")} />
       <Kpi dot="info" label={t("sent7d")} value={m.notifications.sent_7d} hint={t("inAppOnly")} onClick={() => nav("/admin/notifications?days=7")} />
     </div>
-  )}</Wait>;
+  </>)}</Wait>;
 }
 
 export const WIDGETS: Record<string, WidgetDef> = {

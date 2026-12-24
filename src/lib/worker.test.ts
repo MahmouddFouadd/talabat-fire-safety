@@ -33,6 +33,18 @@ describe("QR resolver /u/<unit id> (worker/index.js)", () => {
       expect(r.headers.get("Location"), p).toBeNull();
     }
   });
+  it("the not-found page is readable in both languages and links to the app only", async () => {
+    const r = await run("/u/abc", "https://maintenance.example.com/app/");
+    expect(r.status).toBe(404);
+    expect(r.headers.get("Content-Type")).toContain("text/html");
+    expect(r.headers.get("Cache-Control")).toBe("no-store");
+    const html = await r.text();
+    expect(html).toContain("الكود ده مش صحيح"); expect(html).toContain("This code is not valid");
+    expect([...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1])).toEqual(["https://maintenance.example.com/app/"]);
+    const evil = await (await run('/u/"><script>alert(1)</script>')).text();
+    expect(evil).not.toContain("<script");
+    expect((await run("/assets/missing.js")).headers.get("Content-Type")).toContain("text/plain");   // a missing chunk stays plain
+  });
   it("devices with the old saved app: its script address under /u/ answers with a script that opens the unit page", async () => {
     const r = await run("/u/assets/index-DEvjPvjx.js");
     expect(r.status).toBe(200);
@@ -118,6 +130,16 @@ describe("label templates: only genuine limits (src/lib/labelSpec.ts)", () => {
     expect(elementText("type", u, "ar", 1)).toBe("طلمبة");
     expect(elementText("department", u, "en", 1)).toBe("Plumbing");
     expect(ALL_ELEMENTS.length).toBe(10);
+  });
+  it("a room without its own name prints the catalog's Arabic name on an Arabic label; codes and English stay", () => {
+    const u = { id: ID, store_code: "DS5", store_name: "Lebanon Square", category: "refrigeration", type_code: "WC", number: 1, label: "WC-1", name: null, type_name_ar: "غرفة تبريد", type_name_en: "Walk-in cooler" };
+    expect(elementText("title", u, "ar", 1)).toBe("DS5 - غرفة تبريد");
+    expect(elementText("name", u, "ar", 2)).toBe("غرفة تبريد 1");
+    expect(elementText("title", u, "en", 1)).toBe("DS5 - Walk in Chiller");
+    expect(elementText("name", { ...u, type_name_ar: null }, "ar", 1)).toBe("Walk in Chiller");
+    expect(elementText("name", { ...u, name: "غرفة الألبان" }, "ar", 1)).toBe("غرفة الألبان");
+    expect(elementText("name", { ...u, type_code: "RE", type_name_ar: "تلاجة تبريد" }, "ar", 1)).toBe("RE1");
+    expect(elementText("name", { ...u, type_code: "AC", type_name_ar: "تكييف" }, "ar", 1)).toBe("AC 1");
   });
 });
 

@@ -5,11 +5,11 @@ import { layoutProblems, type LayoutProblem } from "./layout";
 import { ROUTES, ROLE_SCREENS } from "./routes";
 
 /* Layout gate: every screen of every role, in Arabic and in English, on every device size of the run.
-   Fails on text or controls that are cut off, run past the screen edge or sit on top of each other —
+   Fails on text or controls that are cut off, words split in the middle, run past the screen edge or sit on top of each other —
    what a person sees, not only whether the page scrolls sideways.
    LAYOUT_REPORT=<dir>: report mode for audits (writes the findings and a screenshot per screen, never fails). */
 const report = process.env.LAYOUT_REPORT;
-const LAYOUT_PROJECTS = ["small-320", "small-360", "tablet-768", "desktop-1440"];
+const LAYOUT_PROJECTS = ["small-320", "small-360", "tablet-768", "wide-980", "desktop-1440"];
 const screens = [...ROUTES, ...ROLE_SCREENS];
 for (const lang of ["ar", "en"] as const) {
   for (const [who, route] of screens) {
@@ -25,6 +25,11 @@ for (const lang of ["ar", "en"] as const) {
       await page.waitForTimeout(250);
       const mobile = (info.project.use.viewport?.width ?? 1440) < 900;
       const found: LayoutProblem[] = await layoutProblems(page, { targets: mobile });
+      // a small desktop window: the tables fit their card, the last column is not pushed out of it
+      if (info.project.name === "wide-980") {
+        const cut = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".tw")].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => `${x.querySelector("th")?.textContent} ${x.scrollWidth} > ${x.clientWidth}`));
+        if (process.env.TABLES) fs.appendFileSync(process.env.TABLES, cut.map((c) => `${lang} ${who} ${route}: ${c}\n`).join("")); else expect(cut, `tables wider than their card on ${route}`).toEqual([]);
+      }
       const blocking = found.filter((p) => p.kind !== "small-target");
       if (report) {
         const name = `${info.project.name}-${lang}-${who}-${route.replace(/[^a-z0-9]+/gi, "_")}`;

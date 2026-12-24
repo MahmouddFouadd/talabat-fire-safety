@@ -1,5 +1,6 @@
 import { get, set, del, keys } from "idb-keyval";
 import { supabase } from "./supabase";
+import { errorCode } from "./errors";
 
 /** Inspection payload sent to public.submit_inspection(). Never contains tokens. */
 export interface InspectionPayload {
@@ -21,7 +22,11 @@ export interface InspectionPayload {
   /** set only when a queued inspection is sent: how long it waited on this device, so it keeps the day it was done */
   offline_seconds?: number;
 }
-export interface Draft { payload: InspectionPayload; step: number; owner: string; updatedAt: number; }
+export interface Draft {
+  payload: InspectionPayload; step: number; owner: string; updatedAt: number;
+  /** sections the person changed or confirmed, and the installed quantities the draft was filled against (missing in drafts of older versions) */
+  touched?: string[]; qty?: Record<string, number>;
+}
 export interface OutboxItem { payload: InspectionPayload; owner: string; queuedAt: number; attempts: number; lastError?: string; storeName: string; }
 
 const DRAFT = (owner: string, store: string) => `draft:${owner}:${store}`;
@@ -39,9 +44,22 @@ export async function listOutbox(owner: string): Promise<OutboxItem[]> {
   return items.filter((i): i is OutboxItem => !!i && i.owner === owner).sort((a, b) => a.queuedAt - b.queuedAt);
 }
 
-export async function enqueue(item: OutboxItem) { await set(OUT(item.payload.client_id), item); }
+/** Told whenever the queue changes, so every screen shows the same count. */
+const listeners = new Set<() => void>();
+export function onOutboxChange(f: () => void) { listeners.add(f); return () => { listeners.delete(f); }; }
+const changed = () => listeners.forEach((f) => f());
 
-export type SubmitResult = { id: string; code: string; overall: "ok" | "warn"; issues: { equipment: string; priority: string }[]; replayed: boolean };
+export async function enqueue(item: OutboxItem) { await set(OUT(item.payload.client_id), item); changed(); }
+
+/** The server read this inspection and refused it. Lost connections, an ended session or a gateway error are not a refusal: sending again is enough. */
+export function refused(item: Pick<OutboxItem, "lastError">): boolean {
+  if (!item.lastError) return false;
+  return !["NETWORK", "NOT_AUTHENTICATED", "SESSION_EXPIRED"].includes(errorCode(new Error(item.lastError)))
+    && !/jwt|token|gateway|unavailable|upstream|connection|<html/i.test(item.lastError);
+}
+
+/** `issues` is missing when the server answers a repeated request (the inspection was saved the first time) */
+export type SubmitResult = { id: string; code: string; overall: "ok" | "warn"; issues?: { equipment: string; priority: string }[]; replayed: boolean };
 
 /** Submit once. Network failures keep the item queued; business errors are returned so the user can fix them. */
 export async function submitPayload(payload: InspectionPayload): Promise<SubmitResult> {
@@ -54,29 +72,52 @@ export async function submitPayload(payload: InspectionPayload): Promise<SubmitR
     by the same amount all along does not matter; a clock corrected in between shifts it (the server stores both times and logs a past week). */
 export const waitedSeconds = (queuedAt: number, now = Date.now()) => Math.max(0, Math.round((now - queuedAt) / 1000));
 
-// One sync at a time: the "online" event, the page mount and the Sync button can fire together.
-let running: Promise<{ sent: number; failed: number }> | null = null;
-export function flushOutbox(owner: string): Promise<{ sent: number; failed: number }> {
-  if (!running) running = flushOnce(owner).finally(() => { running = null; });
-  return running;
+const WEEK_S = 7 * 86400;
+export interface FlushResult { sent: number; failed: number; results: Record<string, SubmitResult> }
+export interface FlushOptions {
+  /** is this person still the one signed in? checked before every item, so a queue is never sent under another account */
+  mine?: () => boolean | Promise<boolean>;
+  /** the person pressed "send now": also retry what the server refused */
+  manual?: boolean;
+}
+// One sync at a time: the "online" event, the app start, the timer and the Sync button can fire together.
+let running: { owner: string; job: Promise<FlushResult> } | null = null;
+export async function flushOutbox(owner: string, opt: FlushOptions = {}): Promise<FlushResult> {
+  while (running) { if (running.owner === owner && !opt.manual) return running.job; await running.job.catch(() => undefined); }
+  const job = acrossTabs(() => flushOnce(owner, opt)).finally(() => { running = null; changed(); });
+  running = { owner, job };
+  return job;
 }
 
-async function flushOnce(owner: string): Promise<{ sent: number; failed: number }> {
-  let sent = 0, failed = 0;
-  if (!navigator.onLine) return { sent, failed };
+/** Two open tabs share one queue: only one of them sends at a time. */
+async function acrossTabs(run: () => Promise<FlushResult>): Promise<FlushResult> {
+  if (!navigator.locks) return run();
+  return navigator.locks.request("fs-outbox", { ifAvailable: true }, (lock) => (lock ? run() : { sent: 0, failed: 0, results: {} }));
+}
+
+async function flushOnce(owner: string, { mine = () => true, manual }: FlushOptions): Promise<FlushResult> {
+  const out: FlushResult = { sent: 0, failed: 0, results: {} };
+  if (!navigator.onLine) return out;
   for (const item of await listOutbox(owner)) {
+    const id = item.payload.client_id;
+    // refused as "already inspected this week": sent again by itself weeks later it could be saved as another week's inspection.
+    // By hand only while the server still uses the real day (7 days); after that it can only be deleted.
+    if (item.lastError && errorCode(new Error(item.lastError)) === "DUPLICATE_WEEK" && (!manual || waitedSeconds(item.queuedAt) >= WEEK_S - 3600)) { if (manual) out.failed++; continue; }
+    if (!(await mine())) break;
     try {
-      await submitPayload({ ...item.payload, offline_seconds: waitedSeconds(item.queuedAt) });          // idempotent by client_id
-      await del(OUT(item.payload.client_id));
-      await drafts.remove(owner, item.payload.store_code);
-      sent++;
+      out.results[id] = await submitPayload({ ...item.payload, offline_seconds: waitedSeconds(item.queuedAt) });          // idempotent by client_id
+      await del(OUT(id));
+      const d = await drafts.get(owner, item.payload.store_code);
+      if (d?.payload.client_id === id) await drafts.remove(owner, item.payload.store_code);
+      out.sent++;
     } catch (e) {
-      failed++;
-      const msg = (e as Error)?.message ?? "error";
-      await set(OUT(item.payload.client_id), { ...item, attempts: item.attempts + 1, lastError: msg });
+      out.failed++;
+      // a lost connection says nothing new about an inspection the server already refused
+      const msg = refused(item) && !refused({ lastError: (e as Error)?.message }) ? item.lastError : (e as Error)?.message || "error";
+      if (await get(OUT(id))) await set(OUT(id), { ...item, attempts: item.attempts + 1, lastError: msg });
     }
   }
-  return { sent, failed };
+  return out;
 }
 
-export async function removeOutbox(clientId: string) { await del(OUT(clientId)); }
+export async function removeOutbox(clientId: string) { await del(OUT(clientId)); changed(); }

@@ -5,9 +5,10 @@ import type { Page } from "@playwright/test";
       itself never scrolls — the content is simply cut off);
     - clipped: text or a control cut by a parent that hides its overflow;
     - overlap: two pieces of text / controls drawn on top of each other;
+    - broken-word: a normal word split in the middle over two lines (a column squeezed too far);
     - small-target (phones only): a control under 32 px in either direction.
     Content inside a parent that scrolls sideways on purpose (tables, chip rows) is not "offscreen". */
-export interface LayoutProblem { kind: "offscreen" | "clipped" | "overlap" | "small-target"; el: string; other?: string }
+export interface LayoutProblem { kind: "offscreen" | "clipped" | "overlap" | "broken-word" | "small-target"; el: string; other?: string }
 
 export async function layoutProblems(page: Page, opts: { targets?: boolean } = {}): Promise<LayoutProblem[]> {
   return page.evaluate(({ targets }) => {
@@ -43,6 +44,16 @@ export async function layoutProblems(page: Page, opts: { targets?: boolean } = {
       // text cut inside its own box (no ellipsis on purpose)
       if (ownText(el) && el.scrollWidth > el.clientWidth + 2 && /(hidden|clip)/.test(css(el).overflowX) && css(el).textOverflow !== "ellipsis") add("clipped", el);
       if (targets && isControl(el) && !el.matches("a:not(.btn):not(.rowitem):not(.navi)") && (r.width < 32 || r.height < 32) && !el.closest(".thumb")) add("small-target", el);
+    }
+    // words split in the middle (long codes, addresses and e-mails may break)
+    for (const el of items) for (const n of el.childNodes) {
+      if (n.nodeType !== 3 || el.closest(".label-page, .designer-canvas, .lbl")) continue;
+      for (const m of (n.textContent ?? "").matchAll(/[\p{L}\p{M}\p{N}]+/gu)) {
+        if (m[0].length > 16) continue;
+        const g = document.createRange(); g.setStart(n, m.index!); g.setEnd(n, m.index! + m[0].length);
+        const tops = [...g.getClientRects()].filter((r) => r.width > 0.5).map((r) => r.top);
+        if (tops.length > 1 && Math.max(...tops) - Math.min(...tops) > 5) add("broken-word", el);
+      }
     }
     // overlaps: text / controls drawn on top of each other (badges placed on purpose are skipped)
     const ov = items.filter((el) => !el.matches(".cnt, .bell-dot, .lbl-handle") && !el.closest(".label-page, .designer-canvas, .lbl"));

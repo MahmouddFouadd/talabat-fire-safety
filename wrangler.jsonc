@@ -10,6 +10,9 @@
   "keep_vars": true,
   // Non-production branches deploy with "npx wrangler preview", which requires this block (empty is fine).
   "previews": {},
+  // No public preview addresses. Builds made before 1.29.0 were connected to the live database and stayed open at their own
+  // address; this closes them. New previews are tested by CI, which has no database either.
+  "preview_urls": false,
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

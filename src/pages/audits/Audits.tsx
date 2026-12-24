@@ -4,20 +4,23 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { FilterBar } from "../../components/FilterBar";
 import { unitDepts, useDeptInfo, useDepartments, useScope } from "../../lib/filters";
 import { Shell } from "../../components/Shell";
-import { Empty, ErrorBox, Field, Kpi, Loading, useConfirm, useErrorToast, useToast } from "../../components/ui";
+import { Empty, ErrorBox, Field, Kpi, Loading, Pager, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { PhotoPicker, PhotoStrip } from "../../components/Photos";
 import { useSettings, useStores } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useCan, useMyAccess } from "../../lib/access";
-import { useAssets } from "../../lib/maint";
-import { discardPhotos, newId, uploadPhotos } from "../../lib/photos";
+import { currentStore, useAssets } from "../../lib/maint";
+import { auditDraftKey, auditDrafts, draftIsStale, startForm, type ItemState, type LocalDraft } from "../../lib/auditDrafts";
+import { discardPhotos, newAddresses, newId, uploadPhotos } from "../../lib/photos";
+import { RETRY_MS, firstVersionKept, printOf } from "../../lib/sentOnce";
 import { errorCode } from "../../lib/errors";
+import { qm } from "../../lib/fill";
 import { useI18n, type TKey } from "../../lib/i18n";
 import { useWhen } from "../maint/Faults";
 import {
-  isFail, templateFits, useAuditMutations, useAuditTemplates, useChecklistAudit, useChecklistAudits, validateAnswers,
-  type AuditResult, type AuditStatus, type ChecklistAudit, type SnapItem,
+  AUDIT_PAGE, AUDIT_STATUSES, isFail, readingText, templateFits, useAuditCounts, useAuditMutations, useAuditPage, useAuditTemplates, useChecklistAudit, validateAnswers,
+  type AuditResult, type AuditStatus, type AuditView, type ChecklistAudit, type SnapItem,
 } from "../../lib/audits";
 import type { Asset, Role } from "../../lib/types";
 
@@ -33,50 +36,53 @@ export const canAudit = (role: Role | undefined) => role === "admin" || role ===
 /** Audits the user may see (RLS): technician → their zones and their own; branch manager → their branch; admin → all.
     ?status= filters; admins land on "waiting for review" from the dashboard / notifications. */
 export default function AuditList() {
-  const { t, nf } = useI18n(); const { staff } = useAuth(); const can = useCan(); const when = useWhen(); const nav = useNavigate();
+  const { t, nf, lang } = useI18n(); const { staff } = useAuth(); const can = useCan(); const when = useWhen(); const nav = useNavigate();
   const [sp, setSp] = useSearchParams();
-  const status = (sp.get("status") as AuditStatus | null) || null;
-  const [qtext, setQ] = useState("");
+  const performs = canAudit(staff?.role) || can("audits.perform");
+  const reviews = staff?.role === "admin" || staff?.role === "maintenance_manager" || (!performs && can("audits.approve"));
+  const view = (["mine", ...AUDIT_STATUSES] as const).find((v) => v === sp.get("status")) ?? null;
+  const page = Math.max(0, Math.trunc(Number(sp.get("page"))) || 0);
+  const [qtext, setQ] = useState(""); const [search, setSearch] = useState("");
+  useEffect(() => { const id = setTimeout(() => setSearch(qtext.trim()), 300); return () => clearTimeout(id); }, [qtext]);
   const depts = useDepartments();
   const scope = useScope(unitDepts(depts.data, true).map((d) => d.code));
-  const all = useChecklistAudits({ category: scope.dept, zone: scope.zone, store: scope.store, asset: scope.asset });
-  const list = useMemo(() => {
-    const s = qtext.trim().toLowerCase();
-    return (all.data ?? []).filter((a) => (!status || a.status === status)
-      && (!s || [a.audit_code, a.asset_label, a.store_code, a.template_name_ar, a.template_name_en, a.performer_name].some((x) => x.toLowerCase().includes(s))));
-  }, [all.data, status, qtext]);
-  const count = (s: AuditStatus) => (all.data ?? []).filter((a) => a.status === s).length;
-  const mineDrafts = (all.data ?? []).filter((a) => a.performed_by === staff?.id && (a.status === "draft" || a.status === "returned")).length;
-  const setStatus = (s: AuditStatus | null) => { const n = new URLSearchParams(sp); if (s) n.set("status", s); else n.delete("status"); setSp(n, { replace: true }); };
+  const where = { category: scope.dept, zone: scope.zone, store: scope.store, asset: scope.asset }; const me = staff?.id ?? "";
+  const list = useAuditPage(where, view, search, page, me); const counts = useAuditCounts(where, me);
+  const count = (v: AuditStatus | "mine" | "all") => (counts.error ? null : counts.data?.[v] ?? null);
+  const put = (k: "status" | "page", v: string | null) => { const n = new URLSearchParams(sp); n.delete("page"); if (v) n.set(k, v); else n.delete(k); setSp(n, { replace: true }); };
+  const setStatus = (v: AuditView) => put("status", v);
+  const gone = page > 0 && (list.error as { code?: string } | null)?.code === "PGRST103";   // the list became shorter than this page
+  useEffect(() => { if (gone) put("page", null); }, [gone]);
+  const chips: [AuditView, string, number | null][] = [[null, t("allStatuses"), count("all")], ...(performs ? [["mine", t("auditDrafts"), count("mine")] as [AuditView, string, number | null]] : []),
+    ...AUDIT_STATUSES.map((v): [AuditView, string, number | null] => [v, t(`as_${v}` as TKey), count(v)])];
   const title = staff?.role === "branch_manager" ? t("branchAudits") : t("checklistAudits");
   return (
-    <Shell title={title} actions={canAudit(staff?.role) || can("audits.perform") ? <Link className="btn pri" to="/audits/new" data-testid="new-audit"><Icon name="plus" size={16} />{t("newAudit")}</Link> : undefined}>
+    <Shell title={title} actions={performs ? <Link className="btn pri" to="/audits/new" data-testid="new-audit"><Icon name="plus" size={16} />{t("newAudit")}</Link> : undefined}>
       {staff?.role !== "branch_manager" && <FilterBar sources={["assets"]} testId="audits-filter" />}
-      {all.isLoading ? <Loading /> : all.error ? <ErrorBox error={all.error} onRetry={() => all.refetch()} /> : (
+      {!!counts.error && <ErrorBox error={counts.error} onRetry={() => counts.refetch()} />}
+      <div className="grid g4" style={{ marginBottom: 12 }}>
+        {reviews ? <Kpi dot="warn" label={t("pendingReview")} value={count("submitted")} onClick={() => setStatus("submitted")} />
+          : performs && <Kpi dot="info" label={t("auditDrafts")} value={count("mine")} onClick={() => setStatus("mine")} />}
+        <Kpi dot="bad" label={t("as_returned")} value={count("returned")} onClick={() => setStatus("returned")} />
+        <Kpi dot="ok" label={t("as_approved")} value={count("approved")} onClick={() => setStatus("approved")} />
+        <Kpi dot="info" label={t("as_closed")} value={count("closed")} onClick={() => setStatus("closed")} />
+      </div>
+      <div className="card glass" style={{ padding: 12, marginBottom: 12, display: "grid", gap: 10 }}>
+        <div className="chips" role="group" aria-label={t("status")} data-testid="audit-status">
+          {chips.map(([v, label, n]) => (
+            <button key={v ?? "all"} type="button" className="chip" aria-pressed={view === v} onClick={() => setStatus(v)}>{label} ({n === null ? "—" : nf(n)})</button>
+          ))}
+        </div>
+        <input className="input" type="search" placeholder={t("search")} value={qtext} onChange={(e) => { setQ(e.target.value); if (page) put("page", null); }} aria-label={t("search")} />
+      </div>
+      {list.isLoading || gone ? <Loading /> : list.error || !list.data ? <ErrorBox error={list.error ?? new Error("Failed to fetch")} onRetry={() => list.refetch()} /> : (
         <>
-          <div className="grid g4" style={{ marginBottom: 12 }}>
-            {staff?.role === "admin" || staff?.role === "maintenance_manager"
-              ? <Kpi dot="warn" label={t("pendingReview")} value={count("submitted")} onClick={() => setStatus("submitted")} />
-              : <Kpi dot="info" label={t("auditDrafts")} value={mineDrafts} onClick={() => setStatus("draft")} />}
-            <Kpi dot="bad" label={t("as_returned")} value={count("returned")} onClick={() => setStatus("returned")} />
-            <Kpi dot="ok" label={t("as_approved")} value={count("approved")} onClick={() => setStatus("approved")} />
-            <Kpi dot="info" label={t("as_closed")} value={count("closed")} onClick={() => setStatus("closed")} />
-          </div>
-          <div className="card glass" style={{ padding: 12, marginBottom: 12, display: "grid", gap: 10 }}>
-            <div className="chips" role="group" aria-label={t("status")}>
-              <button type="button" className="chip" aria-pressed={!status} onClick={() => setStatus(null)}>{t("allStatuses")} ({nf((all.data ?? []).length)})</button>
-              {(["draft", "submitted", "returned", "approved", "closed"] as AuditStatus[]).map((s) => (
-                <button key={s} type="button" className="chip" aria-pressed={status === s} onClick={() => setStatus(s)}>{t(`as_${s}` as TKey)} ({nf(count(s))})</button>
-              ))}
-            </div>
-            <input className="input" type="search" placeholder={t("search")} value={qtext} onChange={(e) => setQ(e.target.value)} aria-label={t("search")} />
-          </div>
-          {list.length === 0 ? <Empty text={t("noAudits")} /> : (
-            <div className="rowlist" data-testid="audit-list">
-              {list.map((a) => (
+          {list.data.rows.length === 0 ? <Empty text={t(view || search || scope.active ? "au_noMatch" : "noAudits")} /> : (
+            <div className="rowlist" data-testid="audit-list" aria-busy={list.isPlaceholderData}>
+              {list.data.rows.map((a) => (
                 <button key={a.id} type="button" className="rowitem" onClick={() => nav(`/audits/${a.id}`)}>
                   <span style={{ minWidth: 0, textAlign: "start" }}>
-                    <b className="num">{a.asset_label}</b> · {a.store_code} · {a.template_name_ar}
+                    <b className="num">{a.asset_label}</b> · {a.store_code} · {lang === "ar" ? a.template_name_ar : a.template_name_en}
                     <br /><span className="code">{a.audit_code} · {a.performer_name} · {when(a.submitted_at ?? a.updated_at)}</span>
                   </span>
                   <span style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}><AuditResultPill r={a.result} /><AuditStatusPill s={a.status} /></span>
@@ -84,6 +90,7 @@ export default function AuditList() {
               ))}
             </div>
           )}
+          <Pager page={page} count={list.data.count} size={AUDIT_PAGE} onPage={(p) => put("page", p ? String(p) : null)} />
         </>
       )}
     </Shell>
@@ -102,12 +109,12 @@ export function AuditNew() {
   const [store, setStore] = useState<string | null>(null);
   const [qs, setQs] = useState("");
   const asset = units.find((a) => a.id === assetId) ?? null;
-  const set = (k: string, v: string | null) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); if (k === "asset") n.delete("template"); setSp(n, { replace: true }); };
+  const set = (k: string, v: string | null) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); if (k === "asset") { n.delete("template"); if (v !== assetId) n.delete("fault"); } setSp(n, { replace: true }); };
 
   if (!canAudit(staff?.role) && !can("audits.perform")) return <Shell title={t("newAudit")}><ErrorBox error={new Error("NOT_AUTHORIZED")} /></Shell>;
   if (stores.isLoading || assets.isLoading || tpls.isLoading) return <Shell title={t("newAudit")}><Loading /></Shell>;
   const err = stores.error ?? assets.error ?? tpls.error;
-  if (err) return <Shell title={t("newAudit")}><ErrorBox error={err} /></Shell>;
+  if (err) return <Shell title={t("newAudit")}><ErrorBox error={err} onRetry={() => [stores, assets, tpls].forEach((x) => { if (x.error) void x.refetch(); })} /></Shell>;
 
   const tpl = asset && tplId ? (tpls.data ?? []).find((x) => x.id === tplId && templateFits(x, asset.category, asset.type_code)) : null;
   if (asset && tpl) {
@@ -116,14 +123,16 @@ export function AuditNew() {
     return (
       <Shell title={`${lang === "ar" ? tpl.name_ar : tpl.name_en} — ${asset.label}`}>
         <AuditHead asset={asset} storeName={activeStores.get(asset.store_code)?.name} />
-        <AuditEditor items={items} asset={asset} templateId={tpl.id} relatedFault={faultId} />
+        {faultId && <div className="banner info" data-testid="audit-for-fault">{t("au_forFault")}</div>}
+        <AuditEditor key={`${asset.id}:${tpl.id}:${faultId ?? ""}`} items={items} asset={asset} templateId={tpl.id} relatedFault={faultId} />
       </Shell>
     );
   }
 
   const storeCodes = [...new Set(units.map((u) => u.store_code))].sort();
   const pickedStore = store ?? (asset ? asset.store_code : storeCodes.length === 1 ? storeCodes[0] : null);
-  const fits = asset ? (tpls.data ?? []).filter((x) => templateFits(x, asset.category, asset.type_code)) : [];
+  const fits = asset ? (tpls.data ?? []).filter((x) => templateFits(x, asset.category, asset.type_code))
+    .sort((a, b) => (faultId ? Number(b.kind === "fault_linked") - Number(a.kind === "fault_linked") : 0)) : [];
   const s = qs.trim().toLowerCase();
   return (
     <Shell title={t("newAudit")}>
@@ -153,12 +162,14 @@ export function AuditNew() {
           {asset && (
             <section className="card glass" style={{ padding: 14 }}>
               <div className="q">{t("stepTemplate")}</div>
+              {faultId && <div className="banner info" data-testid="audit-for-fault">{t("au_forFault")}</div>}
               {fits.length === 0 ? <Empty text={t("noTemplates")} /> : (
                 <div className="rowlist">
                   {fits.map((x) => (
                     <button key={x.id} type="button" className="rowitem" onClick={() => set("template", x.id)} data-testid="pick-template">
                       <span style={{ minWidth: 0, textAlign: "start" }}><b>{lang === "ar" ? x.name_ar : x.name_en}</b>
-                        <br /><span className="code">{t(`tk_${x.kind}` as TKey)} · {t("itemsCount")}: {x.audit_template_items?.length ?? 0}{x.requires_review ? ` · ${t("tplReview")}` : ""}</span></span>
+                        <br /><span className="code">{t(`tk_${x.kind}` as TKey)} · {t("itemsCount")}: {x.audit_template_items?.length ?? 0}{x.requires_review ? ` · ${t("tplReview")}` : ""}
+                        {x.kind === "fault_linked" && !faultId ? ` · ${t("au_openFromFault")}` : ""}</span></span>
                       <Icon name="check" size={18} />
                     </button>
                   ))}
@@ -183,23 +194,34 @@ function AuditHead({ asset, storeName }: { asset: Pick<Asset, "id" | "store_code
 }
 
 /* ═════════ the checklist (new, draft or returned audit) ═════════ */
-type ItemState = { value: string; note: string; saved: string[]; files: File[] };
+interface EditorProps { items: SnapItem[]; asset: Pick<Asset, "id" | "store_code">; templateId?: string; relatedFault?: string | null; audit?: ChecklistAudit }
 
-function AuditEditor({ items, asset, templateId, relatedFault, audit }: {
-  items: SnapItem[]; asset: Pick<Asset, "id" | "store_code">; templateId?: string; relatedFault?: string | null; audit?: ChecklistAudit;
-}) {
-  const { t, lang } = useI18n(); const nav = useNavigate(); const toast = useToast(); const toastErr = useErrorToast();
+/** Opens with the answers kept on this device, if there are any. */
+function AuditEditor(p: EditorProps) {
+  const { staff } = useAuth();
+  const key = auditDraftKey(staff?.id ?? "", { audit: p.audit?.id, asset: p.asset.id, template: p.templateId, fault: p.relatedFault });
+  const [draft, setDraft] = useState<LocalDraft | null>(); const [round, setRound] = useState(0);
+  useEffect(() => {
+    let on = true;
+    auditDrafts.load(key).catch(() => null).then((d) => { if (on) setDraft(d); });
+    return () => { on = false; };
+  }, [key]);
+  if (draft === undefined) return <Loading />;
+  return <AuditForm key={round} {...p} draftKey={key} draft={draft} onDiscarded={() => { setDraft(null); setRound(round + 1); }} />;
+}
+
+function AuditForm({ items, asset, templateId, relatedFault, audit, draftKey, draft, onDiscarded }: EditorProps & { draftKey: string; draft: LocalDraft | null; onDiscarded: () => void }) {
+  const { t, lang } = useI18n(); const nav = useNavigate(); const toast = useToast(); const toastErr = useErrorToast(); const { ask, node } = useConfirm(); const when = useWhen();
   const settings = useSettings(); const { save } = useAuditMutations();
   const maxPh = Number(settings.data?.audit_max_photos ?? 4) || 4;
   const allowDrafts = settings.data?.audit_allow_drafts !== false;
   // an existing audit always resends its own client id: a retry of a lost answer is recognised, never duplicated
-  const cid = useRef(audit?.client_id ?? newId());
-  const [st, setSt] = useState<Record<string, ItemState>>(() => Object.fromEntries(items.map((it) => {
-    const a = audit?.answers.find((x) => x.item_id === it.id);
-    return [it.id, { value: a?.value ?? "", note: a?.note ?? "", saved: a?.photos ?? [], files: [] }];
-  })));
-  const [notes, setNotes] = useState(audit?.notes ?? "");
-  const [fault, setFault] = useState(false); const [faultDesc, setFaultDesc] = useState("");
+  const cid = useRef(audit?.client_id ?? draft?.client_id ?? newId());
+  const sent = useRef<LocalDraft["sent"]>(draft?.sent ?? null); const [first, setFirst] = useState<string | null>(null);
+  const [start] = useState(() => startForm(items, audit, draft));
+  const [st, setSt] = useState(start.st); const [notes, setNotes] = useState(start.notes);
+  const [fault, setFault] = useState(start.fault); const [faultDesc, setFaultDesc] = useState(start.faultDesc);
+  const [restored, setRestored] = useState(!!draft); const [stale] = useState(() => draftIsStale(draft, audit?.updated_at ?? null));
   const [tried, setTried] = useState(false); const [busy, setBusy] = useState<string | null>(null); const [dirty, setDirty] = useState(false);
   const upd = (id: string, p: Partial<ItemState>) => { setSt((s) => ({ ...s, [id]: { ...s[id], ...p } })); setDirty(true); };
   const errs = validateAnswers(items, Object.fromEntries(items.map((it) => [it.id, { value: st[it.id].value, note: st[it.id].note, photoCount: st[it.id].saved.length + st[it.id].files.length }])));
@@ -210,33 +232,77 @@ function AuditEditor({ items, asset, templateId, relatedFault, audit }: {
     window.addEventListener("beforeunload", h); return () => window.removeEventListener("beforeunload", h);
   }, [dirty]);
 
+  // every change is kept on this device: shortly after typing, and at once when the screen or the app is left
+  const live = useRef({ dirty, keep: () => {} }); const told = useRef(false); const shown = useRef(true);
+  useEffect(() => {
+    live.current = { dirty, keep: () => {
+      auditDrafts.save(draftKey, { form: { st, notes, fault, faultDesc }, client_id: cid.current, base: audit?.updated_at ?? null, sent: sent.current })
+        .catch(() => { if (!told.current) { told.current = true; toast(t("au_notKept"), "bad"); } });
+    } };
+  });
+  useEffect(() => {
+    if (!dirty) return;
+    const id = setTimeout(() => live.current.keep(), 400); return () => clearTimeout(id);
+  }, [dirty, st, notes, fault, faultDesc]);
+  useEffect(() => {
+    shown.current = true;
+    const flush = () => { if (live.current.dirty) live.current.keep(); };
+    const hidden = () => { if (document.visibilityState === "hidden") flush(); };
+    document.addEventListener("visibilitychange", hidden);
+    return () => { document.removeEventListener("visibilitychange", hidden); shown.current = false; flush(); };
+  }, []);
+  async function discard() {
+    if (!(await ask(t("au_discardAsk"), true))) return;
+    live.current.dirty = false; setDirty(false);
+    await auditDrafts.remove(draftKey).catch(() => undefined);
+    onDiscarded();
+  }
+  async function dropSaved(it: SnapItem, path: string) {
+    if (!(await ask(`${t("au_dropPhoto")} ${lang === "ar" ? it.label_ar : it.label_en}${qm(lang)}`, true))) return;
+    setSt((s) => ({ ...s, [it.id]: { ...s[it.id], saved: s[it.id].saved.filter((x) => x !== path) } })); setDirty(true);
+  }
+
   async function send(submit: boolean) {
     setTried(true);
     if (busy) return;
     if (submit && Object.keys(errs).length) { toast(t("needsFix"), "bad"); return; }
+    const print = printOf([submit, notes.trim(), fault, fault ? faultDesc.trim() : "", items.map((it) => [st[it.id].value.trim(), st[it.id].note.trim(), st[it.id].saved])], items.flatMap((it) => st[it.id].files));
+    live.current.keep();   // kept before sending: the app may be closed while it waits
     const uploaded: string[] = [];
     try {
       const total = items.reduce((n, it) => n + st[it.id].files.length, 0); let done = 0;
-      const answers = [];
+      // the unit may have moved to another branch since the audit was started
+      const store = total ? await currentStore(asset.id) : asset.store_code;
+      const answers: { item_id: string; value: string | null; note: string | null; photos: string[] }[] = [];
       for (const it of items) {
         const s = st[it.id];
         let paths: string[] = [];
         if (s.files.length) {
           setBusy(`${t("uploading")} ${done}/${total}`);
-          paths = await uploadPhotos(asset.store_code, asset.id, s.files, () => { done += 1; setBusy(`${t("uploading")} ${done}/${total}`); });
+          paths = await uploadPhotos(store, asset.id, s.files, () => { done += 1; setBusy(`${t("uploading")} ${done}/${total}`); });
           uploaded.push(...paths);
         }
         answers.push({ item_id: it.id, value: s.value.trim() || null, note: s.note.trim() || null, photos: [...s.saved, ...paths] });
       }
       setBusy(t("sending"));
+      if (submit && !sent.current) { sent.current = { print, at: Date.now() }; live.current.keep(); }
       const r = await save.mutateAsync({ client_id: cid.current, id: audit?.id ?? null, template_id: templateId, asset_id: asset.id, related_fault_id: relatedFault ?? null,
         answers, notes: notes.trim() || null, submit, create_fault: submit && fault && failed.length > 0, fault_description: fault ? faultDesc.trim() || null : null });
-      setDirty(false);
+      if (submit && (firstVersionKept(r.replayed, sent.current?.print ?? null, print) || (r.replayed && !audit && Date.now() - (sent.current?.at ?? 0) > RETRY_MS))) {
+        // these answers were changed (or are given again another day) after a send whose answer was lost: only that first version is on the server
+        newAddresses(items.flatMap((it) => st[it.id].files)); sent.current = null; setFirst(r.id);
+        if (!audit) cid.current = newId();
+        live.current.keep(); return;
+      }
+      // the uploaded photos belong to the audit now: saving again must not send them a second time
+      setSt((cur) => Object.fromEntries(Object.entries(cur).map(([id, x]): [string, ItemState] => [id, { ...x, saved: answers.find((a) => a.item_id === id)?.photos ?? x.saved, files: [] }])));
+      live.current.dirty = false; setDirty(false); setRestored(false);
+      await auditDrafts.remove(draftKey).catch(() => undefined);
       toast(submit ? (r.fault_code ? `${t("auditSent")} · ${r.fault_code}` : t("auditSent")) : t("auditDraftSaved"), "ok");
-      nav(`/audits/${r.id}`, { replace: true });
+      if (shown.current) nav(`/audits/${r.id}`, { replace: true });
     } catch (x) {
-      await discardPhotos(uploaded);
-      // keep the same client id: the server may have saved before the answer was lost
+      // no answer: the server may have saved it, or still be saving. The id and the photos stay for the next try.
+      if (errorCode(x) !== "NETWORK") { await discardPhotos(uploaded); if (sent.current) { sent.current = null; live.current.keep(); } }
       toastErr(errorCode(x) === "NETWORK" ? new Error("NETWORK") : x);
     } finally { setBusy(null); }
   }
@@ -246,6 +312,18 @@ function AuditEditor({ items, asset, templateId, relatedFault, audit }: {
       {audit?.status === "returned" && audit.review_note && (
         <div className="banner bad" style={{ margin: 0 }} data-testid="returned-note"><b>{t("as_returned")}:</b> {audit.review_note} <span className="code">— {audit.reviewer_name}</span></div>
       )}
+      {first && (
+        <div className="banner warn" role="alert" style={{ margin: 0 }} data-testid="first-version-kept">
+          <span>{t(audit ? "au_firstKeptSame" : "au_firstKept")}</span><Link className="btn" to={`/audits/${first}`}>{t("au_firstOpen")}</Link>
+        </div>
+      )}
+      {restored && draft && (
+        <div className="banner info" style={{ margin: 0 }} data-testid="draft-restored">
+          <span>{t("au_restored")} <span className="code">({when(new Date(draft.at).toISOString())})</span>{stale && audit ? <><br />{t("au_restoredStale")}</> : null}</span>
+          <button type="button" className="btn" disabled={!!busy} onClick={discard} data-testid="draft-discard">{t("au_discard")}</button>
+        </div>
+      )}
+      <fieldset className="plain grid" disabled={!!busy}>
       {items.map((it, idx) => {
         const s = st[it.id]; const e = tried ? errs[it.id] : undefined; const fail = isFail(it, s.value);
         const label = lang === "ar" ? it.label_ar : it.label_en;
@@ -262,7 +340,7 @@ function AuditEditor({ items, asset, templateId, relatedFault, audit }: {
             )}
             {it.answer === "number" && (
               <Field label={`${t("reading")}${it.unit ? ` (${it.unit})` : ""}`} hint={it.min != null || it.max != null ? `${t("range")}: ${it.min ?? "—"} … ${it.max ?? "—"}` : undefined}>
-                <input className="input num" inputMode="decimal" dir="ltr" maxLength={20} value={s.value} onChange={(x) => upd(it.id, { value: x.target.value.replace(",", ".") })} />
+                <input className="input num" inputMode="decimal" dir="ltr" maxLength={20} value={s.value} onChange={(x) => upd(it.id, { value: readingText(x.target.value) })} />
               </Field>
             )}
             {it.answer === "text" && <textarea className="input" maxLength={1000} value={s.value} onChange={(x) => upd(it.id, { value: x.target.value })} aria-label={label} />}
@@ -283,12 +361,17 @@ function AuditEditor({ items, asset, templateId, relatedFault, audit }: {
               <>
                 {s.saved.length > 0 && (
                   <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                    <PhotoStrip paths={s.saved} label={label} />
+                    {s.saved.map((p) => (
+                      <div key={p} className="saved-photo">
+                        <PhotoStrip paths={[p]} label={label} />
+                        <button type="button" className="iconbtn" aria-label={`${t("removePhoto")} — ${label}`} onClick={() => dropSaved(it, p)} data-testid={`audit-saved-x-${idx + 1}`}>×</button>
+                      </div>
+                    ))}
                   </div>
                 )}
                 {s.saved.length < maxPh && (
                   <PhotoPicker files={s.files} onChange={(v) => upd(it.id, { files: v })} max={maxPh - s.saved.length}
-                    min={it.photo === "required" || (it.photo === "on_fail" && fail) ? 1 : 0} label={t("itemPhotos")} testId={`audit-photo-${idx + 1}`} />
+                    min={!s.saved.length && (it.photo === "required" || (it.photo === "on_fail" && fail)) ? 1 : 0} label={t("itemPhotos")} testId={`audit-photo-${idx + 1}`} />
                 )}
               </>
             )}
@@ -301,16 +384,18 @@ function AuditEditor({ items, asset, templateId, relatedFault, audit }: {
         {failed.length > 0 && !audit?.fault_id && (
           <>
             <div className="banner warn" style={{ margin: 0 }}>{t("failedItems")}: {failed.map((it) => (lang === "ar" ? it.label_ar : it.label_en)).join("، ")}</div>
-            <label className="check"><input type="checkbox" checked={fault} onChange={(x) => setFault(x.target.checked)} data-testid="open-fault" />{t("openFault")}</label>
+            <label className="check"><input type="checkbox" checked={fault} onChange={(x) => { setFault(x.target.checked); setDirty(true); }} data-testid="open-fault" />{t("openFault")}</label>
             {fault && (
               <>
                 <p className="code" style={{ margin: 0 }}>{t("openFaultHint")}</p>
-                <Field label={t("faultDescOptional")}><textarea className="input" maxLength={2000} value={faultDesc} onChange={(x) => setFaultDesc(x.target.value)} /></Field>
+                <Field label={t("faultDescOptional")}><textarea className="input" maxLength={2000} value={faultDesc} onChange={(x) => { setFaultDesc(x.target.value); setDirty(true); }} /></Field>
               </>
             )}
           </>
         )}
       </section>
+      </fieldset>
+      {node}
       {tried && Object.keys(errs).length > 0 && <div className="banner bad" style={{ margin: 0 }}>{t("needsFix")}</div>}
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
         <button className="btn pri lg" style={{ flex: 2 }} disabled={!!busy} onClick={() => send(true)} data-testid="audit-submit">
@@ -351,7 +436,7 @@ export function AuditPage() {
   return (
     <Shell title={title}>
       {head}
-      {editable ? <AuditEditor items={a.items} asset={{ id: a.asset_id, store_code: a.store_code }} audit={a} /> : <AuditView a={a} />}
+      {editable ? <AuditEditor key={a.id} items={a.items} asset={{ id: a.asset_id, store_code: a.store_code }} audit={a} /> : <AuditView a={a} />}
       {mayReview && a.status === "submitted" && (a.performed_by !== staff?.id || settings.data?.audit_self_review === true) && <ReviewBox a={a} />}
       <section className="card glass" style={{ padding: 16, marginTop: 12 }}>
         <h3 style={{ marginTop: 0 }}>{t("auditHistory")}</h3>
@@ -372,7 +457,8 @@ function AuditView({ a }: { a: ChecklistAudit }) {
   const { t, lang } = useI18n();
   return (
     <div className="grid" style={{ maxWidth: 720 }} data-testid="audit-view">
-      {a.review_note && <div className={`banner ${a.status === "returned" ? "bad" : "ok"}`} style={{ margin: 0 }}><b>{t("reviewNote")}:</b> {a.review_note} <span className="code">— {a.reviewer_name}</span></div>}
+      {/* sent again and waiting: the old reason is in the history below */}
+      {a.review_note && a.status !== "submitted" && <div className={`banner ${a.status === "returned" ? "bad" : "ok"}`} style={{ margin: 0 }}><b>{t("reviewNote")}:</b> {a.review_note} <span className="code">— {a.reviewer_name}</span></div>}
       {a.items.map((it, i) => {
         const ans = a.answers.find((x) => x.item_id === it.id);
         const v = ans?.value ?? null;
@@ -394,17 +480,17 @@ function AuditView({ a }: { a: ChecklistAudit }) {
 }
 
 function ReviewBox({ a }: { a: ChecklistAudit }) {
-  const { t } = useI18n(); const toast = useToast(); const toastErr = useErrorToast(); const { review } = useAuditMutations(); const { ask, node } = useConfirm();
+  const { t, lang } = useI18n(); const toast = useToast(); const toastErr = useErrorToast(); const { review } = useAuditMutations(); const { ask, node } = useConfirm();
   const [note, setNote] = useState(""); const [tried, setTried] = useState(false);   // tried = tried to return without a reason
   async function go(decision: "approve" | "return") {
     if (decision === "return" && !note.trim()) { setTried(true); return; }
-    if (decision === "approve" && !(await ask(`${t("approve")} ${a.audit_code}؟`))) return;
+    if (decision === "approve" && !(await ask(`${t("approve")} ${a.audit_code}${qm(lang)}`))) return;
     try { await review.mutateAsync({ id: a.id, decision, note: note.trim() || null }); toast(t("reviewDone"), "ok"); } catch (x) { toastErr(x); }
   }
   return (
     <section className="card glass" style={{ padding: 14, marginTop: 12, display: "grid", gap: 10, maxWidth: 720 }} data-testid="review-box">
       <h3 style={{ margin: 0 }}>{t("pendingReview")}</h3>
-      <Field label={t("returnReason")} error={tried && !note.trim() ? t("required") : undefined}>
+      <Field label={t("au_reviewNote")} error={tried && !note.trim() ? t("required") : undefined}>
         <textarea className="input" maxLength={2000} value={note} onChange={(x) => setNote(x.target.value)} data-testid="review-note" />
       </Field>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>

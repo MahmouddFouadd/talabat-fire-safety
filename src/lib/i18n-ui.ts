@@ -2,7 +2,7 @@
 export const arUi = {
   pageFailedTitle: "الصفحة مفتحتش", pageFailedText: "ممكن النت مقطوع أو نزلت نسخة جديدة من التطبيق. الفحوصات المنتظرة محفوظة على الجهاز. اتأكد من النت واضغط «حاول تاني».",
   startFailedTitle: "مفيش اتصال بالسيرفر", startFailedText: "حسابك لسه مسجّل على الجهاز، والمسودات والفحوصات المنتظرة محفوظة. أول ما النت يرجع التطبيق هيفتح لوحده، أو اضغط «حاول تاني».",
-  resetSection: "القيم الافتراضية هترجع للقسم ده بس، والبيانات المسجّلة مش هتتأثر. تكمل؟ القسم:", withdrawClose: "اسحب طلب الإغلاق", repairsDone: "الإصلاحات المسجّلة",
+  resetSectionAsk: "القيم الافتراضية هترجع للقسم ده بس، والبيانات المسجّلة مش هتتأثر. تكمل؟ القسم:", withdrawClose: "اسحب طلب الإغلاق", repairsDone: "الإصلاحات المسجّلة",
   deleteInspectionNote: "كل الأعطال اللي اتفتحت من الفحص ده هتتمسح معاه، حتى اللي اتحلت.", discardQueued: "حذف الفحص المنتظر",
   loginNetwork: "مقدرناش نوصل للسيرفر. راجع الإنترنت وحاول تاني — بيانات الدخول ممكن تكون صحيحة.",
   mmNoScope: "لسه مفيش نطاق محدد لحسابك، عشان كده مفيش بيانات. اطلب من مدير النظام يحدد الأقسام والمناطق من: إعدادات الصيانة ← مدير الصيانة.",
@@ -54,11 +54,22 @@ export const arUi = {
   ui_account: "الحساب والإعدادات", ui_darkMode: "الوضع الليلي", ui_lightMode: "الوضع النهاري", ui_version: "الإصدار",
   ui_moreActions: "إجراءات أكتر", ui_menu: "القائمة", ui_close: "إغلاق",
   ui_fireIssues: "الحريق", ui_home: "الرئيسية", ui_due: "المستحق", ui_perf: "الأداء",
+  // shell, sign-in, dialogs and dashboard (1.30)
+  sh_notAllowed: "الشاشة دي مش مسموحة لحسابك. لو محتاجها كلّم مدير النظام.",
+  sh_myPassword: "تغيير كلمة المرور", sh_pwCurrent: "كلمة المرور الحالية", sh_pwCurrentNeeded: "اكتب كلمة المرور الحالية.", sh_pwCurrentBad: "كلمة المرور الحالية غلط.",
+  sh_pwForgot: "نسيت كلمة المرور؟ كلّم مدير النظام يعمل لك واحدة جديدة.", sh_pwSaved: "كلمة المرور اتغيّرت. أي جهاز تاني فاتح بحسابك هيطلب الدخول من جديد.", sh_pwTooLong: "كلمة المرور طويلة أوي. أقصى طول 72 حرف.",
+  sh_thisDevice: "من الجهاز ده بس", sh_signOutAllQ: "هتخرج من حسابك على كل الأجهزة، والجهاز ده كمان. تكمّل؟",
+  sh_remember: "افتكر رقمي على الجهاز ده",
+  sh_pinLockedUntil: "الـ PIN اتقفل مؤقتًا بسبب محاولات غلط. ادخل بكلمة المرور، أو جرّب الـ PIN تاني بعد الساعة", sh_pinLockedLong: "الـ PIN اتقفل بسبب محاولات غلط كتير. ادخل بكلمة المرور واحفظ PIN جديد من «الحساب والإعدادات»، أو كلّم مدير النظام.",
+  sh_pinLockedNow: "الـ PIN مقفول مؤقتًا بسبب محاولات غلط. لو حفظت PIN جديد هيتفتح على طول.", sh_pinLockedNew: "الـ PIN مقفول بسبب محاولات غلط كتير. احفظ PIN جديد عشان تقدر تدخل بيه تاني.",
+  sh_pinRemoveQ: "هيتلغي الـ PIN، والدخول هيبقى بكلمة المرور بس لحد ما يتعمل PIN جديد. تكمّل؟",
+  sh_leaveForm: "فيه كلام أو اختيارات لسه متحفظتش. لو قفلت دلوقتي هتضيع.", sh_leaveYes: "اقفل من غير حفظ", sh_leaveNo: "ارجع كمّل",
+  sh_done: "اتفحص الأسبوع ده (سليم أو فيه مشاكل)", sh_allZonesCard: "الأرقام دي لكل المناطق",
 };
 export const enUi: Record<keyof typeof arUi, string> = {
   pageFailedTitle: "This page did not open", pageFailedText: "The internet may be down, or a new version was published. Waiting inspections are kept on this device. Check the connection and press “Retry”.",
   startFailedTitle: "No connection to the server", startFailedText: "You are still signed in on this device, and your drafts and waiting inspections are kept. The app opens by itself when the internet is back, or press “Retry”.",
-  resetSection: "Only this section goes back to its default values; recorded data is not affected. Continue? Section:", withdrawClose: "Withdraw the close request", repairsDone: "Recorded repairs",
+  resetSectionAsk: "Only this section goes back to its default values; recorded data is not affected. Continue? Section:", withdrawClose: "Withdraw the close request", repairsDone: "Recorded repairs",
   deleteInspectionNote: "Every fault opened by this inspection is deleted with it, even the resolved ones.", discardQueued: "Delete the waiting inspection",
   loginNetwork: "Could not reach the server. Check the internet and try again — your details may be correct.",
   mmNoScope: "Your account has no scope yet, so there is no data. Ask the administrator to choose sections and zones in Maintenance settings → Maintenance manager.",
@@ -110,4 +121,15 @@ export const enUi: Record<keyof typeof arUi, string> = {
   ui_account: "Account & settings", ui_darkMode: "Dark mode", ui_lightMode: "Light mode", ui_version: "Version",
   ui_moreActions: "More actions", ui_menu: "Menu", ui_close: "Close",
   ui_fireIssues: "Fire", ui_home: "Home", ui_due: "Due", ui_perf: "Performance",
+  // shell, sign-in, dialogs and dashboard (1.30)
+  sh_notAllowed: "Your account may not open this screen. Ask the administrator if you need it.",
+  sh_myPassword: "Change my password", sh_pwCurrent: "Current password", sh_pwCurrentNeeded: "Enter your current password.", sh_pwCurrentBad: "The current password is wrong.",
+  sh_pwForgot: "Forgot your password? Ask the administrator for a new one.", sh_pwSaved: "Password changed. Any other device using your account will ask to sign in again.", sh_pwTooLong: "This password is too long. At most 72 characters.",
+  sh_thisDevice: "this device only", sh_signOutAllQ: "You will be signed out on every device, this one included. Continue?",
+  sh_remember: "Remember my number on this device",
+  sh_pinLockedUntil: "The PIN is locked for now after wrong tries. Use your password, or try the PIN again after", sh_pinLockedLong: "The PIN is locked after too many wrong tries. Sign in with your password and save a new PIN from “Account & settings”, or ask the administrator.",
+  sh_pinLockedNow: "The PIN is locked for now after wrong tries. Saving a new PIN unlocks it at once.", sh_pinLockedNew: "The PIN is locked after too many wrong tries. Save a new PIN to use it again.",
+  sh_pinRemoveQ: "The PIN will be removed; signing in needs the password until a new PIN is set. Continue?",
+  sh_leaveForm: "Some text or choices are not saved yet. If you close now they are lost.", sh_leaveYes: "Close without saving", sh_leaveNo: "Keep editing",
+  sh_done: "Inspected this week (OK or with issues)", sh_allZonesCard: "Figures of all zones",
 };

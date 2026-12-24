@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { Shell } from "../../components/Shell";
-import { Empty, ErrorBox, Field, Loading, useErrorToast, useToast } from "../../components/ui";
+import { Empty, ErrorBox, Field, Loading, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { useStaff } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useCan } from "../../lib/access";
 import { unitDepts, useDepartments } from "../../lib/filters";
-import { useI18n } from "../../lib/i18n";
+import { useI18n, type TKey } from "../../lib/i18n";
+import { fill } from "../../lib/fill";
 import { useTeamMembers, useTeamMutations, useTeamPeople, useTeamSettings, useTeams, type Team } from "../../lib/teams";
 
 /** Teams: a scope for faults ("team = X" in a role), never a permission. The admin and "team.manage" holders (in
@@ -17,25 +18,34 @@ export default function Teams() {
   const teams = useTeams(); const members = useTeamMembers(); const settings = useTeamSettings(); const depts = useDepartments(); const staff = useStaff(); const people = useTeamPeople();
   const m = useTeamMutations(); const toast = useToast(); const toastErr = useErrorToast();
   const isAdmin = me?.role === "admin"; const manager = isAdmin || can("team.manage");
-  const [nf, setNf] = useState({ name: "", department: "", reason: "" });
+  const { ask, node } = useConfirm();
+  const [nf, setNf] = useState({ name: "", department: "" });
   const [reason, setReason] = useState("");
   // the staff table is readable by the admin only: names and candidates come from team_people() for everybody else
   const name = (id: string) => people.data?.people[id]?.name ?? staff.data?.find((s) => s.id === id)?.full_name ?? id.slice(0, 8);
   const deptName = (c: string) => { const d = depts.data?.find((x) => x.code === c); return d ? (lang === "ar" ? d.name_ar : d.name_en) : c; };
   const run = async (p: Promise<unknown>) => { try { await p; toast(t("saved"), "ok"); return true; } catch (e) { toastErr(e); return false; } };
+  /** asks first; the reason is used once: the next change needs its own */
+  const change = async (text: string | null, p: () => Promise<unknown>, danger = false) => {
+    if (text && !(await ask(text, danger))) return false;
+    const ok = await run(p()); if (ok) setReason(""); return ok;
+  };
+  const why = reason.trim();
   const needReason = reason.trim().length < 3;
+  const roleOf = (id: string) => people.data?.people[id]?.role ?? staff.data?.find((s) => s.id === id)?.role;
   const leadOf = (team: Team) => (members.data ?? []).some((x) => x.team_id === team.id && x.staff_id === me?.id && !x.left_at && x.role === "lead");
   const title = t("tm_teams");
   if (teams.isLoading || members.isLoading || people.isLoading) return <Shell title={title}><Loading /></Shell>;
-  if (teams.error || people.error) return <Shell title={title}><ErrorBox error={teams.error ?? people.error} /></Shell>;
+  if (teams.error || people.error || members.error) return <Shell title={title}><ErrorBox error={teams.error ?? people.error ?? members.error} onRetry={() => [teams, people, members].forEach((x) => { if (x.error) void x.refetch(); })} /></Shell>;
   const list = teams.data ?? [];
   return (
     <Shell title={title}>
+      {node}
       <p className="muted" style={{ marginTop: 0 }}>{t("tm_hint")}</p>
       {isAdmin && settings.data?.saved && (
         <section className="card glass" style={{ padding: 12, marginBottom: 12 }} data-testid="tm-settings">
           <label className="check" style={{ margin: 0 }}>
-            <input type="checkbox" checked={settings.data.leads} onChange={(e) => run(m.leads.mutateAsync(e.target.checked))} data-testid="tm-leads-toggle" />{t("tm_leadsSetting")}
+            <input type="checkbox" checked={settings.data.leads} onChange={async (e) => { const on = e.target.checked; if (await ask(t(on ? "tm_confirmLeadsOn" : "tm_confirmLeadsOff"))) await run(m.leads.mutateAsync(on)); }} data-testid="tm-leads-toggle" />{t("tm_leadsSetting")}
           </label>
           <p className="code" style={{ margin: "6px 0 0" }}>{t("tm_leadsHint")}</p>
         </section>
@@ -55,7 +65,7 @@ export default function Teams() {
             </Field>
           </div>
           <button className="btn pri" style={{ justifySelf: "start" }} disabled={!nf.name.trim() || !nf.department || needReason}
-            onClick={async () => { if (await run(m.save.mutateAsync({ name: nf.name.trim(), department: nf.department, reason: reason.trim() }))) setNf({ name: "", department: "", reason: "" }); }}
+            onClick={async () => { if (await change(null, () => m.save.mutateAsync({ name: nf.name.trim(), department: nf.department, reason: why }))) setNf({ name: "", department: "" }); }}
             data-testid="tm-create"><Icon name="plus" size={16} />{t("tm_create")}</button>
         </section>
       )}
@@ -72,7 +82,7 @@ export default function Teams() {
             <h3 style={{ margin: 0, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
               {team.name} <span className="pill p-none">{deptName(team.department)}</span>{!team.active && <span className="pill p-warn">{t("inactive")}</span>}
               {manager && <button className="btn sm" style={{ marginInlineStart: "auto" }} disabled={needReason} data-testid={`tm-active-${team.name}`}
-                onClick={() => run(m.save.mutateAsync({ id: team.id, name: team.name, department: team.department, active: !team.active, reason: reason.trim() }))}>{t(team.active ? "tm_deactivate" : "tm_activate")}</button>}
+                onClick={() => change(fill(t(team.active ? "tm_confirmOff" : "tm_confirmOn"), { team: team.name, n: cur.length, reason: why }), () => m.save.mutateAsync({ id: team.id, name: team.name, department: team.department, active: !team.active, reason: why }), team.active)}>{t(team.active ? "tm_deactivate" : "tm_activate")}</button>}
             </h3>
             <div className="chips">
               {cur.length === 0 && <span className="pill p-warn">{t("tm_noMembers")}</span>}
@@ -81,7 +91,7 @@ export default function Teams() {
                   {name(x.staff_id)}{x.role === "lead" ? ` · ${t("tm_lead")}` : ""}
                   {canEdit && !(lead && !manager && (x.role === "lead" || x.staff_id === me?.id)) && (
                     <button className="iconbtn" style={{ width: 34, height: 34 }} disabled={needReason} aria-label={`${t("tm_remove")} ${name(x.staff_id)}`}
-                      onClick={() => run(m.remove.mutateAsync({ team_id: team.id, staff_id: x.staff_id, reason: reason.trim() }))}><Icon name="x" size={14} /></button>
+                      onClick={() => change(fill(t("tm_confirmRemove"), { name: name(x.staff_id), team: team.name, reason: why }), () => m.remove.mutateAsync({ team_id: team.id, staff_id: x.staff_id, reason: why }), true)}><Icon name="x" size={14} /></button>
                   )}
                 </span>
               ))}
@@ -90,10 +100,10 @@ export default function Teams() {
             {canEdit && team.active && !(people.data && candidates.length === 0) && (
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                 <select className="input" style={{ maxWidth: 260 }} value="" disabled={needReason} aria-label={t("tm_add")} data-testid={`tm-add-${team.name}`}
-                  onChange={(e) => { const [id, role] = e.target.value.split("|"); if (id) run(m.add.mutateAsync({ team_id: team.id, staff_id: id, role: role as "member" | "lead", reason: reason.trim() })); }}>
+                  onChange={(e) => { const [id, role] = e.target.value.split("|"); if (id) void change(fill(t("tm_confirmAdd"), { name: name(id), team: team.name, role: t(role === "lead" ? "tm_lead" : "tm_member"), reason: why }), () => m.add.mutateAsync({ team_id: team.id, staff_id: id, role: role as "member" | "lead", reason: why })); }}>
                   <option value="">{t("tm_add")}…</option>
                   {candidates.map((s) => (
-                    <optgroup key={s.id} label={s.full_name}>
+                    <optgroup key={s.id} label={roleOf(s.id) ? `${s.full_name} — ${t(`role_${roleOf(s.id)}` as TKey)}` : s.full_name}>
                       <option value={`${s.id}|member`}>{t("tm_member")}</option>
                       {manager && <option value={`${s.id}|lead`}>{t("tm_lead")}</option>}
                     </optgroup>

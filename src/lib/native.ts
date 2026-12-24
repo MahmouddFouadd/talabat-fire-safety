@@ -2,6 +2,7 @@ import { App as CapApp } from "@capacitor/app";
 import { StatusBar, Style } from "@capacitor/status-bar";
 import { SplashScreen } from "@capacitor/splash-screen";
 import { supabase } from "./supabase";
+import { isHomeHash } from "./screens";
 
 /** Android shell behaviour: status bar, splash, hardware back button. */
 /** the status bar follows the app's look: white with dark icons, or the dark theme's background with light icons */
@@ -23,7 +24,7 @@ export async function initNative() {
   CapApp.addListener("backButton", ({ canGoBack }) => {
     const overlay = document.querySelector(".overlay");
     if (overlay) { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); return; }
-    if (canGoBack && location.hash && !["#/admin", "#/tech"].includes(location.hash)) history.back();
+    if (canGoBack && !isHomeHash(location.hash)) history.back();
     else CapApp.minimizeApp();
   });
 }

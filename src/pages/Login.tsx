@@ -4,6 +4,7 @@ import { useAuth } from "../lib/auth";
 import { usePublicSettings } from "../lib/api";
 import { Tools } from "../components/Shell";
 import { IS_ISOLATED } from "../lib/config";
+import { pinLock } from "../lib/pinLock";
 
 export const LOGO = "./brand/talabat-mart.png";
 
@@ -69,9 +70,10 @@ export default function Login() {
   const { t, lang } = useI18n();
   const { signIn, signInWithPin, idleExpired, sessionExpired } = useAuth();
   const { data: ps } = usePublicSettings();
-  // remember the number/username and the chosen method on this device (never the secret)
+  // the chosen method is remembered; the number/username only when the person ticks "remember me" (never the secret)
   const [mode, setMode] = useState<"password" | "pin">(() => (localStorage.getItem("fs-login-mode") as "pin") === "pin" ? "pin" : "password");
-  const [u, setU] = useState(() => localStorage.getItem("fs-login-id") ?? ""); const [p, setP] = useState("");
+  const [remember, setRemember] = useState(() => localStorage.getItem("fs-login-remember") === "1");
+  const [u, setU] = useState(() => (remember ? localStorage.getItem("fs-login-id") : null) ?? ""); const [p, setP] = useState("");
   const [show, setShow] = useState(false);
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   const [touched, setTouched] = useState(false);
@@ -82,20 +84,34 @@ export default function Login() {
 
   function switchMode(m: "password" | "pin") { setMode(m); setP(""); setErr(""); setShow(false); setTouched(false); }
 
+  // only after a sign-in that worked: a wrong or another person's number must not stay on the device
+  function keepLogin() {
+    localStorage.setItem("fs-login-mode", mode);
+    if (remember) { localStorage.setItem("fs-login-remember", "1"); localStorage.setItem("fs-login-id", u.trim()); }
+    else { localStorage.removeItem("fs-login-remember"); localStorage.removeItem("fs-login-id"); }
+  }
+  function lockedText(until: string | null) {
+    const l = pinLock(until);
+    if (l.kind !== "until") return t(l.kind === "long" ? "sh_pinLockedLong" : "pinLocked");
+    const at = new Intl.DateTimeFormat(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { hour: "numeric", minute: "2-digit", timeZone: "Africa/Cairo" }).format(l.at);
+    return `${t("sh_pinLockedUntil")} ${at}`;
+  }
   async function submit(e: FormEvent) {
     e.preventDefault();
     setTouched(true);
     if (!u.trim() || !p || (mode === "pin" && p.length < 4)) return;
     setBusy(true); setErr("");
-    localStorage.setItem("fs-login-id", u.trim()); localStorage.setItem("fs-login-mode", mode);
     try {
       if (mode === "pin") {
         const r = await signInWithPin(u, p);
-        if (r !== "ok") setErr(t(r === "locked" ? "pinLocked" : r === "bad" ? "pinBad" : r === "nostaff" ? "noStaff" : r === "network" ? "loginNetwork" : "errorGeneric"));
+        if (r === "ok") keepLogin();
+        else if (typeof r === "object") setErr(lockedText(r.lockedUntil));
+        else setErr(t(r === "bad" ? "pinBad" : r === "nostaff" ? "noStaff" : r === "network" ? "loginNetwork" : "errorGeneric"));
       } else {
         const r = await signIn(u, p);
-        if (r.startsWith("db:")) setErr(`${t("errorGeneric")} (${r.slice(3)})`);
-        else if (r !== "ok") setErr(t(r === "rate" ? "tooMany" : r === "nostaff" ? "noStaff" : r === "network" ? "loginNetwork" : "badLogin"));
+        if (r === "ok") keepLogin();
+        else if (r.startsWith("db:")) setErr(`${t("errorGeneric")} (${r.slice(3)})`);
+        else setErr(t(r === "rate" ? "tooMany" : r === "nostaff" ? "noStaff" : r === "network" ? "loginNetwork" : "badLogin"));
       }
     } catch { setErr(t("errorGeneric")); }
     setBusy(false);
@@ -142,8 +158,10 @@ export default function Login() {
           </div>
           {secretErr && <span className="lf-err" id="login-secret-err">{secretErr}</span>}
         </div>
+        <label className="check"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} data-testid="login-remember" />{t("sh_remember")}</label>
         {err && <div className="banner bad" role="alert">{err}</div>}
         <button className="lbtn" disabled={busy}>{busy ? t("signingIn") : t("signIn")}</button>
+        <p className="lf-help">{t("sh_pwForgot")}</p>
       </form>
     </AuthLayout>
   );

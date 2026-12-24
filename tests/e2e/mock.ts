@@ -54,8 +54,20 @@ export const slowTables: Record<string, number> = {};
 export const myFireIssues: Partial<Record<keyof typeof USERS, Row[]>> = {};
 /** RPCs to answer as missing (PGRST202), to emulate a database where a migration is not applied yet */
 export const missingRpc = new Set<string>();
+/** RPC → the refusal the database answers with (ACCESS_CHANGED …) */
+export const rpcRefuse: Record<string, string> = {};
+/** a password given by the admin that is still in use (my_password_is_temporary) */
+export const tempPassword = { on: false };
 /** tables that do not exist yet (a migration not applied): reads answer PGRST205 */
 export const missingTables = new Set<string>();
+/** faults and due units counted by the dashboard besides the fixtures */
+export const extraFaults: Row[] = []; export const extraDue: Row[] = [];
+/** rows a test needs instead of a table's fixture, and the answer of the admin-users function; both reset by the test */
+export const tableRows: Record<string, Row[]> = {};
+export const adminUsersCalls: Row[] = [];
+export const adminUsersReply: { next: Row[] } = { next: [] };
+/** tables whose reads fail with a server error (not "missing"), to test the error + retry of a screen */
+export const brokenTables = new Set<string>();
 const me_ = (uid: string) => (fx("staff") as Row[]).find((x) => x.auth_user_id === uid);
 /** department of a catalog type (faults carry the type, not the department) */
 const deptOfType = (code: string) => String((fx("asset_types") as Row[]).find((x) => x.code === code)?.department ?? "refrigeration");
@@ -71,8 +83,8 @@ const BUILTIN: Record<string, string[]> = {
 function maintDashboard(zone: string | null, category: string | null = null) {
   const zones = fx("zones") as Row[]; const now = Date.now(); const day = 86400_000;
   const catOf = (x: Row) => deptOfType(String(x.type_code));   // a fault belongs to its unit's department
-  const f = (fx("asset_faults") as Row[]).filter((x) => (!zone || x.zone_id === zone) && (!category || catOf(x) === category));
-  const d = (fx("maintenance_due") as Row[]).filter((x) => (!zone || x.zone_id === zone) && (!category || x.category === category));
+  const f = [...(fx("asset_faults") as Row[]), ...extraFaults].filter((x) => (!zone || x.zone_id === zone) && (!category || catOf(x) === category));
+  const d = [...(fx("maintenance_due") as Row[]), ...extraDue].filter((x) => (!zone || x.zone_id === zone) && (!category || x.category === category));
   // this week's completion: active units (each once); asset_week_done.json = units audited / serviced this week
   const storeZone = new Map((fx("stores") as Row[]).filter((s) => s.active).map((s) => [String(s.store_code), s.zone_id]));
   const units = (fx("assets") as Row[]).filter((a) => a.active && storeZone.has(String(a.store_code)) && (!zone || storeZone.get(String(a.store_code)) === zone) && (!category || a.category === category));
@@ -94,13 +106,14 @@ function maintDashboard(zone: string | null, category: string | null = null) {
   const due: Record<string, Row> = {};
   for (const c of ["refrigeration", "ac"]) {
     const l = d.filter((x) => x.category === c); if (!l.length) continue;
-    due[c] = { units: l.length, ...Object.fromEntries(["ok", "due", "overdue", "no_plan"].map((k) => [k, l.filter((x) => x.status === k).length])) };
+    due[c] = { units: l.length, ...Object.fromEntries(["ok", "due", "overdue", "no_plan", "unapproved"].map((k) => [k, l.filter((x) => x.status === k).length])) };
   }
   const notes = fx("notifications") as Row[];
   const unread24 = notes.filter((n) => !n.read_at && ts(n.created_at) < now - day);
   return {
     category, week: { week_start: "2026-12-12", week_end: "2026-12-18", by_category: byCategory },
     faults: { open: f.filter((x) => x.status === "open").length, in_progress: f.filter((x) => x.status === "in_progress").length,
+      pending_close: f.filter((x) => x.status === "pending_close").length,
       resolved_30d: f.filter((x) => x.status === "resolved" && ts(x.resolved_at) >= now - 30 * day).length, reported_30d: f.filter((x) => ts(x.reported_at) >= now - 30 * day).length,
       repeat_30d: repeat, resolved_90d: resolved90.length,
       avg_resolution_hours: resolved90.length ? Math.round((resolved90.reduce((a, x) => a + ts(x.resolved_at) - ts(x.reported_at), 0) / resolved90.length / 3600_000) * 10) / 10 : null },
@@ -168,6 +181,11 @@ function applyFilters(rows: Record<string, unknown>[], params: URLSearchParams, 
     if (table === "staff") out = out.filter((r) => r.auth_user_id === uid);
   }
   for (const [k, v] of params) {
+    if (k === "or") {   // or=(a.ilike."*x*",b.ilike."*x*")
+      const any = [...v.matchAll(/(\w+)\.ilike\."\*([^"]*)\*"/g)];
+      if (any.length) out = out.filter((r) => any.some(([, c, x]) => String(r[c] ?? "").toLowerCase().includes(x.toLowerCase())));
+      continue;
+    }
     if (["select", "order", "limit", "offset"].includes(k) || k.includes(".")) continue;
     const [op, ...restParts] = v.split("."); const rest = restParts.join(".");
     out = out.filter((r) => {
@@ -177,6 +195,7 @@ function applyFilters(rows: Record<string, unknown>[], params: URLSearchParams, 
         case "neq": return String(x) !== rest;
         case "gte": return String(x) >= rest;
         case "lte": return String(x) <= rest;
+        case "lt": return Date.parse(String(x)) < Date.parse(rest);
         case "ilike": return String(x ?? "").toLowerCase().includes(rest.replace(/\*/g, "").toLowerCase());
         case "in": return rest.replace(/[()]/g, "").split(",").includes(String(x));
         case "not": return !rest.replace(/^in\.|[()]/g, "").split(",").includes(String(x));
@@ -211,6 +230,10 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
       if (b.pin === "2580") { const s = session(uid); return json({ access_token: s.access_token, refresh_token: s.refresh_token }); }
       return json({ error: "BAD" }, 401);
     }
+    if (url.pathname.startsWith("/functions/v1/admin-users")) {
+      adminUsersCalls.push(JSON.parse(req.postData() ?? "{}") as Row);
+      return json(adminUsersReply.next.shift() ?? { ok: true });
+    }
     if (url.pathname.startsWith("/auth/v1/token")) return json(session(uid));
     if (url.pathname.startsWith("/auth/v1/user")) return json(session(uid).user);
     if (url.pathname.startsWith("/auth/v1/logout")) return route.fulfill({ status: 204 });
@@ -238,6 +261,12 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
       try { rpcCalls.push({ fn, body: JSON.parse(req.postData() ?? "{}") }); } catch { /* not JSON */ }
       if (fn === "submit_inspection") return json({ id: "11111111-1111-1111-1111-111111111111", code: "INS-TEST-0001", overall: "warn", issues: [{ equipment: "p6", priority: "medium" }], replayed: false });
       if (["save_store_quantities", "admin_save_store"].includes(fn)) return json(fn === "save_store_quantities" ? 1 : null);   // tests/sql/99u checks the real functions
+      if (rpcRefuse[fn]) return json({ code: "P0001", message: rpcRefuse[fn] }, 400);
+      // migration 41 (tests/sql/99v checks the real functions)
+      if (fn === "my_password_is_temporary") return json(tempPassword.on);
+      if (fn === "save_settings") return json(1);
+      if (fn === "admin_save_staff") return json("e2e00000-0000-4000-8000-000000000001");
+      if (fn === "admin_delete_inspection" || fn === "log_event") return json(null);
       if (fn === "update_issue" || fn === "update_fault") return json(null, 204);
       // migration 39 (tests/sql/99t checks the real functions)
       if (["team_people", "my_fire_issues", "work_on_issue"].includes(fn) && missingRpc.has(fn)) return json({ code: "PGRST202", message: `Could not find the function public.${fn}` }, 404);
@@ -343,7 +372,7 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
         if (fn === "set_staff_access") return json({ staff_id: (b.p as Row).staff_id });
         if (fn === "assign_fault") return me.role === "admin" || me.role === "maintenance_manager" ? json({ id: b.p_fault, changed: true }) : json({ code: "P0001", message: "NOT_AUTHORIZED" }, 400);
         if (fn === "eligible_assignees") return json((fx("staff") as Row[]).filter((x) => x.role === "custom").map((x) => ({ staff_id: x.id, full_name: x.full_name, role: x.role })));
-        if (fn === "access_check") return json({ allowed: true, reason: "role", role: "فني كهرباء" });
+        if (fn === "access_check") return json({ allowed: true, reason: "role", role: "فني كهرباء", role_en: "Electrical technician" });
         if (fn === "access_preview") {
           const who = (fx("staff") as Row[]).find((x) => x.id === b.p_staff)!;
           const rp = new Set((fx("role_permissions") as Row[]).map((x) => String(x.permission)));
@@ -431,6 +460,14 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
         const r = fn === "search_equipment" ? searchEquipment(uid, b.p as Row) : fn === "asset_overview" ? assetOverview(uid, String(b.p_asset)) : assetTimeline(uid, b.p as Row);
         return "error" in r ? json({ code: "P0001", message: r.error }, 400) : json(r);
       }
+      // migration 42 (tests/sql/99w checks the real functions)
+      if (["issue_assignees", "my_plan_types", "maintenance_plan_history"].includes(fn)) {
+        if (missingRpc.has(fn)) return json({ code: "PGRST202", message: `Could not find the function public.${fn}` }, 404);
+        if (fn === "my_plan_types") return json((fx("asset_types") as Row[]).filter((x) => x.kind === "type").map((x) => x.code));
+        if (fn === "maintenance_plan_history") return json((fx("audit_logs") as Row[]).filter((x) => x.entity === "maintenance_plans" && x.entity_id === (rpcCalls[rpcCalls.length - 1].body as Row).p_type)
+          .map((x) => ({ ...x, actor_name: (fx("staff") as Row[]).find((s) => s.id === x.actor_staff)?.full_name ?? null })));
+        return json((fx("staff") as Row[]).filter((x) => x.active && ["admin", "technician"].includes(String(x.role))).map((x) => ({ staff_id: x.id, full_name: x.full_name, role: x.role, covers: x.role === "admin" })));
+      }
       if (fn === "maintenance_due") {
         // same scope rule as the server: stores the user may see, and the user's discipline
         const scope = maintScope(uid); const cat = (rpcCalls[rpcCalls.length - 1].body.p_category as string | null) ?? null;
@@ -441,7 +478,7 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
     if (url.pathname.startsWith("/rest/v1/")) {
       const table = url.pathname.split("/").pop()!;
       if (missingTables.has(table)) return json({ code: "PGRST205", message: `Could not find the table 'public.${table}' in the schema cache` }, 404);
-      if (req.method() !== "GET") {
+      if (req.method() !== "GET" && req.method() !== "HEAD") {   // HEAD = a count only
         let body: unknown = null; try { body = JSON.parse(req.postData() ?? "null"); } catch { /* not JSON */ }
         writes.push({ table, method: req.method(), body, query: url.search });
         // .select().single() after a write: answer with the row (a new one gets an id)
@@ -449,18 +486,22 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
           const id = url.searchParams.get("id")?.replace(/^eq\./, "") ?? "e2e00000-0000-4000-8000-000000000001";
           return json({ ...(body as Record<string, unknown>), id }, req.method() === "POST" ? 201 : 200);
         }
+        // .update().select(): the changed rows come back
+        if (req.method() === "PATCH" && (req.headers()["prefer"] ?? "").includes("return=representation")) return json([body]);
         return json(null, 201);
       }
+      if (brokenTables.has(table)) return json({ code: "XX000", message: "internal error" }, 500);
       if (slowTables[table]) await new Promise((r) => setTimeout(r, slowTables[table]));
       let rows: Record<string, unknown>[] = [];
       if (table === "dashboard_layouts") rows = dashViews.filter((v) => v.staff_id === me_(uid)?.id).map((v) => ({ ...v }));   // RLS: own views
       else try { rows = fx(table); } catch { rows = []; }
+      if (tableRows[table]) rows = tableRows[table];
       for (const c of missingColumns[table] ?? []) rows = rows.map(({ [c]: _drop, ...r }) => r);
       rows = applyFilters(rows, url.searchParams, uid, table);
       const total = rows.length;
       const offset = Number(url.searchParams.get("offset") ?? 0); const limit = Number(url.searchParams.get("limit") ?? 100000);
       rows = rows.slice(offset, offset + limit);
-      const headers: Record<string, string> = { "content-range": `${offset}-${offset + rows.length - 1}/${total}` };
+      const headers: Record<string, string> = { "content-range": `${offset}-${offset + rows.length - 1}/${total}`, "access-control-expose-headers": "content-range" };
       if ((req.headers()["accept"] ?? "").includes("vnd.pgrst.object")) return rows[0] ? json(rows[0], 200, headers) : json({ code: "PGRST116", message: "none" }, 406);
       return json(rows, 200, headers);
     }

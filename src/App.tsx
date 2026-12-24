@@ -1,11 +1,13 @@
-import { Component, lazy, Suspense, useState, type ReactNode } from "react";
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { HashRouter, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "./lib/auth";
 import { useI18n } from "./lib/i18n";
-import { Loading } from "./components/ui";
-import { MAINT_ROLES, type Role } from "./lib/types";
+import { Loading, useToast } from "./components/ui";
+import { MAINT_ROLES } from "./lib/types";
 import { BUILTIN_PERMS, useMyAccess } from "./lib/access";
+import { SCREENS, homeOf, isHomeHash, mayOpen, type ScreenRule } from "./lib/screens";
 import { assetIdFromQr } from "./lib/labelSpec";
+import { OutboxProvider } from "./lib/outbox";
 import Login from "./pages/Login";
 import ChangePassword from "./pages/ChangePassword";
 
@@ -47,27 +49,21 @@ const MyStores = lazy(() => import("./pages/tech/MyStores"));
 const Inspect = lazy(() => import("./pages/tech/Inspect"));
 const MyIssues = lazy(() => import("./pages/tech/MyIssues"));
 
-/** Start page of each role. */
-export function homeOf(role: Role | undefined) {
-  return role === "admin" ? "/admin" : role === "technician" ? "/tech" : "/m";
-}
-/** Route guard. Admin: always. A built-in role in `roles`: yes, unless the admin DENIED this user every permission in
-    `perm` that the role has built in (DENY wins). Anyone else: only with one of the `perm` permissions given to them
-    (roles / ALLOW from Settings → Users & access; a built-in role's own list does not open extra screens).
-    The database checks every read and write anyway. */
-function Only({ roles, perm, children }: { roles: Role[]; perm?: string | string[]; children: ReactNode }) {
+/** Route guard: the rule is explained in lib/screens.ts */
+function Only({ roles, perm, children }: ScreenRule & { children: ReactNode }) {
   const { staff } = useAuth();
   const access = useMyAccess();
   if (!staff) return <Navigate to={homeOf(undefined)} replace />;
-  if (staff.role === "admin") return <>{children}</>;
-  const perms = perm ? (Array.isArray(perm) ? perm : [perm]) : [];
-  if (perms.length && access.isLoading) return <Loading />;
-  const mine = new Set(access.data?.perms ?? BUILTIN_PERMS[staff.role] ?? []);
+  if (staff.role !== "admin" && perm?.length && access.isLoading) return <Loading />;
   const builtin = BUILTIN_PERMS[staff.role] ?? [];
-  const ok = roles.includes(staff.role)
-    ? !(perms.some((p) => builtin.includes(p)) && perms.filter((p) => builtin.includes(p)).every((p) => !mine.has(p)))
-    : perms.some((p) => mine.has(p) && (staff.role === "custom" || !builtin.includes(p)));
-  return ok ? <>{children}</> : <Navigate to={homeOf(staff.role)} replace />;
+  return mayOpen({ roles, perm }, staff.role, access.data?.perms ?? builtin, builtin) ? <>{children}</> : <NotAllowed home={homeOf(staff.role)} />;
+}
+/** back to the start page, saying why (silent only when the address was another role's start page, e.g. the previous user's) */
+function NotAllowed({ home }: { home: string }) {
+  const { t } = useI18n(); const toast = useToast();
+  const said = useRef(isHomeHash(`#${useLocation().pathname}`));
+  useEffect(() => { if (!said.current) { said.current = true; toast(t("sh_notAllowed")); } }, []);
+  return <Navigate to={home} replace />;
 }
 /** #/u/<unit id> → the unit page (sign-in and permissions apply there); anything else → home */
 function UnitLink() {
@@ -77,9 +73,7 @@ function UnitLink() {
 const AdminOnly = ({ children }: { children: ReactNode }) => <Only roles={["admin"]}>{children}</Only>;
 const FireOnly = ({ children }: { children: ReactNode }) => <Only roles={["admin", "technician"]}>{children}</Only>;
 const MaintOnly = ({ children }: { children: ReactNode }) => <Only roles={MAINT_ROLES}>{children}</Only>;
-const FridgeFaults = ({ children }: { children: ReactNode }) => <Only roles={["admin", "branch_manager", "refrigeration_tech", "ac_tech", "maintenance_manager"]} perm="faults.view">{children}</Only>;
-/** built-in maintenance roles (a "custom" user gets these screens through permissions) */
-const BUILTIN_MAINT = MAINT_ROLES.filter((r) => r !== "custom");
+const FridgeFaults = ({ children }: { children: ReactNode }) => <Only {...SCREENS["/faults"]}>{children}</Only>;
 
 /** a new form per branch: changing the address from one branch to another must not carry the first one's counts over */
 function InspectRoute() { const { code } = useParams(); return <Inspect key={code} />; }
@@ -127,7 +121,7 @@ export default function App() {
   const home = homeOf(staff.role);
   return (
     // HashRouter works the same on static hosting, in the installed PWA and inside the Android app.
-    <HashRouter>
+    <OutboxProvider><HashRouter>
       <Pages><Suspense fallback={<Loading />}>
         <Routes>
           <Route path="/admin" element={<AdminOnly><Dashboard /></AdminOnly>} />
@@ -140,13 +134,13 @@ export default function App() {
           <Route path="/admin/staff" element={<AdminOnly><Staff /></AdminOnly>} />
           <Route path="/admin/settings" element={<AdminOnly><Settings /></AdminOnly>} />
           <Route path="/admin/audit" element={<AdminOnly><Audit /></AdminOnly>} />
-          <Route path="/admin/assets" element={<Only roles={[]} perm={["equipment.catalog", "equipment.register", "equipment.edit", "equipment.activate"]}><Assets /></Only>} />
+          <Route path="/admin/assets" element={<Only {...SCREENS["/admin/assets"]}><Assets /></Only>} />
           <Route path="/admin/weekly" element={<AdminOnly><Weekly /></AdminOnly>} />
           <Route path="/admin/performance" element={<AdminOnly><Performance /></AdminOnly>} />
           {/* teams: the admin, "team.manage" holders and team leads; each sees only the teams the database lets them read */}
-          <Route path="/teams" element={<Only roles={["admin", "branch_manager", "refrigeration_tech", "ac_tech", "maintenance_manager", "custom"]}><Teams /></Only>} />
+          <Route path="/teams" element={<Only {...SCREENS["/teams"]}><Teams /></Only>} />
           <Route path="/admin/due" element={<AdminOnly><Due /></AdminOnly>} />
-          <Route path="/admin/labels" element={<Only roles={["admin"]} perm="labels.print"><Labels /></Only>} />
+          <Route path="/admin/labels" element={<Only {...SCREENS["/admin/labels"]}><Labels /></Only>} />
           {/* the permanent QR address opened inside the app (e.g. a link pasted into the app): same unit page */}
           <Route path="/u/:id" element={<UnitLink />} />
           <Route path="/admin/notifications" element={<AdminOnly><NotificationMonitor /></AdminOnly>} />
@@ -156,27 +150,27 @@ export default function App() {
           <Route path="/tech/history" element={<FireOnly><Inspections techMode /></FireOnly>} />
           <Route path="/tech/inspect/:code" element={<FireOnly><InspectRoute /></FireOnly>} />
           {/* fire issues the admin assigned to this person (any role can be the assignee); the database returns only their own */}
-          <Route path="/my-issues" element={<Only roles={["technician", ...MAINT_ROLES]}><MyIssues /></Only>} />
+          <Route path="/my-issues" element={<Only {...SCREENS["/my-issues"]}><MyIssues /></Only>} />
           <Route path="/m" element={<MaintOnly><MaintHome /></MaintOnly>} />
           <Route path="/faults" element={<FridgeFaults><Faults /></FridgeFaults>} />
-          <Route path="/faults/new" element={<Only roles={["branch_manager"]} perm="faults.report"><ReportFault /></Only>} />
+          <Route path="/faults/new" element={<Only {...SCREENS["/faults/new"]}><ReportFault /></Only>} />
           <Route path="/faults/:id" element={<FridgeFaults><FaultPage /></FridgeFaults>} />
-          <Route path="/equipment-search" element={<Only roles={BUILTIN_MAINT} perm={["equipment.view", "equipment.history"]}><EquipmentSearch /></Only>} />
-          <Route path="/asset/:id" element={<Only roles={BUILTIN_MAINT} perm={["equipment.history", "equipment.view"]}><AssetHistory /></Only>} />
+          <Route path="/equipment-search" element={<Only {...SCREENS["/equipment-search"]}><EquipmentSearch /></Only>} />
+          <Route path="/asset/:id" element={<Only {...SCREENS["/equipment-search"]}><AssetHistory /></Only>} />
           <Route path="/service/:id" element={<Only roles={["admin", "refrigeration_tech", "ac_tech"]} perm={["maintenance.perform", "audits.perform"]}><Service /></Only>} />
-          <Route path="/audits" element={<Only roles={BUILTIN_MAINT} perm={["audits.view", "audits.perform"]}><AuditList /></Only>} />
-          <Route path="/audits/new" element={<Only roles={["admin", "refrigeration_tech", "ac_tech"]} perm="audits.perform"><AuditNew /></Only>} />
-          <Route path="/audits/:id" element={<Only roles={BUILTIN_MAINT} perm={["audits.view", "audits.perform"]}><AuditPage /></Only>} />
-          <Route path="/admin/audit-templates" element={<Only roles={[]} perm="audits.templates"><AuditTemplates /></Only>} />
-          <Route path="/plans" element={<Only roles={[]} perm="maintenance.plans"><PlansPage /></Only>} />
+          <Route path="/audits" element={<Only {...SCREENS["/audits"]}><AuditList /></Only>} />
+          <Route path="/audits/new" element={<Only roles={["admin", "refrigeration_tech", "ac_tech"]} perm={["audits.perform"]}><AuditNew /></Only>} />
+          <Route path="/audits/:id" element={<Only {...SCREENS["/audits"]}><AuditPage /></Only>} />
+          <Route path="/admin/audit-templates" element={<Only {...SCREENS["/admin/audit-templates"]}><AuditTemplates /></Only>} />
+          <Route path="/plans" element={<Only {...SCREENS["/plans"]}><PlansPage /></Only>} />
           <Route path="/admin/maintenance-settings" element={<AdminOnly><MaintenanceSettings /></AdminOnly>} />
           <Route path="/admin/access" element={<AdminOnly><Access /></AdminOnly>} />
-          <Route path="/due" element={<Only roles={["admin", "maintenance_manager"]} perm="maintenance.view"><Due /></Only>} />
-          <Route path="/performance" element={<Only roles={["admin", "maintenance_manager"]} perm="reports.performance"><Performance /></Only>} />
-          <Route path="/inbox" element={<Only roles={["admin", "technician", ...MAINT_ROLES]}><Inbox /></Only>} />
+          <Route path="/due" element={<Only {...SCREENS["/due"]}><Due /></Only>} />
+          <Route path="/performance" element={<Only {...SCREENS["/performance"]}><Performance /></Only>} />
+          <Route path="/inbox" element={<Only {...SCREENS["/inbox"]}><Inbox /></Only>} />
           <Route path="*" element={<Navigate to={home} replace />} />
         </Routes>
       </Suspense></Pages>
-    </HashRouter>
+    </HashRouter></OutboxProvider>
   );
 }

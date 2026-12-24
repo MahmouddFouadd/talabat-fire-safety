@@ -1,17 +1,20 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { TypeName } from "../../components/TypeName";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
-import { ErrorBox, Field, Loading, useErrorToast, useToast } from "../../components/ui";
+import { Field, Loaded, Loading, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { PhotoPicker } from "../../components/Photos";
 import { useStores } from "../../lib/api";
 import { useAsset, useServiceMutations } from "../../lib/maint";
-import { discardPhotos, newId, uploadPhotos } from "../../lib/photos";
+import { discardPhotos, uploadPhotos } from "../../lib/photos";
+import { printOf, useSentOnce } from "../../lib/sentOnce";
 import { errorCode } from "../../lib/errors";
 import { useI18n, type TKey } from "../../lib/i18n";
 import type { Asset } from "../../lib/types";
 import { useDeptInfo } from "../../lib/filters";
+import { useCan } from "../../lib/access";
+import { useAuth } from "../../lib/auth";
 
 /** The unit's department decides (Settings → Departments): weekly audit sheet, periodic maintenance photo, or either (?mode=). */
 export default function Service() {
@@ -19,8 +22,8 @@ export default function Service() {
   const { t } = useI18n();
   const a = useAsset(id);
   const stores = useStores(); const dinfo = useDeptInfo();
-  if (a.isLoading || dinfo.loading) return <Shell title={t("service")}><Loading /></Shell>;
-  if (a.error || !a.data) return <Shell title={t("service")}><ErrorBox error={a.error ?? new Error("ASSET_NOT_FOUND")} /></Shell>;
+  if (!a.data) return <Shell title={t("service")}><Loaded of={[a]}>{() => null}</Loaded></Shell>;
+  if (dinfo.loading) return <Shell title={t("service")}><Loading /></Shell>;
   const st = stores.data?.find((s) => s.store_code === a.data.store_code);
   const head = (
     <p className="muted" style={{ marginTop: 0, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -29,17 +32,17 @@ export default function Service() {
     </p>
   );
   const check = dinfo.check(a.data.category);
-  if (check === "none") return <Shell title={`${t("service")} — ${a.data.label}`}>{head}<ErrorBox error={new Error("ASSET_NOT_FOUND")} /></Shell>;
+  if (check === "none") return <Shell title={`${t("service")} — ${a.data.label}`}>{head}<div className="banner info" role="status" data-testid="no-check">{t("mnt_noCheck")}</div></Shell>;
   const periodic = check === "periodic" || (check === "both" && sp.get("mode") === "periodic");
   return periodic
     ? <Shell title={`${t("periodicMaint")} — ${a.data.label}`}>{head}<AcForm a={a.data} /></Shell>
-    : <Shell title={`${t("fridgeAudit")} — ${a.data.label}`}>{head}<AuditForm a={a.data} /></Shell>;
+    : <Shell title={`${t("mnt_weekly")} — ${a.data.label}`}>{head}<AuditForm a={a.data} /></Shell>;
 }
 
 function useUploadSubmit() {
   const { t, nf } = useI18n();
   const [busy, setBusy] = useState<string | null>(null);
-  const run = async (a: Asset, groups: File[][], send: (paths: string[][]) => Promise<unknown>) => {
+  const run = async <T,>(a: Asset, groups: File[][], send: (paths: string[][]) => Promise<T>) => {
     const all: string[] = [];
     try {
       const total = groups.reduce((n, g) => n + g.length, 0); let done = 0;
@@ -50,7 +53,7 @@ function useUploadSubmit() {
         all.push(...p); out.push(p);
       }
       setBusy(t("sending"));
-      await send(out);
+      return await send(out);
     } catch (e) { if (errorCode(e) !== "NETWORK") await discardPhotos(all); throw e; } finally { setBusy(null); }
   };
   return { busy, run };
@@ -60,8 +63,9 @@ function AuditForm({ a }: { a: Asset }) {
   const { t } = useI18n();
   const nav = useNavigate(); const toast = useToast(); const err = useErrorToast();
   const { audit } = useServiceMutations();
+  const can = useCan(); const canReport = useAuth().staff?.role !== "admin" && can("faults.report");
   const { busy, run } = useUploadSubmit();
-  const cid = useRef(newId());
+  const once = useSentOnce(); const [first, setFirst] = useState(false);
   const [f, setF] = useState({ condition: null as null | "ok" | "problem", temp: "", digital: "", cleaning: "", notes: "" });
   const [ph, setPh] = useState({ temp: [] as File[], digital: [] as File[], cleaning: [] as File[] });
   const [tried, setTried] = useState(false);
@@ -75,12 +79,14 @@ function AuditForm({ a }: { a: Asset }) {
     setTried(true);
     if (bad || busy) return;
     try {
-      await run(a, [ph.temp, ph.digital, ph.cleaning], ([pt, pd, pc]) => audit.mutateAsync({
-        client_id: cid.current, asset_id: a.id, condition: f.condition!, temp_reading: f.temp.trim(), digital_reading: f.digital.trim(),
+      const all = [...ph.temp, ...ph.digital, ...ph.cleaning];
+      const r = await run(a, [ph.temp, ph.digital, ph.cleaning], ([pt, pd, pc]) => { once.before(printOf(f, all)); return audit.mutateAsync({
+        client_id: once.id(), asset_id: a.id, condition: f.condition!, temp_reading: f.temp.trim(), digital_reading: f.digital.trim(),
         cleaning_notes: f.cleaning.trim(), notes: f.notes.trim() || null, temp_photos: pt, digital_photos: pd, cleaning_photos: pc,
-      }));
-      toast(t("saved"), "ok"); nav(`/asset/${a.id}`, { replace: true });
-    } catch (x) { if (errorCode(x) !== "NETWORK") cid.current = newId(); err(x); }
+      }); });
+      if (once.kept(r.replayed, all)) { setFirst(true); return; }
+      toast(t(f.condition === "problem" ? "mnt_problemSaved" : "saved"), "ok"); nav(`/asset/${a.id}`, { replace: true });
+    } catch (x) { if (errorCode(x) !== "NETWORK") once.refused(); err(x); }
   };
   return (
     <div className="grid" style={{ maxWidth: 640 }} data-testid="audit-form">
@@ -96,6 +102,7 @@ function AuditForm({ a }: { a: Asset }) {
             <Field label={t("problemNotes")} error={e("notes", "problemNotesReq")}>
               <textarea className="input" maxLength={2000} value={f.notes} onChange={(x) => setF({ ...f, notes: x.target.value })} data-testid="audit-notes" />
             </Field>
+            <div className="banner warn" role="note" style={{ margin: "8px 0 0" }} data-testid="problem-note">{t(canReport ? "mnt_problemNoteCan" : "mnt_problemNote")}</div>
           </div>
         )}
       </section>
@@ -114,12 +121,13 @@ function AuditForm({ a }: { a: Asset }) {
         {e("pDigital", "photoReq") && <div className="banner bad" style={{ margin: 0 }}>{t("photoReq")}</div>}
       </section>
       <section className="card glass" style={{ padding: 14, display: "grid", gap: 10 }}>
-        <Field label={t("cleaningNotes")} error={e("cleaning", "required")}>
+        <Field label={t("mnt_cleaning")} error={e("cleaning", "required")}>
           <textarea className="input" maxLength={2000} value={f.cleaning} onChange={(x) => setF({ ...f, cleaning: x.target.value })} data-testid="audit-cleaning" />
         </Field>
         <PhotoPicker files={ph.cleaning} onChange={(v) => setPh({ ...ph, cleaning: v })} min={2} max={2} label={t("cleaningPhotos")} testId="audit-cleaning-photo" />
         {e("pClean", "twoPhotosReq") && <div className="banner bad" style={{ margin: 0 }}>{t("twoPhotosReq")}</div>}
       </section>
+      {first && <div className="banner warn" role="alert" style={{ margin: 0 }} data-testid="first-version-kept">{t("mnt_firstKept")}</div>}
       <button className="btn pri lg" disabled={!!busy} onClick={save} data-testid="audit-save"><Icon name="check" size={18} />{busy ?? t("saveAudit")}</button>
     </div>
   );
@@ -130,15 +138,16 @@ function AcForm({ a }: { a: Asset }) {
   const nav = useNavigate(); const toast = useToast(); const err = useErrorToast();
   const { periodic } = useServiceMutations();
   const { busy, run } = useUploadSubmit();
-  const cid = useRef(newId());
+  const once = useSentOnce(); const [first, setFirst] = useState(false);
   const [files, setFiles] = useState<File[]>([]); const [notes, setNotes] = useState(""); const [tried, setTried] = useState(false);
   const save = async () => {
     setTried(true);
     if (!files.length || busy) return;
     try {
-      await run(a, [files], ([p]) => periodic.mutateAsync({ client_id: cid.current, asset_id: a.id, notes: notes.trim() || null, photos: p }));
+      const r = await run(a, [files], ([p]) => { once.before(printOf(notes.trim(), files)); return periodic.mutateAsync({ client_id: once.id(), asset_id: a.id, notes: notes.trim() || null, photos: p }); });
+      if (once.kept(r.replayed, files)) { setFirst(true); return; }
       toast(t("saved"), "ok"); nav(`/asset/${a.id}`, { replace: true });
-    } catch (x) { if (errorCode(x) !== "NETWORK") cid.current = newId(); err(x); }
+    } catch (x) { if (errorCode(x) !== "NETWORK") once.refused(); err(x); }
   };
   return (
     <div className="grid" style={{ maxWidth: 640 }} data-testid="ac-form">
@@ -149,6 +158,7 @@ function AcForm({ a }: { a: Asset }) {
           <textarea className="input" maxLength={2000} value={notes} onChange={(x) => setNotes(x.target.value)} />
         </Field>
       </section>
+      {first && <div className="banner warn" role="alert" style={{ margin: 0 }} data-testid="first-version-kept">{t("mnt_firstKept")}</div>}
       <button className="btn pri lg" disabled={!!busy} onClick={save} data-testid="ac-save"><Icon name="check" size={18} />{busy ?? t("save")}</button>
     </div>
   );

@@ -130,18 +130,22 @@ export function qrModules(text: string) {
 export const qrModuleMm = (sizeMm: number, resolver: string) => sizeMm / qrModules(qrUrl(resolver, "00000000-0000-4000-8000-000000000000"));
 
 /** Text of an element for a unit. */
-export function plateName(u: Pick<LabelUnit, "type_code" | "number">, sameType: number) {
+export function plateName(u: Pick<LabelUnit, "type_code" | "number"> & { type_name_ar?: string | null }, sameType: number, lang: "en" | "ar" = "en") {
   const room: Record<string, string> = { WC: "Walk in Chiller", WF: "Walk in Freezer", FRESH: "Fresh Room" };
-  if (room[u.type_code]) return sameType > 1 || u.number > 1 ? `${room[u.type_code]} ${u.number}` : room[u.type_code];
+  if (room[u.type_code]) {
+    // rooms print a name, in the label's language; the other types print their code (RE1, AC 1)
+    const name = (lang === "ar" && u.type_name_ar) || room[u.type_code];
+    return sameType > 1 || u.number > 1 ? `${name} ${u.number}` : name;
+  }
   if (u.type_code === "AC") return `AC ${u.number}`;
   return `${u.type_code}${u.number}`;
 }
 export function elementText(id: ElementId, u: LabelUnit, lang: "en" | "ar", sameType: number): string {
   switch (id) {
-    case "title": return `${u.store_code} - ${u.name || plateName(u, sameType)}`;
+    case "title": return `${u.store_code} - ${u.name || plateName(u, sameType, lang)}`;
     case "store_code": return u.store_code;
     case "store_name": return u.store_name;
-    case "name": return u.name || plateName(u, sameType);
+    case "name": return u.name || plateName(u, sameType, lang);
     case "type": return (lang === "ar" ? u.type_name_ar : u.type_name_en) || u.type_code;
     case "number": return String(u.number);
     case "label": return u.label;

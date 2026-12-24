@@ -1,12 +1,13 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { unitDepts, useDepartments, useScope } from "../../lib/filters";
 import { Shell } from "../../components/Shell";
-import { Field, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
+import { ErrorBox, Field, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { QuickEquipmentSearch } from "../../components/QuickEquipmentSearch";
 import { useDashboard, useStoreStatus, useZones } from "../../lib/api";
-import { useWeekly } from "../../lib/maint";
+import { useCaptureWeeks, useWeekly } from "../../lib/maint";
+import { useAuth } from "../../lib/auth";
 import { cleanLayout, useDashViewMutations, useDashViews, useMaintDashboard, type DashView, type Size, type Slot } from "../../lib/dashboard";
 import { useI18n, type TKey } from "../../lib/i18n";
 import { addDays } from "../../lib/week";
@@ -14,6 +15,19 @@ import { DEFAULT_LAYOUT, GROUPS, WIDGETS, sectionLayout, type Ctx, type Section 
 
 const KNOWN = new Set(Object.keys(WIDGETS));
 const SIZES: Size[] = ["s", "m", "l"];
+let weeksCaptured = false;
+
+type Draft = { view: string | null; layout: Slot[] };
+const draftKey = (staff: string | undefined) => `fs-dash-draft-${staff}`;
+function readDraft(staff: string | undefined): Draft | null {
+  try {
+    const d = JSON.parse(sessionStorage.getItem(draftKey(staff)) ?? "null") as Draft | null;
+    return d && Array.isArray(d.layout) ? { view: d.view, layout: cleanLayout(d.layout, KNOWN) } : null;
+  } catch { return null; }
+}
+function keepDraft(staff: string | undefined, d: Draft | null) {
+  try { if (d) sessionStorage.setItem(draftKey(staff), JSON.stringify(d)); else sessionStorage.removeItem(draftKey(staff)); } catch { /* storage blocked: the draft lives on this screen only */ }
+}
 
 /** Admin dashboard built from widgets. Views (which widgets, order, size, hidden) are saved per user in the database,
     so they follow the user to every device. Changing a view never changes operational data.
@@ -32,22 +46,44 @@ export default function Dashboard() {
   const section = scope.dept as Section | null;
   const deptName = (c: string) => { const d = depts.data?.find((x) => x.code === c); return d ? (lang === "ar" ? d.name_ar : d.name_en) : t(`tab_${c}` as TKey); };
   const deptIcon = (c: string) => (c === "fire" ? "flame" : units.find((d) => d.code === c)?.icon ?? "wrench");
-  const fire = useDashboard(zoneId); const maint = useMaintDashboard(zoneId, true, section && section !== "fire" ? section : null); const stores = useStoreStatus(); const weekly = useWeekly(null);
+  const { staff } = useAuth();
+  // non-null = edit mode. Kept for this tab until saved or cancelled: opening another screen, "back" or a refresh must not lose it
+  const [edit, setEdit] = useState<Draft | null>(() => readDraft(staff?.id));
+  const draft = edit?.layout ?? null;
+  const fire = useDashboard(zoneId); const maint = useMaintDashboard(zoneId, true, !draft && section && section !== "fire" ? section : null); const stores = useStoreStatus(); const weekly = useWeekly(null);
+  // finished weeks are archived when the admin opens the app, once per app start (Weekly does it on every visit)
+  const capture = useCaptureWeeks();
+  useEffect(() => { if (!weeksCaptured) { weeksCaptured = true; capture.mutate(undefined, { onError: () => { weeksCaptured = false; } }); } }, []);
   const views = useDashViews(); const mut = useDashViewMutations();
   const toast = useToast(); const toastErr = useErrorToast(); const { ask, node: confirmNode } = useConfirm();
 
   const view: DashView | null = useMemo(() => {
     const l = views.data ?? [];
+    if (edit) return l.find((v) => v.id === edit.view) ?? null;      // a draft belongs to the view it was started from
     return l.find((v) => v.id === sp.get("view")) ?? l.find((v) => v.is_default) ?? l[0] ?? null;
-  }, [views.data, sp]);
+  }, [views.data, sp, edit]);
   const saved: Slot[] = useMemo(() => (view ? cleanLayout(view.layout, KNOWN) : DEFAULT_LAYOUT), [view]);
 
-  const [draft, setDraft] = useState<Slot[] | null>(null);     // non-null = edit mode
+  const setDraft = (d: Slot[] | null | ((x: Slot[] | null) => Slot[])) => setEdit((e) => {
+    const layout = typeof d === "function" ? d(e?.layout ?? null) : d;
+    return layout && { view: e ? e.view : view?.id ?? null, layout };
+  });
   const [preview, setPreview] = useState(false);
   const [naming, setNaming] = useState<null | "new" | "rename">(null);
   const editing = draft !== null && !preview;
   const layout = draft ?? saved;
   const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
+  // without the saved views, "save" would create a second default view: no customizing until they have loaded
+  const canEdit = views.data !== undefined;
+  const gone = !!edit?.view && canEdit && !views.data!.some((v) => v.id === edit.view);   // its view was deleted meanwhile
+  useEffect(() => { if (gone) setEdit(null); }, [gone]);
+  useEffect(() => { keepDraft(staff?.id, dirty ? edit : null); }, [staff?.id, dirty, edit]);
+  useEffect(() => {
+    if (!dirty) return;
+    const stay = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener("beforeunload", stay);
+    return () => window.removeEventListener("beforeunload", stay);
+  }, [dirty]);
 
   const setParam = (k: string, v: string | null) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n, { replace: true }); };
   const ctx: Ctx = { zone, fire, maint, stores, zones: zones.data ?? [], weekly, disc: draft ? null : section, units };
@@ -62,18 +98,23 @@ export default function Dashboard() {
   const add = (w: string) => upd((l) => [...l, { w, size: WIDGETS[w].size, hidden: false }]);
   const missing = Object.keys(WIDGETS).filter((w) => !layout.some((s) => s.w === w));
 
+  function leaveEdit() {
+    // a restored draft may be of another view than the one the address picks: stay on it
+    if (edit?.view && view && !view.is_default && sp.get("view") !== view.id) setParam("view", view.id);
+    setDraft(null); setPreview(false);
+  }
   async function save(asNew: string | null) {
     if (!draft) return;
     try {
       const id = await mut.save.mutateAsync({ id: asNew !== null ? null : view?.id ?? null, name: asNew ?? view?.name ?? t("mainView"), layout: draft, makeDefault: asNew === null && !view });
-      setDraft(null); setPreview(false); setNaming(null);
+      leaveEdit(); setNaming(null);
       if (asNew !== null) setParam("view", id);
       toast(t("viewSaved"), "ok");
     } catch (e) { toastErr(e); }
   }
   async function cancel() {
     if (dirty && !(await ask(t("discardChanges")))) return;
-    setDraft(null); setPreview(false);
+    leaveEdit();
   }
   async function reset() {
     if (!(await ask(t("resetLayoutQ")))) return;
@@ -104,7 +145,7 @@ export default function Dashboard() {
           {views.data!.map((v) => <option key={v.id} value={v.id}>{v.name}{v.is_default ? ` (${t("defaultView")})` : ""}</option>)}
         </select>
       )}
-      {!draft && <button className="btn" onClick={() => setDraft(saved.map((s) => ({ ...s })))} data-testid="dash-edit"><Icon name="settings" size={16} />{t("customize")}</button>}
+      {!draft && <button className="btn" disabled={!canEdit} onClick={() => setDraft(saved.map((s) => ({ ...s })))} data-testid="dash-edit"><Icon name="settings" size={16} />{t("customize")}</button>}
     </div>
   );
 
@@ -112,6 +153,7 @@ export default function Dashboard() {
   return (
     <Shell title={t("dashboard")} actions={toolbar}>
       {confirmNode}
+      {views.error && !canEdit && <ErrorBox error={views.error} onRetry={() => views.refetch()} />}
       {!draft && <QuickEquipmentSearch />}
       {!draft && (
         <div className="segpills dash-sections" role="tablist" aria-label={t("dashSection")} style={{ marginBottom: 12 }} data-testid="dash-sections">
@@ -139,8 +181,8 @@ export default function Dashboard() {
             <button className="btn" aria-pressed={preview} onClick={() => setPreview(!preview)} data-testid="dash-preview">{preview ? t("backToEdit") : t("preview")}</button>
             <button className="btn" onClick={reset} data-testid="dash-reset">{t("resetDefault")}</button>
             <button className="btn" onClick={cancel} data-testid="dash-cancel">{t("cancel")}</button>
-            <button className="btn" onClick={() => setNaming("new")} data-testid="dash-save-new">{t("saveAsNew")}</button>
-            <button className="btn pri" disabled={mut.save.isPending} onClick={() => save(null)} data-testid="dash-save">{t("save")}</button>
+            <button className="btn" disabled={!canEdit} onClick={() => setNaming("new")} data-testid="dash-save-new">{t("saveAsNew")}</button>
+            <button className="btn pri" disabled={mut.save.isPending || !canEdit} onClick={() => save(null)} data-testid="dash-save">{t("save")}</button>
           </div>
           {!preview && missing.length > 0 && (
             <div className="dash-add" data-testid="dash-library">
@@ -189,7 +231,7 @@ export default function Dashboard() {
           );
         })}
       </div>
-      {shown.every((s) => s.hidden) && !editing && <p className="muted">{t("noWidgets")} <button className="linklike" onClick={() => setDraft(saved.map((s) => ({ ...s })))}>{t("customize")}</button></p>}
+      {shown.every((s) => s.hidden) && !editing && <p className="muted">{t("noWidgets")} <button className="linklike" disabled={!canEdit} onClick={() => setDraft(saved.map((s) => ({ ...s })))}>{t("customize")}</button></p>}
 
       {naming && <NameDialog initial={naming === "rename" ? view?.name ?? "" : ""} title={naming === "rename" ? t("renameView") : t("saveAsNew")} busy={mut.save.isPending}
         onClose={() => setNaming(null)} onSave={(n) => (naming === "rename" ? rename(n) : save(n))} />}

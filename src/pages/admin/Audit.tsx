@@ -1,7 +1,7 @@
 import { useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Loading, Pager } from "../../components/ui";
-import { useAudit, useStaff } from "../../lib/api";
+import { useAudit, useStaff, useStores } from "../../lib/api";
 import { useI18n, type TKey } from "../../lib/i18n";
 
 const ENTITIES = ["", "stores", "store_equipment", "store_items", "staff", "auth", "zones", "zone_technicians", "departments", "asset_types", "assets", "asset_transfers",
@@ -16,11 +16,12 @@ export default function Audit() {
   const { t, df } = useI18n();
   // filters in the URL: the user list links here with ?actor=<staff id> ("activity")
   const [sp, setSp] = useSearchParams();
-  const page = Number(sp.get("page") ?? 0) || 0; const entity = sp.get("entity") ?? ""; const actor = sp.get("actor") ?? "";
+  const page = Number(sp.get("page") ?? 0) || 0; const entity = sp.get("entity") ?? ""; const actor = sp.get("actor") ?? ""; const store = sp.get("store") ?? "";
   const set = (k: string, v: string) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); if (k !== "page") n.delete("page"); setSp(n, { replace: true }); };
   const setPage = (p: number) => set("page", p ? String(p) : "");
-  const a = useAudit(page, entity, actor); const staff = useStaff();
-  const who = (id: string | null) => staff.data?.find((s) => s.id === id)?.full_name ?? "system";
+  const a = useAudit(page, entity, actor, store); const staff = useStaff(); const stores = useStores();
+  // "system" only when the row names nobody; a name that cannot be shown must not look like the system did it
+  const who = (id: string | null) => !id ? t("au_system") : staff.data ? staff.data.find((s) => s.id === id)?.full_name ?? t("au_unknownUser") : staff.isLoading ? "…" : t("au_nameNotLoaded");
   const label = (k: string, raw: string) => { const x = t(k as TKey); return x === k ? raw : x; };   // unknown names stay as stored
   const entityName = (e: string) => label(`en_${e}`, e); const actionName = (a: string) => label(`act_${a.toLowerCase()}`, a);
   const summary = (d: unknown) => {
@@ -41,17 +42,22 @@ export default function Audit() {
           <option value="">{t("actor")}: {t("all")}</option>
           {staff.data?.map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}
         </select>
+        <select className="input" value={store} onChange={(e) => set("store", e.target.value)} aria-label={t("branch")} data-testid="audit-store">
+          <option value="">{t("branch")}: {t("all")}</option>
+          {stores.data?.map((s) => <option key={s.store_code} value={s.store_code}>{s.name} · {s.store_code}</option>)}
+        </select>
       </div>
-      {a.isLoading ? <Loading /> : a.error ? <ErrorBox error={a.error} /> : !a.data?.rows.length ? <Empty /> : (
+      {staff.error && !staff.data && <ErrorBox error={staff.error} onRetry={() => staff.refetch()} />}
+      {a.isLoading ? <Loading /> : a.error ? <ErrorBox error={a.error} onRetry={() => a.refetch()} /> : !a.data?.rows.length ? <Empty /> : (
         <div className="card glass" style={{ padding: "6px 16px" }}>
-          <div className="tw"><table className="t cards">
+          <div className="tw"><table className="t cards fit">
             <thead><tr><th>{t("date")}</th><th>{t("actor")}</th><th>{t("action")}</th><th>{t("details")}</th></tr></thead>
             <tbody>{a.data.rows.map((r) => (
               <tr key={r.id}>
                 <td className="num" style={{ whiteSpace: "nowrap" }}>{df(r.at, true)}</td>
                 <td>{who(r.actor_staff)}</td>
-                <td className="wide"><b>{actionName(r.action)}</b> · {entityName(r.entity)} <span className="code">{r.entity_id ?? ""}</span></td>
-                <td className="wide" style={{ fontSize: 12, maxWidth: 420, overflowWrap: "anywhere" }} dir="ltr">{summary(r.detail)}</td>
+                <td className="wide" style={{ minWidth: 230 }}><b>{actionName(r.action)}</b> · {entityName(r.entity)} <span className="code" style={{ overflowWrap: "anywhere" }}>{r.unit_label ? `${r.unit_label} · ` : ""}{r.store_code && r.store_code !== r.entity_id ? `${r.store_code} · ` : ""}{r.entity_id ?? ""}</span></td>
+                <td className="wide" style={{ fontSize: 12, maxWidth: 420, minWidth: 180, overflowWrap: "break-word" }} dir="ltr">{summary(r.detail)}</td>
               </tr>))}</tbody>
           </table></div>
           <Pager page={page} count={a.data.count} size={50} onPage={setPage} />

@@ -6,12 +6,15 @@ import { useAuth } from "../lib/auth";
 import { useDashboard } from "../lib/api";
 import { useNotifications } from "../lib/maint";
 import { Icon } from "./icons";
-import { Modal } from "./ui";
+import { Modal, useConfirm, useErrorToast } from "./ui";
 import { PinDialog } from "./PinDialog";
 import type { Role } from "../lib/types";
 import { DISC_ICON, DISC_LABEL, roleDiscipline } from "../lib/discipline";
 import { useTeamMembers, useTeamSettings } from "../lib/teams";
-import { useCan } from "../lib/access";
+import { BUILTIN_PERMS, useCan, useMyAccess } from "../lib/access";
+import { SCREENS, mayOpen, type Screen } from "../lib/screens";
+import { PasswordDialog } from "./PasswordForm";
+import { OutboxBar } from "./OutboxBar";
 
 type Item = { to: string; key: TKey; icon: string; sec?: TKey };
 /** admin navigation, grouped by area so no single discipline owns the menu */
@@ -40,7 +43,7 @@ const ADMIN: Item[] = [
   { to: "/admin/audit", key: "audit", icon: "audit", sec: "sec_admin" },
 ];
 /** short names for the phone's bottom bar (the full name stays the button's accessible name) */
-const SHORT: Partial<Record<TKey, TKey>> = { dashboard: "ui_home", issues: "ui_fireIssues", managerHome: "ui_home", w_maintDue: "ui_due", techPerformance: "ui_perf" };
+const SHORT: Partial<Record<TKey, TKey>> = { dashboard: "ui_home", issues: "ui_fireIssues", fridgeFaults: "ac_faults", managerHome: "ui_home", w_maintDue: "ui_due", techPerformance: "ui_perf" };
 /** the four admin items on the phone's bottom bar; everything else is under "More" */
 const ADMIN_MOBILE = ["/admin", "/admin/stores", "/admin/issues", "/faults"];
 const TECH: Item[] = [
@@ -49,35 +52,50 @@ const TECH: Item[] = [
   { to: "/tech/history", key: "history", icon: "history" },
   { to: "/inbox", key: "notifications", icon: "bell" },
 ];
-/** navigation of the maintenance roles; a "custom" user gets the screens of the permissions the admin gave them */
-function maintNav(role: Role, can: (p: string) => boolean): Item[] {
-  if (role === "custom") return ([
-    { to: "/m", key: "ac_myWork", icon: "dashboard" },
-    can("faults.report") && { to: "/faults/new", key: "reportFault", icon: "issues" },
-    can("faults.view") && { to: "/faults", key: "ac_faults", icon: "wrench" },
-    (can("equipment.view") || can("equipment.history")) && { to: "/equipment-search", key: "es_title", icon: "search" },
-    (can("audits.view") || can("audits.perform")) && { to: "/audits", key: "checklistAudits", icon: "inspections" },
-    can("maintenance.view") && { to: "/due", key: "w_maintDue", icon: "timeline" },
-    can("reports.performance") && { to: "/performance", key: "techPerformance", icon: "reports" },
-    { to: "/inbox", key: "notifications", icon: "bell" },
-  ] as (Item | false)[]).filter((x): x is Item => !!x);
-  if (role === "branch_manager") return [
+/** the menu of each role in its own words and order; screens it may not open are left out, extra permissions add OPENED below */
+const ROLE_NAV: Partial<Record<Role, Item[]>> = {
+  technician: TECH,
+  custom: [{ to: "/m", key: "ac_myWork", icon: "dashboard" }, { to: "/inbox", key: "notifications", icon: "bell" }],
+  branch_manager: [
     { to: "/m", key: "myBranch", icon: "stores" }, { to: "/faults/new", key: "reportFault", icon: "issues" },
     { to: "/faults", key: "myReports", icon: "report" }, { to: "/audits", key: "branchAudits", icon: "inspections" },
     { to: "/equipment-search", key: "es_title", icon: "search" }, { to: "/inbox", key: "notifications", icon: "bell" },
-  ];
-  if (role === "maintenance_manager") return [
+  ],
+  maintenance_manager: [
     { to: "/m", key: "managerHome", icon: "dashboard" }, { to: "/faults", key: "fridgeFaults", icon: "wrench" },
     { to: "/audits", key: "checklistAudits", icon: "inspections" }, { to: "/due", key: "w_maintDue", icon: "timeline" },
     { to: "/equipment-search", key: "es_title", icon: "search" },
     { to: "/performance", key: "techPerformance", icon: "reports" }, { to: "/inbox", key: "notifications", icon: "bell" },
-  ];
-  if (role === "refrigeration_tech") return [
+  ],
+  refrigeration_tech: [
     { to: "/m", key: "myZone", icon: "fridge" }, { to: "/audits", key: "checklistAudits", icon: "inspections" }, { to: "/faults", key: "rfFaults", icon: "wrench" },
     { to: "/equipment-search", key: "es_title", icon: "search" }, { to: "/inbox", key: "notifications", icon: "bell" },
-  ];
-  return [{ to: "/m", key: "myZone", icon: "ac" }, { to: "/audits", key: "checklistAudits", icon: "inspections" }, { to: "/faults", key: "acFaults", icon: "wrench" },
-    { to: "/equipment-search", key: "es_title", icon: "search" }, { to: "/inbox", key: "notifications", icon: "bell" }];
+  ],
+  ac_tech: [
+    { to: "/m", key: "myZone", icon: "ac" }, { to: "/audits", key: "checklistAudits", icon: "inspections" }, { to: "/faults", key: "acFaults", icon: "wrench" },
+    { to: "/equipment-search", key: "es_title", icon: "search" }, { to: "/inbox", key: "notifications", icon: "bell" },
+  ],
+};
+/** screens a permission can open for any role */
+const OPENED: Item[] = [
+  { to: "/faults/new", key: "reportFault", icon: "issues" },
+  { to: "/faults", key: "ac_faults", icon: "wrench" },
+  { to: "/equipment-search", key: "es_title", icon: "search" },
+  { to: "/audits", key: "checklistAudits", icon: "inspections" },
+  { to: "/due", key: "w_maintDue", icon: "timeline" },
+  { to: "/performance", key: "techPerformance", icon: "reports" },
+  { to: "/admin/assets", key: "maintEquipment", icon: "fridge" },
+  { to: "/plans", key: "secPlans", icon: "timeline" },
+  { to: "/admin/audit-templates", key: "auditTemplates", icon: "audit" },
+  { to: "/teams", key: "tm_teams", icon: "staff" },
+  { to: "/admin/labels", key: "labels", icon: "qr" },
+];
+/** the menu of a person (not the admin); teams = "team.manage" or a lead the admin lets manage members */
+function navFor(role: Role, perms: string[], teams: boolean): Item[] {
+  const may = (i: Item) => (i.to === "/teams" ? teams : mayOpen(SCREENS[i.to as Screen], role, perms, BUILTIN_PERMS[role]));
+  const base = (ROLE_NAV[role] ?? []).filter(may);
+  const list = [...base, ...OPENED.filter((o) => !base.some((b) => b.to === o.to) && may(o))];
+  return [...list.filter((i) => i.to !== "/inbox"), ...list.filter((i) => i.to === "/inbox")];
 }
 
 export function useTheme() {
@@ -113,13 +131,19 @@ export function Tools() {
   );
 }
 
-/** the account sheet: who is signed in, language, appearance, quick PIN, sign out and the build */
-function AccountSheet({ onClose, onPin }: { onClose: () => void; onPin: () => void }) {
+/** the account sheet: who is signed in, language, appearance, quick PIN, password, sign out and the build */
+function AccountSheet({ onClose, onPin, onPassword }: { onClose: () => void; onPin: () => void; onPassword: () => void }) {
   const { t } = useI18n();
-  const { staff, signOut } = useAuth();
+  const { staff, signOut, signOutAll } = useAuth();
+  const { ask, node } = useConfirm(); const toastErr = useErrorToast();
+  async function everywhere() {
+    if (!(await ask(t("sh_signOutAllQ"), true))) return;
+    const e = await signOutAll();
+    if (e) toastErr(e);
+  }
   const { isDark, toggle } = useTheme();
   return (
-    <Modal title={t("ui_account")} onClose={onClose}>
+    <Modal title={t("ui_account")} onClose={onClose} dirty={false}>
       <div className="acct-sheet">
         <div className="acct-who">
           <div className="av">{(staff?.full_name ?? "?").slice(0, 2).toUpperCase()}</div>
@@ -133,9 +157,12 @@ function AccountSheet({ onClose, onPin }: { onClose: () => void; onPin: () => vo
           <span><Icon name={isDark ? "sun" : "moon"} size={18} />{t("ui_darkMode")}</span><i className="switch" aria-hidden="true" />
         </button>
         <button className="acct-row" onClick={() => { onClose(); onPin(); }}><span><Icon name="key" size={18} />{t("pinTitle")}</span></button>
-        <button className="acct-row danger" onClick={signOut} data-testid="sign-out"><span><Icon name="logout" size={18} />{t("signOut")}</span></button>
+        <button className="acct-row" onClick={() => { onClose(); onPassword(); }} data-testid="my-password"><span><Icon name="key" size={18} />{t("sh_myPassword")}</span></button>
+        <button className="acct-row danger" onClick={signOut} data-testid="sign-out"><span><Icon name="logout" size={18} />{t("signOut")}</span><small>{t("sh_thisDevice")}</small></button>
+        <button className="acct-row danger" onClick={everywhere} data-testid="sign-out-all"><span><Icon name="logout" size={18} />{t("signOutAll")}</span></button>
         <span className="code acct-build" title={BUILD.built_at}>{t("ui_version")} · {buildLabel()}</span>
       </div>
+      {node}
     </Modal>
   );
 }
@@ -148,16 +175,8 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
   // team leads reach their team when the admin lets leads manage members (migration 35)
   const tm = useTeamMembers(); const tset = useTeamSettings();
   const leads = !!tset.data?.leads && (tm.data ?? []).some((x) => x.staff_id === staff?.id && x.role === "lead" && !x.left_at);
-  // screens opened by permissions the admin gave (any role except the main admin, who has the full menu)
-  const granted: Item[] = isAdmin || !staff ? [] : ([
-    (can("equipment.register") || can("equipment.edit") || can("equipment.activate") || can("equipment.catalog")) && { to: "/admin/assets", key: "maintEquipment", icon: "fridge" },
-    can("maintenance.plans") && { to: "/plans", key: "secPlans", icon: "timeline" },
-    can("audits.templates") && { to: "/admin/audit-templates", key: "auditTemplates", icon: "audit" },
-    (can("team.manage") || leads) && { to: "/teams", key: "tm_teams", icon: "staff" },
-    can("labels.print") && { to: "/admin/labels", key: "labels", icon: "qr" },
-  ] as (Item | false)[]).filter((x): x is Item => !!x);
-  const base = isAdmin ? ADMIN : staff?.role === "technician" || !staff ? TECH : maintNav(staff.role, can);
-  const items = [...base.filter((i) => i.to !== "/inbox"), ...granted.filter((g) => !base.some((b) => b.to === g.to)), ...base.filter((i) => i.to === "/inbox")];
+  const access = useMyAccess();
+  const items = isAdmin ? ADMIN : !staff ? TECH : navFor(staff.role, access.data?.perms ?? BUILTIN_PERMS[staff.role] ?? [], can("team.manage") || leads);
   const { data: dash } = useDashboard(null, isAdmin);
   const openIssues = isAdmin ? dash?.open_issues ?? 0 : 0;
   const loc = useLocation();
@@ -165,6 +184,7 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
   const [more, setMore] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
   const [acct, setAcct] = useState(false);
+  const [pwOpen, setPwOpen] = useState(false);
   // the phone's bottom bar holds at most five places: four and "More" when a role has more screens than that
   const mobileMain = isAdmin ? ADMIN_MOBILE.map((to) => items.find((i) => i.to === to)!).filter(Boolean) : items.length <= 5 ? items : items.slice(0, 4);
   const moreItems = items.filter((i) => !mobileMain.includes(i));
@@ -193,7 +213,7 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
 
   return (
     <div className="app">
-      <aside className="rail glass" aria-label="Main navigation">
+      <aside className="rail glass" aria-label={t("ui_menu")}>
         <div className="brand">
           <img className="brand-logo" src="./brand/talabat-mart.png" alt="talabat mart" />
           <span>{t("app")}</span>
@@ -211,12 +231,12 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
         <div className="who" style={{ marginTop: "auto", display: "flex", alignItems: "center", gap: 10, padding: 12, borderRadius: 22 }}>
           <div className="av">{(staff?.full_name ?? "?").slice(0, 2).toUpperCase()}</div>
           <div style={{ minWidth: 0, flex: 1 }}>
-            <b style={{ fontSize: 14, display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{staff?.full_name}</b>
+            <b dir="auto" title={staff?.full_name} style={{ fontSize: 14, display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "match-parent" }}>{staff?.full_name}</b>
             <span className="code">{staff ? t(`role_${staff.role}` as TKey) : ""}</span>
           </div>
-          <button className="iconbtn" onClick={signOut} aria-label={t("signOut")} title={t("signOut")}><Icon name="logout" size={18} /></button>
+          <button className="iconbtn" onClick={signOut} aria-label={`${t("signOut")} (${t("sh_thisDevice")})`} title={`${t("signOut")} (${t("sh_thisDevice")})`}><Icon name="logout" size={18} /></button>
         </div>
-        <span className="code" style={{ textAlign: "center", fontSize: 11, opacity: .7 }} data-testid="build" title={BUILD.built_at}>{buildLabel()}</span>
+        <span className="code" style={{ textAlign: "center", fontSize: 11 }} data-testid="build" title={BUILD.built_at}>{buildLabel()}</span>
       </aside>
 
       <main className="content">
@@ -238,10 +258,11 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
             </button>
           </div>
         </header>
+        <OutboxBar />
         {children}
       </main>
 
-      <nav className="bnav" aria-label="Main navigation">
+      <nav className="bnav" aria-label={t("ui_menu")}>
         {mobileMain.map((i) => (
           <button key={i.to} className={isActive(i.to) ? "active" : ""} onClick={() => nav(i.to)} aria-current={isActive(i.to) ? "page" : undefined} aria-label={t(i.key)} title={t(i.key)}>
             <span className="bub"><Icon name={i.icon} size={22} /></span><span className="lbl" aria-hidden="true">{t(SHORT[i.key] ?? i.key)}</span>
@@ -256,10 +277,11 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
         )}
       </nav>
 
-      {acct && <AccountSheet onClose={() => setAcct(false)} onPin={() => setPinOpen(true)} />}
+      {acct && <AccountSheet onClose={() => setAcct(false)} onPin={() => setPinOpen(true)} onPassword={() => setPwOpen(true)} />}
+      {pwOpen && <PasswordDialog onClose={() => setPwOpen(false)} />}
       {pinOpen && <PinDialog onClose={() => setPinOpen(false)} />}
       {more && (
-        <Modal title={t("more")} onClose={() => setMore(false)}>
+        <Modal title={t("more")} onClose={() => setMore(false)} dirty={false}>
           <div style={{ display: "grid", gap: 4 }}>
             {withSections(moreItems, (i) => (
               <button className={`navi ${isActive(i.to) ? "active" : ""}`} onClick={() => { setMore(false); nav(i.to); }}>

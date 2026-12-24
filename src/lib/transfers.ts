@@ -24,6 +24,6 @@ export function useTransferAsset() {
       if (error) throw error;
       return data as { id: string; store_code: string; number: number; label: string };
     },
-    onSuccess: () => inv("asset-history", "asset-overview", "asset-timeline", "equipment-search", "asset-transfers", "assets", "label-data", "maint-due", "maint-dashboard"),
+    onSuccess: () => inv("asset", "asset-history", "asset-overview", "asset-timeline", "equipment-search", "asset-transfers", "assets", "label-data", "maint-due", "maint-dashboard"),
   });
 }

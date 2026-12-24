@@ -24,12 +24,15 @@ const DEFAULT_BEHAVIOUR: Behaviour = { unit_check: "periodic", weekly_target: fa
 const withBehaviour = (d: Partial<Department> & { code: string }) =>
   ("unit_check" in d && d.unit_check ? { ...d, configurable: true } : { ...d, ...(LEGACY[d.code] ?? DEFAULT_BEHAVIOUR), configurable: false }) as Department;
 
+/** The table is not in the database yet (its migration is not applied). Any other failure is a real error and is shown. */
+export const tableMissing = (e: unknown) => ["42P01", "PGRST205"].includes(String((e as { code?: string } | null)?.code ?? ""));
+
 export const useDepartments = () => useQuery({
   queryKey: ["departments"], staleTime: 5 * 60_000,
   queryFn: async () => {
     const { data, error } = await supabase.from("departments").select("*").order("sort").order("code");
     // before migration 30 is applied: the built-in four, so the filters keep working
-    if (error) return FALLBACK;
+    if (error) { if (tableMissing(error)) return FALLBACK; throw error; }
     return (data as Department[]).map(withBehaviour);
   },
 });

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Shell } from "../../components/Shell";
-import { Empty, ErrorBox, Loading } from "../../components/ui";
+import { Empty, ErrorBox, Loaded } from "../../components/ui";
 import { InspectionDetail } from "../../components/InspectionDetail";
 import { EqIcon, useEq } from "../../components/EqIcon";
 import { useEquipmentTypes, useInspectionItems, useLatestPerStore } from "../../lib/api";
@@ -21,7 +21,9 @@ export default function Reports() {
   const name = (c: string) => { const x = types.data?.find((y) => y.code === c); return x ? (lang === "ar" ? x.name_ar : x.name_en) : t(`eq_${c}` as TKey); };
   const v = (x: string | null) => (x ? t(`v_${x}` as TKey) : "—");
   const itemOf = (r: Inspection) => itemsQ.data?.find((i) => i.inspection_id === r.id && i.type_code === tab);
-  const st = (r: Inspection) => isCustom ? (itemOf(r)?.status ?? "na") : r[`${tab}_status` as keyof Inspection] as string;
+  /** a branch with none of this type is not a healthy one: older inspections saved a quantity of 0 as "ok" */
+  const none = (r: Inspection) => isCustom ? itemOf(r)?.kind === "count" && !itemOf(r)?.qty : ["p6", "co2", "fs"].includes(tab) && !r[`${tab}_qty` as keyof Inspection];
+  const st = (r: Inspection) => none(r) ? "na" : isCustom ? (itemOf(r)?.status ?? "na") : r[`${tab}_status` as keyof Inspection] as string;
   const all = useMemo(() => (latest.data ?? []).filter((r) => st(r) !== "na"), [latest.data, tab, itemsQ.data]);
   const rows = useMemo(() => all.filter((r) => !onlyIssues || st(r) === "issue"), [all, onlyIssues]);
   const issuesCount = all.filter((r) => st(r) === "issue").length;
@@ -30,10 +32,13 @@ export default function Reports() {
     return (tab === "p6" || tab === "co2" || tab === "fs") ? { total: r[`${tab}_qty`] as number, dmg: r[`${tab}_dmg`] as number, miss: r[`${tab}_miss`] as number } : null;
   };
   const tot = useMemo(() => {
-    if (tab === "hc") return rows.reduce((a, r) => ({ total: a.total + r.hc_total, bad: a.bad + (r.hc_total - r.hc_ok) }), { total: 0, bad: 0 });
-    if (tab === "p6" || tab === "co2" || tab === "fs" || (isCustom && customTypes.find((c) => c.code === tab)?.kind === "count")) return rows.reduce((a, r) => { const q = qty(r) ?? { total: 0, dmg: 0, miss: 0 }; return { total: a.total + q.total, bad: a.bad + q.dmg + q.miss }; }, { total: 0, bad: 0 });
+    if (tab === "hc") return all.reduce((a, r) => ({ total: a.total + r.hc_total, bad: a.bad + (r.hc_total - r.hc_ok) }), { total: 0, bad: 0 });
+    if (tab === "p6" || tab === "co2" || tab === "fs" || (isCustom && customTypes.find((c) => c.code === tab)?.kind === "count")) return all.reduce((a, r) => { const q = qty(r) ?? { total: 0, dmg: 0, miss: 0 }; return { total: a.total + q.total, bad: a.bad + q.dmg + q.miss }; }, { total: 0, bad: 0 });
     return null;
-  }, [rows, tab]);
+  }, [all, tab]);
+  /** everything this tab is made of; until it is all here the numbers are "—", not 0 */
+  const needed = isCustom && ids.length ? [latest, itemsQ] : [latest];
+  const ready = needed.every((x) => x.data !== undefined); const num = (n: number) => (ready ? nf(n) : "—");
 
   function chips(r: Inspection): [string, "ok" | "warn" | "bad"][] {
     const g = (x: string | null, okv = "good"): "ok" | "warn" | "bad" => (!x || x === okv ? "ok" : x === "missing" || x === "fault" || x === "failed" || x === "not_running" || x === "not_tested" ? "bad" : "warn");
@@ -66,19 +71,20 @@ export default function Reports() {
         <div className="eq-ic"><EqIcon code={tab} icon={eqm.icon(tab)} size={34} /></div>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 19, fontWeight: 600 }}>{name(tab)}</div>
-          <div className="code">{t("lastInspection")} · {nf(all.length)} {t("stores")}</div>
+          <div className="code">{t("lastInspection")} · {num(all.length)} {t("stores")}</div>
         </div>
         <div className="eq-stats">
-          {tot && <span className="hero-chip"><b className="num">{nf(tot.total)}</b>{t("installed")}</span>}
-          {tot && <span className="hero-chip"><i className="dot d-bad" /><b className="num">{nf(tot.bad)}</b>{t("dmg")}/{t("miss")}</span>}
-          <span className="hero-chip"><i className="dot d-warn" /><b className="num">{nf(issuesCount)}</b>{t("ov_warn")}</span>
+          {tot && <span className="hero-chip"><b className="num">{num(tot.total)}</b>{t("installed")}</span>}
+          {tot && <span className="hero-chip"><i className="dot d-bad" /><b className="num">{num(tot.bad)}</b>{t("dmg")}/{t("miss")}</span>}
+          <span className="hero-chip"><i className="dot d-warn" /><b className="num">{num(issuesCount)}</b>{t("ov_warn")}</span>
         </div>
       </section>
       <div className="segpills" style={{ margin: "14px 0 12px" }}>
-        <button aria-pressed={onlyIssues} onClick={() => setOnlyIssues(true)}>{t("ov_warn")} <b className="num">{nf(issuesCount)}</b></button>
-        <button aria-pressed={!onlyIssues} onClick={() => setOnlyIssues(false)}>{t("allStores")} <b className="num">{nf(all.length)}</b></button>
+        <button aria-pressed={onlyIssues} onClick={() => setOnlyIssues(true)}>{t("ov_warn")} <b className="num">{num(issuesCount)}</b></button>
+        <button aria-pressed={!onlyIssues} onClick={() => setOnlyIssues(false)}>{t("allStores")} <b className="num">{num(all.length)}</b></button>
       </div>
-      {latest.isLoading ? <Loading /> : latest.error ? <ErrorBox error={latest.error} /> : rows.length === 0 ? <Empty /> : (
+      {types.error && !types.data ? <ErrorBox error={types.error} onRetry={() => types.refetch()} /> : null}
+      {!ready ? <Loaded of={needed}>{() => null}</Loaded> : rows.length === 0 ? <Empty /> : (
         <div className="eqlist">
           {rows.map((r) => {
             const rmk = isCustom ? itemOf(r)?.rmk ?? null : r[`${tab}_rmk` as keyof Inspection] as string | null;

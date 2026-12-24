@@ -18,7 +18,7 @@ export type BuiltinEq = "p6" | "co2" | "fs" | "hc" | "al" | "fp";
 export type EqCode = BuiltinEq;
 export const BUILTIN: BuiltinEq[] = ["p6", "co2", "fs", "hc", "al", "fp"];
 
-export interface Staff { id: string; legacy_code: string | null; full_name: string; username: string | null; role: Role; zone_id: string | null; phone: string | null; auth_user_id: string | null; active: boolean; branch_code?: string | null; }
+export interface Staff { id: string; legacy_code: string | null; full_name: string; username: string | null; role: Role; zone_id: string | null; phone: string | null; auth_user_id: string | null; active: boolean; branch_code?: string | null; updated_at?: string; }
 export interface Zone {
   id: string; code: string; name_ar: string; name_en: string; sort: number; active: boolean;
   /** optional maximum of refrigeration technicians (null = no limit). Absent until migration 20 is applied. */
@@ -48,7 +48,7 @@ export interface Inspection {
   overall_status: "ok" | "warn"; general_remarks: string | null; duplicate_override: boolean; override_reason: string | null;
 }
 export interface Issue { id: string; issue_code: string; inspection_id: string | null; store_code: string; equipment: string; description: string; priority: Priority; status: IssueStatus; assigned_to: string | null; created_at: string; resolved_at: string | null; resolution_notes: string | null; }
-export interface AuditRow { id: number; at: string; actor_staff: string | null; action: string; entity: string; entity_id: string | null; detail: unknown; }
+export interface AuditRow { id: number; at: string; actor_staff: string | null; action: string; entity: string; entity_id: string | null; detail: unknown; /** migration 41 */ store_code?: string | null; unit_label?: string | null; }
 export interface Dashboard {
   week_start: string; week_end?: string; today: string; stores: number; by_status: Partial<Record<StoreStatus, number>>; no_base: number; flagged: number;
   open_issues: number; issues_by_priority: Partial<Record<Priority, number>>; issues_by_equipment: Record<string, number>; issues_by_status: Partial<Record<IssueStatus, number>>;

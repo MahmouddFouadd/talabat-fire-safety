@@ -17,9 +17,13 @@ interface AuthState {
   /** true when the session could not be renewed (refresh token revoked/expired) and the user was signed out */
   sessionExpired: boolean;
   signIn: (username: string, password: string) => Promise<"ok" | "bad" | "rate" | "nostaff" | "network" | `db:${string}`>;
-  signInWithPin: (identifier: string, pin: string) => Promise<"ok" | "bad" | "locked" | "nostaff" | "network" | "error">;
+  signInWithPin: (identifier: string, pin: string) => Promise<"ok" | "bad" | { lockedUntil: string | null } | "nostaff" | "network" | "error">;
+  /** ends the session on this device only */
   signOut: () => Promise<void>;
-  changePassword: (pw: string) => Promise<boolean>;
+  /** ends every session of this person; an error means nothing was ended and the person is still signed in */
+  signOutAll: () => Promise<unknown>;
+  /** with `current`, that password is checked first ("current" = it is wrong) */
+  changePassword: (pw: string, current?: string) => Promise<"ok" | "current" | { error: unknown }>;
 }
 
 const Ctx = createContext<AuthState | null>(null);
@@ -129,13 +133,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { alive = false; sub.subscription.unsubscribe(); expiredListeners.delete(onExpired); };
   }, [closed]);
 
-  // Manual sign-out ends the session on every device (refresh tokens revoked server-side).
+  // the next person on this device starts from their own start page, not from the last screen of this one
+  const forgetScreen = () => history.replaceState(null, "", `${location.pathname}${location.search}`);
+  // no answer from the server: the session must still leave this device
   const signOut = useCallback(async () => {
-    const unreachable = !navigator.onLine || cutOff.current;
-    const failed = unreachable || (await supabase.auth.signOut({ scope: "global" })).error;
-    // no answer from the server: the session must still leave this device
-    if (failed) await leaveDevice(unreachable);
-    closed();
+    await leaveDevice(!navigator.onLine || cutOff.current);
+    forgetScreen(); closed();
+  }, [closed]);
+  const signOutAll = useCallback(async () => {
+    if (!navigator.onLine) return new Error("Failed to fetch");
+    const { error } = await supabase.auth.signOut({ scope: "global" });
+    if (error) return error;
+    forgetScreen(); closed();
+    return null;
   }, [closed]);
   // Idle timeout only closes this device, so a phone left idle does not log the user out of the office PC.
   const signOutLocal = useCallback(async () => {
@@ -184,6 +194,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { events.forEach((e) => window.removeEventListener(e, bump, { capture: true })); window.clearInterval(iv); document.removeEventListener("visibilitychange", check); };
   }, [session, signOutLocal]);
 
+  // The database keeps the "temporary password" mark (migration 41); the one in the profile can be edited by the person.
+  // An older database or no answer: the profile decides alone, as before.
+  const [tempPassword, setTempPassword] = useState(false);
+  useEffect(() => {
+    setTempPassword(false);
+    if (!staffId || localStorage.getItem("fs-login-method") === "pin") return;
+    let alive = true;
+    supabase.rpc("my_password_is_temporary").then(({ data }) => { if (alive) setTempPassword(data === true); });
+    return () => { alive = false; };
+  }, [staffId]);
+
   const signIn: AuthState["signIn"] = async (username, password) => {
     setIdleExpired(false); setSessionExpired(false);
     localStorage.setItem("fs-login-method", "password");
@@ -203,9 +224,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data, error } = await supabase.functions.invoke("pin-login", { body: { identifier: latinDigits(identifier).trim(), pin: latinDigits(pin) } });
     if (error) {
       if (error.name === "FunctionsFetchError") return "network";
-      let code = "";
-      try { code = (await (error as { context?: Response }).context?.json())?.error ?? ""; } catch { /* ignore */ }
-      return code === "LOCKED" ? "locked" : code === "BAD" ? "bad" : "error";
+      let body: { error?: string; until?: string } = {};
+      try { body = (await (error as { context?: Response }).context?.json()) ?? {}; } catch { /* ignore */ }
+      return body.error === "LOCKED" ? { lockedUntil: body.until ?? null } : body.error === "BAD" ? "bad" : "error";
     }
     const tokens = data as { access_token?: string; refresh_token?: string };
     if (!tokens?.access_token || !tokens.refresh_token) return "error";
@@ -220,19 +241,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return "ok";
   };
 
-  const changePassword = async (pw: string) => {
-    const { error } = await supabase.auth.updateUser({ password: pw, data: { must_change_password: false } });
-    if (!error) {
-      await supabase.auth.signOut({ scope: "others" });   // a changed password must not leave old sessions alive elsewhere
-      const { data } = await supabase.auth.getSession(); setSession(data.session);
+  const changePassword: AuthState["changePassword"] = async (pw, current) => {
+    if (current !== undefined) {
+      const { error } = await supabase.auth.signInWithPassword({ email: session?.user.email ?? "", password: current });
+      if (error) return error.code === "invalid_credentials" || error.status === 400 ? "current" : { error };
     }
-    return !error;
+    const { error } = await supabase.auth.updateUser({ password: pw, data: { must_change_password: false } });
+    if (error) return { error };
+    setTempPassword(false);
+    await supabase.auth.signOut({ scope: "others" });   // a changed password must not leave old sessions alive elsewhere
+    const { data } = await supabase.auth.getSession(); setSession(data.session);
+    return "ok";
   };
 
   // someone who signed in with a PIN is not forced to set a password (PIN-only use is allowed)
-  const mustChangePassword = !!session?.user.user_metadata?.must_change_password && localStorage.getItem("fs-login-method") !== "pin";
+  const mustChangePassword = !!session && (!!session.user.user_metadata?.must_change_password || tempPassword) && localStorage.getItem("fs-login-method") !== "pin";
 
-  return <Ctx.Provider value={{ session, staff, loading, mustChangePassword, startFailed, retryStart, idleExpired, sessionExpired, signIn, signInWithPin, signOut, changePassword }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ session, staff, loading, mustChangePassword, startFailed, retryStart, idleExpired, sessionExpired, signIn, signInWithPin, signOut, signOutAll, changePassword }}>{children}</Ctx.Provider>;
 }
 
 export function useAuth() {

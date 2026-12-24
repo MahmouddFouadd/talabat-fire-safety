@@ -1,37 +1,41 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Shell } from "../../components/Shell";
-import { ErrorBox, Field, Loading, useErrorToast, useToast } from "../../components/ui";
+import { Empty, Field, Loaded, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { fetchAll, logEvent, rpc, useEquipmentTypes, useInvalidate, useSettings } from "../../lib/api";
 import { supabase } from "../../lib/supabase";
-import { useI18n } from "../../lib/i18n";
+import { useSettingsDraft } from "../../lib/settingsDraft";
+import { useI18n, type TKey } from "../../lib/i18n";
+import { errorText } from "../../lib/errors";
 import { download } from "../../lib/csv";
 import type { EquipmentType } from "../../lib/types";
 import { EqIcon, ICON_KEYS } from "../../components/EqIcon";
 import { Modal, useConfirm } from "../../components/ui";
 import { useResetSettings } from "../../lib/audits";
 
+const inRange = (v: unknown, min: number, max: number) => String(v).trim() !== "" && Number.isInteger(Number(v)) && Number(v) >= min && Number(v) <= max;
+
 const TEXT_KEYS = ["app_name_ar", "app_name_en", "login_message_ar", "login_message_en"] as const;
 
 export default function Settings() {
   const { t } = useI18n();
-  const settings = useSettings(); const types = useEquipmentTypes(); const inv = useInvalidate();
+  const settings = useSettings(); const inv = useInvalidate();
   const toast = useToast(); const toastErr = useErrorToast();
-  const [f, setF] = useState<Record<string, unknown>>({}); const [busy, setBusy] = useState(false);
-  useEffect(() => { if (settings.data) setF(settings.data); }, [settings.data]);
+  const { f, set, changed, save } = useSettingsDraft([...TEXT_KEYS, "overdue_days", "session_idle_minutes", "require_remarks_on_issue", "tech_store_scope"]);
+  const [busy, setBusy] = useState(false);
+  const badDays = !inRange(f.overdue_days ?? 7, 1, 60), badIdle = !inRange(f.session_idle_minutes ?? 480, 5, 1440);
+  const noName = (k: string) => k.startsWith("app_name") && settings.data?.[k] !== undefined && !String(f[k] ?? "").trim();
+  const invalid = badDays || badIdle || TEXT_KEYS.some(noName);
 
   async function saveSettings() {
-    const overdue = Number(f.overdue_days), idle = Number(f.session_idle_minutes);
-    if (!(overdue >= 1 && overdue <= 60) || !(idle >= 5 && idle <= 1440)) return toastErr(new Error("23514"));
     setBusy(true);
-    const rows = [...TEXT_KEYS.map((k) => ({ key: k, value: String(f[k] ?? "").slice(0, 200) })),
-      { key: "overdue_days", value: Math.trunc(overdue) }, { key: "session_idle_minutes", value: Math.trunc(idle) },
-      { key: "require_remarks_on_issue", value: f.require_remarks_on_issue === true },
-      { key: "tech_store_scope", value: f.tech_store_scope === "zone" ? "zone" : "assigned" }];
-    const { error } = await supabase.from("app_settings").upsert(rows);
+    try {
+      await save((k, v) => k === "overdue_days" || k === "session_idle_minutes" ? Number(v) : k === "require_remarks_on_issue" ? v === true
+        : k === "tech_store_scope" ? (v === "zone" ? "zone" : "assigned") : String(v ?? "").slice(0, 200));
+      await inv("settings", "public-settings", "store-status", "dashboard", "stores"); toast(t("saved"), "ok");
+    } catch (e) { toastErr(e); }
     setBusy(false);
-    if (error) return toastErr(error);
-    await inv("settings", "public-settings", "store-status", "dashboard", "stores"); toast(t("saved"), "ok");
   }
   async function backup() {
     setBusy(true);
@@ -57,8 +61,7 @@ export default function Settings() {
     setBusy(false);
   }
 
-  if (settings.isLoading || types.isLoading) return <Shell title={t("settings")}><Loading /></Shell>;
-  if (settings.error) return <Shell title={t("settings")}><ErrorBox error={settings.error} /></Shell>;
+  if (!settings.data) return <Shell title={t("settings")}><Loaded of={[settings]}>{() => null}</Loaded></Shell>;
   const labels: Record<string, Parameters<typeof t>[0]> = { app_name_ar: "appNameAr", app_name_en: "appNameEn", login_message_ar: "loginMsgAr", login_message_en: "loginMsgEn" };
 
   return (
@@ -66,20 +69,20 @@ export default function Settings() {
       <section className="card glass">
         <h3 className="ttl">{t("general")}</h3>
         <div className="grid g2">
-          {TEXT_KEYS.map((k) => <Field key={k} label={t(labels[k])}><input className="input" dir={k.endsWith("_en") ? "ltr" : "rtl"} maxLength={200} value={String(f[k] ?? "")} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></Field>)}
-          <Field label={t("overdueDays")}><input className="input num" type="number" min={1} max={60} value={String(f.overdue_days ?? 7)} onChange={(e) => setF({ ...f, overdue_days: e.target.value })} /></Field>
-          <Field label={t("idleMinutes")}><input className="input num" type="number" min={5} max={1440} value={String(f.session_idle_minutes ?? 480)} onChange={(e) => setF({ ...f, session_idle_minutes: e.target.value })} /></Field>
+          {TEXT_KEYS.map((k) => <Field key={k} label={t(labels[k])} error={noName(k) ? t("required") : undefined}><input className="input" dir={k.endsWith("_en") ? "ltr" : "rtl"} maxLength={200} value={String(f[k] ?? "")} onChange={(e) => set(k, e.target.value)} /></Field>)}
+          <Field label={t("overdueDays")} hint={t("st_daysLimit")} error={badDays ? t("st_outOfRange") : undefined}><input className="input num" type="number" aria-invalid={badDays} min={1} max={60} value={String(f.overdue_days ?? 7)} onChange={(e) => set("overdue_days", e.target.value)} /></Field>
+          <Field label={t("idleMinutes")} hint={t("st_minutesLimit")} error={badIdle ? t("st_outOfRange") : undefined}><input className="input num" type="number" aria-invalid={badIdle} min={5} max={1440} value={String(f.session_idle_minutes ?? 480)} onChange={(e) => set("session_idle_minutes", e.target.value)} /></Field>
         </div>
         <div className="q">{t("techScope")}</div>
         <div className="chips" role="radiogroup" aria-label={t("techScope")}>
           {(["assigned", "zone"] as const).map((v) => (
             <button key={v} type="button" role="radio" aria-checked={(f.tech_store_scope ?? "assigned") === v} aria-pressed={(f.tech_store_scope ?? "assigned") === v}
-              className="chip c-ok" onClick={() => setF({ ...f, tech_store_scope: v })}>{t(v === "zone" ? "scopeZone" : "scopeAssigned")}</button>
+              className="chip c-ok" onClick={() => set("tech_store_scope", v)}>{t(v === "zone" ? "scopeZone" : "scopeAssigned")}</button>
           ))}
         </div>
         <p className="code" style={{ margin: "6px 0 10px" }}>{t("techScopeHint")}</p>
-        <label className="check"><input type="checkbox" checked={f.require_remarks_on_issue === true} onChange={(e) => setF({ ...f, require_remarks_on_issue: e.target.checked })} />{t("requireRemarks")}</label>
-        <div style={{ display: "flex", justifyContent: "flex-end" }}><button className="btn pri" disabled={busy} onClick={saveSettings}>{t("save")}</button></div>
+        <label className="check"><input type="checkbox" checked={f.require_remarks_on_issue === true} onChange={(e) => set("require_remarks_on_issue", e.target.checked)} />{t("requireRemarks")}</label>
+        <div style={{ display: "flex", justifyContent: "flex-end" }}><button className="btn pri" disabled={busy || invalid || !changed.length} onClick={saveSettings} data-testid="general-save">{t("save")}</button></div>
       </section>
 
       <AuditSettingsCard />
@@ -87,7 +90,7 @@ export default function Settings() {
       <section className="card glass" style={{ marginTop: 16 }}>
         <h3 className="ttl">{t("backup")}</h3>
         <p className="muted" style={{ marginTop: -6 }}>{t("backupHint")}</p>
-        <button className="btn" disabled={busy} onClick={backup}><Icon name="download" size={16} />{t("downloadBackup")}</button>
+        <button className="btn" disabled={busy} onClick={backup} data-testid="backup"><Icon name="download" size={16} />{t("downloadBackup")}</button>
       </section>
     </Shell>
   );
@@ -96,19 +99,35 @@ export default function Settings() {
 /* Equipment types: rename / switch off built-ins, add custom types, delete unused custom types. */
 function EquipmentTypesCard() {
   const { t, nf, lang } = useI18n(); const types = useEquipmentTypes(); const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast(); const { ask, node } = useConfirm();
-  const [eq, setEq] = useState<EquipmentType[]>([]); const [busy, setBusy] = useState(false); const [adding, setAdding] = useState(false);
-  useEffect(() => { if (types.data) setEq(types.data); }, [types.data]);
-  const upd = (i: number, patch: Partial<EquipmentType>) => setEq(eq.map((y, j) => (j === i ? { ...y, ...patch } : y)));
+  const qc = useQueryClient();
+  // unsaved changes per type: adding, deleting or saving another type reloads the list and must not lose them
+  const [edits, setEdits] = useState<Record<string, Partial<EquipmentType>>>({}); const [busy, setBusy] = useState(false); const [adding, setAdding] = useState(false);
+  const [problem, setProblem] = useState("");
+  const nm = (e: EquipmentType) => (lang === "ar" ? e.name_ar : e.name_en);
+  const saved = types.data ?? []; const eq = saved.map((e) => ({ ...e, ...edits[e.code] }));
+  const upd = (code: string, patch: Partial<EquipmentType>) => setEdits((m) => ({ ...m, [code]: { ...m[code], ...patch } }));
+  const patchOf = (e: EquipmentType) => Object.fromEntries(Object.entries(edits[e.code] ?? {}).filter(([k, v]) => v !== e[k as keyof EquipmentType])) as Partial<EquipmentType>;
+  const changed = saved.filter((e) => Object.keys(patchOf(e)).length > 0);
+  const blank = eq.some((e) => !e.name_ar.trim() || !e.name_en.trim());
 
   async function saveAll() {
-    setBusy(true);
-    for (const e of eq) {
-      const row: Partial<EquipmentType> = { name_ar: e.name_ar.trim(), name_en: e.name_en.trim(), active: e.active, sort: e.sort };
-      if (e.kind !== "builtin") Object.assign(row, { icon: e.icon, issue_priority: e.issue_priority });
-      const { error } = await supabase.from("equipment_types").update(row).eq("code", e.code);
-      if (error) { setBusy(false); return toastErr(error); }
+    setBusy(true); setProblem("");
+    let done = 0;
+    for (const e of changed) {
+      const sent = edits[e.code]; const row = patchOf(e);
+      if (row.name_ar !== undefined) row.name_ar = row.name_ar.trim();
+      if (row.name_en !== undefined) row.name_en = row.name_en.trim();
+      const { data, error } = await supabase.from("equipment_types").update(row).eq("code", e.code).select("code");
+      if (error || !data?.length) {   // no row back = the type was deleted meanwhile: nothing was saved
+        setProblem(`${t("st_savedCount")} ${nf(done)} / ${nf(changed.length)} — ${t("st_notSaved")} ${nm(e)}: ${errorText(error ?? new Error("NOT_FOUND"), lang)} ${t("st_keptOnScreen")}`);
+        break;
+      }
+      done++;
+      qc.setQueryData<EquipmentType[]>(["equipment-types"], (old) => old?.map((x) => (x.code === e.code ? { ...x, ...row } : x)));
+      setEdits((m) => { const n = { ...m }; if (n[e.code] === sent) delete n[e.code]; return n; });
     }
-    setBusy(false); await inv("equipment-types"); toast(t("saved"), "ok");
+    if (done === changed.length) toast(t("saved"), "ok");
+    await inv("equipment-types"); setBusy(false);
   }
   async function remove(e: EquipmentType) {
     try {
@@ -121,33 +140,37 @@ function EquipmentTypesCard() {
 
   return (
     <section className="card glass" style={{ marginTop: 16 }}>
-      <h3 className="ttl">{t("eqTypes")}<small><button className="btn pri" onClick={() => setAdding(true)}><Icon name="plus" size={16} />{t("addEqType")}</button></small></h3>
+      <h3 className="ttl">{t("eqTypes")}<small><button className="btn pri" disabled={!types.data} onClick={() => setAdding(true)}><Icon name="plus" size={16} />{t("addEqType")}</button></small></h3>
       <p className="muted" style={{ marginTop: -6 }}>{t("eqTypesHint")}</p>
-      <div style={{ display: "grid", gap: 10 }}>
-        {eq.map((e, i) => (
+      <Loaded of={[types]}>{() => <>
+      <div style={{ display: "grid", gap: 10 }} data-testid="eq-types">
+        {!eq.length && <Empty />}
+        {eq.map((e) => (
           <div key={e.code} className="eqtype-row">
             <span className="eqicon-badge" style={{ background: "var(--hero)" }}><EqIcon code={e.code} icon={e.icon} size={22} /></span>
-            <Field label={t("nameAr")}><input className="input" value={e.name_ar} maxLength={80} onChange={(x) => upd(i, { name_ar: x.target.value })} /></Field>
-            <Field label={t("nameEn")}><input className="input" dir="ltr" value={e.name_en} maxLength={80} onChange={(x) => upd(i, { name_en: x.target.value })} /></Field>
+            <Field label={t("nameAr")} error={e.name_ar.trim() ? undefined : t("required")}><input className="input" value={e.name_ar} maxLength={80} onChange={(x) => upd(e.code, { name_ar: x.target.value })} /></Field>
+            <Field label={t("nameEn")} error={e.name_en.trim() ? undefined : t("required")}><input className="input" dir="ltr" value={e.name_en} maxLength={80} onChange={(x) => upd(e.code, { name_en: x.target.value })} /></Field>
             <div className="eqtype-meta">
               <span className={`pill ${e.kind === "builtin" ? "p-none" : "p-info"}`}>{t(e.kind === "builtin" ? "builtin" : "custom")} · {e.kind === "check" ? t("kindCheck") : e.kind === "count" ? t("kindCount") : e.code}</span>
               {e.kind !== "builtin" && (
-                <select className="input" style={{ minHeight: 36, width: "auto" }} value={e.issue_priority} onChange={(x) => upd(i, { issue_priority: x.target.value as EquipmentType["issue_priority"] })} aria-label={t("defaultPriority")}>
+                <select className="input" style={{ minHeight: 36, width: "auto" }} value={e.issue_priority} onChange={(x) => upd(e.code, { issue_priority: x.target.value as EquipmentType["issue_priority"] })} aria-label={t("defaultPriority")}>
                   {(["critical", "high", "medium", "low"] as const).map((p) => <option key={p} value={p}>{t(`pr_${p}`)}</option>)}
                 </select>
               )}
               {e.kind !== "builtin" && (
-                <select className="input" style={{ minHeight: 36, width: "auto" }} value={e.icon ?? "box"} onChange={(x) => upd(i, { icon: x.target.value })} aria-label={t("icon")}>
-                  {ICON_KEYS.map((k) => <option key={k} value={k}>{k}</option>)}
+                <select className="input" style={{ minHeight: 36, width: "auto" }} value={e.icon ?? "box"} onChange={(x) => upd(e.code, { icon: x.target.value })} aria-label={t("icon")}>
+                  {ICON_KEYS.map((k) => <option key={k} value={k}>{t(`icon_${k}` as TKey)}</option>)}
                 </select>
               )}
-              <label className="check" style={{ minHeight: 36 }}><input type="checkbox" checked={e.active} onChange={(x) => upd(i, { active: x.target.checked })} />{t("active")}</label>
+              <label className="check" style={{ minHeight: 36 }}><input type="checkbox" checked={e.active} onChange={(x) => upd(e.code, { active: x.target.checked })} />{t("active")}</label>
               {e.kind !== "builtin" && <button className="btn danger" onClick={() => remove(e)}>{t("delete")}</button>}
             </div>
           </div>
         ))}
       </div>
-      <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}><button className="btn pri" disabled={busy} onClick={saveAll}>{t("save")}</button></div>
+      {problem && <div className="banner bad" role="alert" style={{ marginTop: 12 }} data-testid="types-problem">{problem}</div>}
+      <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}><button className="btn pri" disabled={busy || blank || !changed.length} onClick={saveAll} data-testid="eqtypes-save">{t("save")}</button></div>
+      </>}</Loaded>
       {adding && <AddEqType onClose={() => setAdding(false)} nextSort={Math.max(0, ...eq.map((e) => e.sort)) + 1} />}
       {node}
     </section>
@@ -173,7 +196,7 @@ function AddEqType({ onClose, nextSort }: { onClose: () => void; nextSort: numbe
         <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
           <span className="eqicon-badge" style={{ background: "var(--hero)", width: 56, height: 56 }}><EqIcon code={f.code || "box"} icon={f.icon} size={28} /></span>
           <div className="segpills" style={{ flex: 1 }}>
-            {ICON_KEYS.map((k) => <button key={k} type="button" aria-pressed={f.icon === k} onClick={() => setF({ ...f, icon: k })} aria-label={k} title={k}><EqIcon code={k} size={20} /></button>)}
+            {ICON_KEYS.map((k) => <button key={k} type="button" aria-pressed={f.icon === k} onClick={() => setF({ ...f, icon: k })} aria-label={t(`icon_${k}` as TKey)} title={t(`icon_${k}` as TKey)}><EqIcon code={k} size={20} /></button>)}
           </div>
         </div>
         <Field label={t("nameAr")}><input className="input" maxLength={80} value={f.name_ar} onChange={(e) => setF({ ...f, name_ar: e.target.value })} /></Field>
@@ -200,45 +223,39 @@ const AUDIT_KEYS = ["audit_review_mode", "audit_allow_drafts", "audit_self_revie
 export function AuditSettingsCard() {
   const { t } = useI18n(); const settings = useSettings(); const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast();
   const reset = useResetSettings(); const { ask, node } = useConfirm();
-  const [f, setF] = useState<Record<string, unknown>>({}); const [busy, setBusy] = useState(false);
-  useEffect(() => { if (settings.data) setF(settings.data); }, [settings.data]);
-  const mode = String(f.audit_review_mode ?? "template"); const maxPh = Number(f.audit_max_photos ?? 4);
+  const { f, set, changed, save: saveDraft, clear } = useSettingsDraft(AUDIT_KEYS); const [busy, setBusy] = useState(false);
+  const mode = String(f.audit_review_mode ?? "template"); const badPhotos = !inRange(f.audit_max_photos ?? 4, 1, 10);
   async function save() {
-    if (!(Number.isInteger(maxPh) && maxPh >= 1 && maxPh <= 10)) return toastErr(new Error("INVALID_SETTING"));
     setBusy(true);
-    const rows = [{ key: "audit_review_mode", value: mode }, { key: "audit_allow_drafts", value: f.audit_allow_drafts !== false },
-      { key: "audit_self_review", value: f.audit_self_review === true }, { key: "audit_max_photos", value: maxPh }];
-    const { error } = await supabase.from("app_settings").upsert(rows);
+    try { await saveDraft((k, v) => (k === "audit_max_photos" ? Number(v) : v)); await inv("settings"); toast(t("saved"), "ok"); } catch (e) { toastErr(e); }
     setBusy(false);
-    if (error) return toastErr(error);
-    await inv("settings"); toast(t("saved"), "ok");
   }
   async function restore() {
-    if (!(await ask(`${t("resetSection")} ${t("auditSettings")}`, true))) return;
-    try { await reset.mutateAsync([...AUDIT_KEYS]); toast(t("saved"), "ok"); } catch (e) { toastErr(e); }
+    if (!(await ask(`${t("resetSectionAsk")} ${t("auditSettings")}`, true))) return;
+    try { await reset.mutateAsync([...AUDIT_KEYS]); clear(); toast(t("saved"), "ok"); } catch (e) { toastErr(e); }
   }
   return (
     <section className="card glass" style={{ marginTop: 16 }} data-testid="audit-settings">
       <h3 className="ttl">{t("auditSettings")}</h3>
-      {settings.isLoading ? <Loading /> : settings.error ? <ErrorBox error={settings.error} onRetry={() => settings.refetch()} /> : <>
+      <Loaded of={[settings]}>{() => <>
       <div className="q">{t("reviewMode")}</div>
       <div className="chips" role="radiogroup" aria-label={t("reviewMode")}>
         {(["template", "always", "never"] as const).map((v) => (
-          <button key={v} type="button" role="radio" aria-checked={mode === v} aria-pressed={mode === v} className="chip c-ok" onClick={() => setF({ ...f, audit_review_mode: v })}>{t(`rm_${v}`)}</button>
+          <button key={v} type="button" role="radio" aria-checked={mode === v} aria-pressed={mode === v} className="chip c-ok" onClick={() => set("audit_review_mode", v)}>{t(`rm_${v}`)}</button>
         ))}
       </div>
       <p className="code" style={{ margin: "6px 0 10px" }}>{t("rmHint")}</p>
-      <label className="check"><input type="checkbox" checked={f.audit_allow_drafts !== false} onChange={(e) => setF({ ...f, audit_allow_drafts: e.target.checked })} />{t("allowDrafts")}</label>
-      <label className="check"><input type="checkbox" checked={f.audit_self_review === true} onChange={(e) => setF({ ...f, audit_self_review: e.target.checked })} />{t("selfReview")}</label>
+      <label className="check"><input type="checkbox" checked={f.audit_allow_drafts !== false} onChange={(e) => set("audit_allow_drafts", e.target.checked)} />{t("allowDrafts")}</label>
+      <label className="check"><input type="checkbox" checked={f.audit_self_review === true} onChange={(e) => set("audit_self_review", e.target.checked)} />{t("selfReview")}</label>
       <div className="grid g2" style={{ marginTop: 8 }}>
-        <Field label={t("maxPhotos")} hint="1 – 10"><input className="input num" type="number" min={1} max={10} value={String(f.audit_max_photos ?? 4)} onChange={(e) => setF({ ...f, audit_max_photos: e.target.value })} /></Field>
+        <Field label={t("maxPhotos")} hint={t("st_photosLimit")} error={badPhotos ? t("st_outOfRange") : undefined}><input className="input num" type="number" min={1} max={10} value={String(f.audit_max_photos ?? 4)} onChange={(e) => set("audit_max_photos", e.target.value)} aria-invalid={badPhotos} /></Field>
       </div>
       <p className="code" style={{ margin: "6px 0 10px" }}>{t("settingsLogged")}</p>
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
         <button className="btn" disabled={busy || reset.isPending} onClick={restore}>{t("resetDefaults")}</button>
-        <button className="btn pri" disabled={busy} onClick={save}>{t("save")}</button>
+        <button className="btn pri" disabled={busy || badPhotos || !changed.length} onClick={save} data-testid="audit-settings-save">{t("save")}</button>
       </div>
-      </>}
+      </>}</Loaded>
       {node}
     </section>
   );
