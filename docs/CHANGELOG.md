@@ -11,6 +11,8 @@
 - Independent review before release (6 reviewers, 3 verifiers): 23 more problems found and fixed. The main ones: answers of an audit, repair or check changed after a lost connection were dropped with a "saved" message (now the person is told and can send them); an inspection refused as "already done this week" could be sent again a week later as a new one; a deactivated technician who has zones could not be edited; the fire issue list could not show all states; a 24-hour PIN lock showed only an hour; dates next to a code or a Latin name were mixed up in Arabic; all wide tables now fit at 980 px, and the layout check fails when one does not.
 - An error message that stays on the screen no longer covers the buttons under it (the page and dialogs move down by its height).
 - DS6 (`fs_qty` 1 → 0) and DS86B (`hc_total` 2 → 0): the production history shows both were saved from the admin account on 2026-12-06, an hour in which 41 branches were saved. Nothing was changed; the real numbers need a look at the two branches.
+- Readability: a new check measures the text contrast of every screen in the light and dark look; menu headings, the version line, filter counts and blue labels were too pale and are fixed.
+- CI and the Android builds use Node 22.
 - Previews: `preview_urls` is off, so old preview addresses stop answering.
 - Operations: backups are always encrypted and the logins are restore-tested; CI runs PostgreSQL 17 like production; an Android release is refused when its tag differs from `package.json` or the commit is not on `main`.
 
