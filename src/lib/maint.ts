@@ -39,7 +39,9 @@ export function useAssetMutations() {
     update: useMutation({
       mutationFn: async ({ id, ...patch }: { id: string; store_code?: string; number?: number; active?: boolean; notes?: string | null; name?: string | null;
         brand?: string | null; model?: string | null; serial_no?: string | null; install_date?: string | null; specs?: Record<string, string> }) => {
-        await q(supabase.from("assets").update(patch).eq("id", id));
+        // RLS answers a refused update with zero rows and no error
+        const rows = await q<{ id: string }[]>(supabase.from("assets").update(patch).eq("id", id).select("id"));
+        if (!rows.length) throw new Error("NOT_AUTHORIZED");
       },
       onSuccess: done,
     }),
@@ -91,15 +93,18 @@ export const useFaults = (f: FaultFilter = {}) => useQuery({
   },
   refetchInterval: 60_000,
 });
+export interface FaultRepair { id: string; performer_name: string | null; performed_at: string; notes: string | null }
 export const useFault = (id: string | null | undefined) => useQuery({
   enabled: !!id, queryKey: ["fault", id],
   queryFn: async () => {
-    const [f, ev, ph] = await Promise.all([
+    const [f, ev, ph, rep] = await Promise.all([
       q<AssetFault>(supabase.from("asset_faults").select("*").eq("id", id!).single()),
       q<FaultEventRow[]>(supabase.from("asset_fault_events").select("*").eq("fault_id", id!).order("at")),
       q<AssetPhoto[]>(supabase.from("asset_photos").select("*").eq("record_kind", "fault").eq("record_id", id!)),
+      q<FaultRepair[]>(supabase.from("asset_maintenance").select("id, performer_name, performed_at, notes").eq("fault_id", id!).order("performed_at")),
     ]);
-    return { fault: f, events: ev, photos: ph.map((p) => p.path) };
+    const rph = rep.length ? await q<AssetPhoto[]>(supabase.from("asset_photos").select("*").eq("record_kind", "maintenance").in("record_id", rep.map((r) => r.id))) : [];
+    return { fault: f, events: ev, photos: ph.map((p) => p.path), repairs: rep.map((r) => ({ ...r, photos: rph.filter((p) => p.record_id === r.id).map((p) => p.path) })) };
   },
 });
 export const useAssetHistory = (id: string | null | undefined) => useQuery({

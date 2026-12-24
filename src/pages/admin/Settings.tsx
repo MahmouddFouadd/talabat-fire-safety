@@ -38,7 +38,11 @@ export default function Settings() {
     try {
       const tables: [string, string][] = [["zones", "id"], ["staff", "id"], ["stores", "store_code"], ["store_equipment", "store_code"],
         ["equipment_types", "code"], ["store_items", "store_code,type_code"], ["app_settings", "key"], ["inspections", "id"],
-        ["inspection_items", "inspection_id,type_code"], ["issues", "id"], ["issue_events", "id"]];
+        ["inspection_items", "inspection_id,type_code"], ["issues", "id"], ["issue_events", "id"],
+        ["departments", "code"], ["asset_types", "code"], ["assets", "id"], ["asset_transfers", "id"], ["zone_technicians", "zone_id,staff_id,discipline"], ["asset_faults", "id"], ["asset_fault_events", "id"],
+        ["asset_maintenance", "id"], ["asset_audits", "id"], ["asset_photos", "id"], ["maintenance_plans", "type_code"], ["asset_plan_overrides", "asset_id"], ["audit_templates", "id"], ["audit_template_items", "id"],
+        ["checklist_audits", "id"], ["checklist_audit_events", "id"], ["manager_scopes", "id"], ["access_roles", "id"], ["role_permissions", "role_id,permission"], ["role_scopes", "id"], ["staff_roles", "staff_id,role_id"],
+        ["staff_permissions", "staff_id,permission"], ["staff_scopes", "id"], ["teams", "id"], ["team_members", "id"], ["weekly_snapshots", "week_start,staff_id,discipline"], ["label_templates", "id"]];
       const out: Record<string, unknown> = { exported_at: new Date().toISOString() };
       const counts: Record<string, number> = {};
       for (const [tb, key] of tables) {
@@ -206,12 +210,13 @@ export function AuditSettingsCard() {
     await inv("settings"); toast(t("saved"), "ok");
   }
   async function restore() {
-    if (!(await ask(t("resetConfirm"), true))) return;
+    if (!(await ask(`${t("resetSection")} ${t("auditSettings")}`, true))) return;
     try { await reset.mutateAsync([...AUDIT_KEYS]); toast(t("saved"), "ok"); } catch (e) { toastErr(e); }
   }
   return (
     <section className="card glass" style={{ marginTop: 16 }} data-testid="audit-settings">
       <h3 className="ttl">{t("auditSettings")}</h3>
+      {settings.isLoading ? <Loading /> : settings.error ? <ErrorBox error={settings.error} onRetry={() => settings.refetch()} /> : <>
       <div className="q">{t("reviewMode")}</div>
       <div className="chips" role="radiogroup" aria-label={t("reviewMode")}>
         {(["template", "always", "never"] as const).map((v) => (
@@ -229,6 +234,7 @@ export function AuditSettingsCard() {
         <button className="btn" disabled={busy || reset.isPending} onClick={restore}>{t("resetDefaults")}</button>
         <button className="btn pri" disabled={busy} onClick={save}>{t("save")}</button>
       </div>
+      </>}
       {node}
     </section>
   );

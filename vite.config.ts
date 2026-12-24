@@ -35,6 +35,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
         navigateFallback: "index.html",
+        // /u/<unit id> (printed QR labels) must reach the server, which redirects to the unit page; the saved index.html there is a blank page
+        navigateFallbackDenylist: [/^\/u(\/|$)/],
         // never cache API / auth responses
         runtimeCaching: [{ urlPattern: ({ url }) => url.hostname.endsWith("supabase.co"), handler: "NetworkOnly" }]
       }

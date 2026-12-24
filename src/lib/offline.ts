@@ -18,6 +18,8 @@ export interface InspectionPayload {
   general_remarks?: string;
   override?: boolean;
   override_reason?: string;
+  /** set only when a queued inspection is sent: how long it waited on this device, so it keeps the day it was done */
+  offline_seconds?: number;
 }
 export interface Draft { payload: InspectionPayload; step: number; owner: string; updatedAt: number; }
 export interface OutboxItem { payload: InspectionPayload; owner: string; queuedAt: number; attempts: number; lastError?: string; storeName: string; }
@@ -48,6 +50,10 @@ export async function submitPayload(payload: InspectionPayload): Promise<SubmitR
   return data as SubmitResult;
 }
 
+/** Seconds since the inspection was queued. A length of time, not a date, so a clock that is wrong
+    by the same amount all along does not matter; a clock corrected in between shifts it (the server stores both times and logs a past week). */
+export const waitedSeconds = (queuedAt: number, now = Date.now()) => Math.max(0, Math.round((now - queuedAt) / 1000));
+
 // One sync at a time: the "online" event, the page mount and the Sync button can fire together.
 let running: Promise<{ sent: number; failed: number }> | null = null;
 export function flushOutbox(owner: string): Promise<{ sent: number; failed: number }> {
@@ -60,7 +66,7 @@ async function flushOnce(owner: string): Promise<{ sent: number; failed: number 
   if (!navigator.onLine) return { sent, failed };
   for (const item of await listOutbox(owner)) {
     try {
-      await submitPayload(item.payload);          // idempotent by client_id
+      await submitPayload({ ...item.payload, offline_seconds: waitedSeconds(item.queuedAt) });          // idempotent by client_id
       await del(OUT(item.payload.client_id));
       await drafts.remove(owner, item.payload.store_code);
       sent++;

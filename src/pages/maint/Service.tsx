@@ -8,6 +8,7 @@ import { PhotoPicker } from "../../components/Photos";
 import { useStores } from "../../lib/api";
 import { useAsset, useServiceMutations } from "../../lib/maint";
 import { discardPhotos, newId, uploadPhotos } from "../../lib/photos";
+import { errorCode } from "../../lib/errors";
 import { useI18n, type TKey } from "../../lib/i18n";
 import type { Asset } from "../../lib/types";
 import { useDeptInfo } from "../../lib/filters";
@@ -50,7 +51,7 @@ function useUploadSubmit() {
       }
       setBusy(t("sending"));
       await send(out);
-    } catch (e) { await discardPhotos(all); throw e; } finally { setBusy(null); }
+    } catch (e) { if (errorCode(e) !== "NETWORK") await discardPhotos(all); throw e; } finally { setBusy(null); }
   };
   return { busy, run };
 }
@@ -79,7 +80,7 @@ function AuditForm({ a }: { a: Asset }) {
         cleaning_notes: f.cleaning.trim(), notes: f.notes.trim() || null, temp_photos: pt, digital_photos: pd, cleaning_photos: pc,
       }));
       toast(t("saved"), "ok"); nav(`/asset/${a.id}`, { replace: true });
-    } catch (x) { cid.current = newId(); err(x); }
+    } catch (x) { if (errorCode(x) !== "NETWORK") cid.current = newId(); err(x); }
   };
   return (
     <div className="grid" style={{ maxWidth: 640 }} data-testid="audit-form">
@@ -137,7 +138,7 @@ function AcForm({ a }: { a: Asset }) {
     try {
       await run(a, [files], ([p]) => periodic.mutateAsync({ client_id: cid.current, asset_id: a.id, notes: notes.trim() || null, photos: p }));
       toast(t("saved"), "ok"); nav(`/asset/${a.id}`, { replace: true });
-    } catch (x) { cid.current = newId(); err(x); }
+    } catch (x) { if (errorCode(x) !== "NETWORK") cid.current = newId(); err(x); }
   };
   return (
     <div className="grid" style={{ maxWidth: 640 }} data-testid="ac-form">

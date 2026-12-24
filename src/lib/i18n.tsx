@@ -3,6 +3,7 @@ import { arAudits, enAudits } from "./i18n-audits";
 import { arPolicies, enPolicies } from "./i18n-policies";
 import { arAccess, enAccess } from "./i18n-access";
 import { arTeams, enTeams } from "./i18n-teams";
+import { arFire, enFire } from "./i18n-fire";
 import { arDepts, enDepts } from "./i18n-depts";
 import { arLabels, enLabels } from "./i18n-labels";
 import { arHistory, enHistory } from "./i18n-history";
@@ -83,7 +84,7 @@ const ar = {
   general: "عام", appNameAr: "اسم التطبيق (عربي)", appNameEn: "اسم التطبيق (إنجليزي)", loginMsgAr: "رسالة الدخول (عربي)", loginMsgEn: "رسالة الدخول (إنجليزي)",
   overdueDays: "يُعتبر الفرع متأخر بعد (يوم)", requireRemarks: "إلزام الفني بكتابة ملاحظات لما يكون فيه مشكلة", idleMinutes: "تسجيل خروج تلقائي بعد عدم نشاط (دقيقة)",
   eqTypes: "أنواع المعدات في الفحص", eqTypesHint: "تقدر تغيّر الأسماء أو توقف نوع. النوع الموقوف مش بيظهر في الفحص.", backup: "نسخة احتياطية",
-  backupHint: "تنزيل نسخة JSON من كل الجداول اللي عندك صلاحية عليها.",
+  backupHint: "تنزيل نسخة JSON من بيانات السلامة والصيانة والصلاحيات. من غير الصور ولا كلمات المرور ولا سجل التدقيق ولا الإشعارات، ومفيش استرجاع تلقائي منها.",
   techScope: "الفروع اللي بتظهر لفني الكهرباء", scopeAssigned: "الفروع المتعيّنة له بالاسم بس", scopeZone: "كل فروع منطقته + المتعيّنة له",
   techScopeHint: "الإعداد ده لفنيين الكهرباء (السلامة من الحريق) بس. في وضع (كل فروع منطقته) لازم تحدد منطقة لكل فني من صفحة المستخدمين. أكتر من فني ممكن يشتغلوا على نفس المنطقة، والفرع بيتفحص مرة واحدة في الأسبوع. فنيين التبريد والتكييف بيشوفوا فروع المناطق المتعيّنين عليها (من المستخدمين أو المعدات ← فنيين المناطق).", downloadBackup: "تنزيل النسخة", language: "اللغة", theme: "المظهر",
   // audit
@@ -94,7 +95,7 @@ const ar = {
   ...arAudits,
   ...arPolicies,
   ...arAccess,
-  ...arTeams,
+  ...arTeams, ...arFire,
   ...arDepts,
   ...arLabels,
   ...arHistory,
@@ -163,7 +164,7 @@ const en: Dict = {
   general: "General", appNameAr: "App name (Arabic)", appNameEn: "App name (English)", loginMsgAr: "Sign-in message (Arabic)", loginMsgEn: "Sign-in message (English)",
   overdueDays: "Store is overdue after (days)", requireRemarks: "Require technician remarks when there's an issue", idleMinutes: "Sign out after inactivity (minutes)",
   eqTypes: "Equipment types in the inspection", eqTypesHint: "Rename or switch off a type. Switched-off types are skipped in the inspection.", backup: "Backup",
-  backupHint: "Download a JSON copy of every table you can access.",
+  backupHint: "Download a JSON copy of the safety, maintenance and access data. Photos, passwords, the activity log and notifications are not in it, and it is not restored automatically.",
   techScope: "Stores shown to an electrical technician", scopeAssigned: "Only stores assigned to them by name", scopeZone: "All stores in their zone + assigned ones",
   techScopeHint: "This setting is for electrical (fire-safety) technicians only. In zone mode, set a zone for each technician on the Users page. Several technicians can share a zone; each store is still inspected once per week. Refrigeration and AC technicians see the stores of the zones they are assigned to (Users, or Equipment → Zone technicians).", downloadBackup: "Download backup", language: "Language", theme: "Appearance",
   action: "Action", entity: "Table", actor: "By", details: "Details",
@@ -172,7 +173,7 @@ const en: Dict = {
   ...enAudits,
   ...enPolicies,
   ...enAccess,
-  ...enTeams,
+  ...enTeams, ...enFire,
   ...enDepts,
   ...enLabels,
   ...enHistory,

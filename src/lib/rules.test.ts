@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanLayout, repeatFaults } from "./rules";
+import { cleanLayout, repeatFaults, statusBefore } from "./rules";
 
 describe("cleanLayout", () => {
   const known = new Set(["a", "b", "c"]);
@@ -23,5 +23,13 @@ describe("repeatFaults (same rule as maint_dashboard.repeat_30d)", () => {
   it("ignores gaps over 30 days and repeats older than 30 days", () => {
     const l = [f("x", "2026-09-01T08:00:00Z"), f("x", "2026-10-15T08:00:00Z"), f("x", "2026-11-01T08:00:00Z"), f("x", "2026-12-11T08:00:00Z")];
     expect(repeatFaults(l, now)).toEqual([]);
+  });
+});
+
+describe("statusBefore", () => {
+  const ev = (from_status: string | null, to_status: string | null) => ({ from_status, to_status });
+  it("reads the previous status when the server left it empty, skipping notes", () => {
+    const l = [ev(null, "open"), ev(null, null), ev(null, "in_progress"), ev("in_progress", "pending_close"), ev("pending_close", "resolved"), ev(null, "open")];
+    expect(l.map((_, i) => statusBefore(l, i))).toEqual(["open", "open", "open", "in_progress", "pending_close", "resolved"]);
   });
 });

@@ -20,3 +20,7 @@ playwright-report
 *.tsbuildinfo
 .wrangler
 *.err
+# the big user-guide files are delivered outside the repository
+docs/user-guides/pdf
+docs/user-guides/presentations
+docs/user-guides/screenshots

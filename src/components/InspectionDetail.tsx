@@ -12,7 +12,7 @@ export function InspectionDetail({ id, onClose }: { id: string; onClose: () => v
   const items = useInspectionItems([id]); const eqm = useEq(); const { staff } = useAuth();
   const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast(); const confirmBox = useConfirm();
   async function remove() {
-    if (!r || !(await confirmBox.ask(`${t("deleteConfirm")} ${r.inspection_code}؟`, true))) return;
+    if (!r || !(await confirmBox.ask(`${t("deleteConfirm")} ${r.inspection_code}؟ ${t("deleteInspectionNote")}`, true))) return;
     try { await rpc("admin_delete_inspection", { p_id: id }); await inv("inspections", "issues", "dashboard", "store-status", "latest-per-store"); toast(t("deleted"), "ok"); onClose(); } catch (e) { toastErr(e); }
   }
   const v = (x: string | null) => (x ? t(`v_${x}` as TKey) : "—");
@@ -29,7 +29,7 @@ export function InspectionDetail({ id, onClose }: { id: string; onClose: () => v
       {isLoading ? <Loading /> : error || !r ? <ErrorBox error={error} /> : (
         <>
           <div className="banner info" style={{ justifyContent: "space-between" }}>
-            <span>{r.store_code} · {r.zone_snapshot} · {r.tech_name_snapshot}</span><span>{df(r.submitted_at, true)}</span><OverallPill s={r.overall_status} />
+            <span>{r.store_code} · {r.zone_snapshot} · {r.tech_name_snapshot}</span><span>{r.performed_at ? `${t("fi_doneAt")}: ${df(r.performed_at, true)} · ${t("fi_sentAt")}: ` : ""}{df(r.submitted_at, true)}</span><OverallPill s={r.overall_status} />
           </div>
           <div className="rev">
             {(["p6", "co2", "fs"] as const).map((k) => counted(r, k))}

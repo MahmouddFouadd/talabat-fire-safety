@@ -53,7 +53,7 @@ function MoveDialog({ assetId, from, onClose }: { assetId: string; from: string;
 /** Permanent record of one unit as one block (before migration 38): every fault, every repair / maintenance, with analytics. */
 function LegacyAssetHistory() {
   const { id } = useParams();
-  const { t, nf, lang } = useI18n();
+  const { t, nf, lang, df } = useI18n();
   const { staff } = useAuth(); const dinfo = useDeptInfo(); const can = useCan();
   const h = useAssetHistory(id); const moves = useAssetTransfers(id);
   const [moving, setMoving] = useState(false);
@@ -64,7 +64,10 @@ function LegacyAssetHistory() {
   if (h.error || !h.data) return <Shell title={title}><ErrorBox error={h.error ?? new Error("ASSET_NOT_FOUND")} onRetry={() => h.refetch()} /></Shell>;
   const { asset: a, store, stats: s, faults, maintenance, technicians, audits, due } = h.data;
   // the admin, or the built-in technician of the unit's department (Settings → Departments)
-  const canService = a.active && (staff?.role === "admin" || (!!staff?.role && dinfo.by(a.category)?.builtin_role === staff.role));
+  const mine = staff?.role === "admin" || (!!staff?.role && dinfo.by(a.category)?.builtin_role === staff.role);
+  // a role the admin built works through its permissions; the server checks the unit is in its scope
+  const canAuditUnit = a.active && (mine || (staff?.role === "custom" && can("audits.perform")));
+  const canService = a.active && (mine || (staff?.role === "custom" && can("maintenance.perform")));
   const check = dinfo.check(a.category);
   const num = (v: number | null, suffix: string) => (v === null || v === undefined ? "—" : `${nf(Number(v))} ${suffix}`);
   const repairsOf = (fid: string) => maintenance.filter((m) => m.fault_id === fid);
@@ -73,8 +76,8 @@ function LegacyAssetHistory() {
     <Shell title={`${a.label} · ${store?.name ?? a.store_code}`}
       actions={<>
         {staff?.role === "branch_manager" && a.active && <Link className="btn pri" to={`/faults/new?asset=${a.id}`}><Icon name="bell" size={16} />{t("reportFault")}</Link>}
-        {canService && <Link className="btn" to={`/audits/new?asset=${a.id}`} data-testid="start-audit"><Icon name="inspections" size={16} />{t("startAudit")}</Link>}
-        {canService && check !== "none" && <Link className="btn pri" to={`/service/${a.id}`} data-testid="do-service"><Icon name="wrench" size={16} />{t(check === "periodic" ? "doPeriodic" : "doAudit")}</Link>}
+        {canAuditUnit && <Link className="btn" to={`/audits/new?asset=${a.id}`} data-testid="start-audit"><Icon name="inspections" size={16} />{t("startAudit")}</Link>}
+        {(check === "periodic" ? canService : check !== "none" && canAuditUnit) && <Link className="btn pri" to={`/service/${a.id}`} data-testid="do-service"><Icon name="wrench" size={16} />{t(check === "periodic" ? "doPeriodic" : "doAudit")}</Link>}
         {canService && check === "both" && <Link className="btn" to={`/service/${a.id}?mode=periodic`} data-testid="do-periodic"><Icon name="wrench" size={16} />{t("doPeriodic")}</Link>}
         {/* the server decides (equipment.edit where the unit is and where it goes); the button only shows to who may try */}
         {moves.data?.available && a.active && can("equipment.edit") && <button className="btn" onClick={() => setMoving(true)} data-testid="move-unit"><Icon name="stores" size={16} />{t("mv_move")}</button>}
@@ -93,7 +96,7 @@ function LegacyAssetHistory() {
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }} data-testid="history-due">
               <DuePill s={due.status} />
               <span className="code">{t("lastService")}: {when(due.last_service)}</span>
-              {due.due_date && <span className="code num">{t("nextDue")}: {due.due_date}{due.days_overdue ? ` (${nf(due.days_overdue)} ${t("daysLate")})` : ""}</span>}
+              {due.due_date && <span className="code num">{t("nextDue")}: {df(due.due_date)}{due.days_overdue ? ` (${nf(due.days_overdue)} ${t("daysLate")})` : ""}</span>}
             </div>
           )}
         </section>
@@ -317,7 +320,7 @@ export default function AssetHistory() {
 }
 
 function UnitHistory({ id, o }: { id: string; o: ReturnType<typeof useAssetOverview> }) {
-  const { t, nf, lang } = useI18n();
+  const { t, nf, lang, df } = useI18n();
   const { staff } = useAuth(); const dinfo = useDeptInfo(); const can = useCan();
   const moves = useAssetTransfers(id);
   const [moving, setMoving] = useState(false);
@@ -328,7 +331,10 @@ function UnitHistory({ id, o }: { id: string; o: ReturnType<typeof useAssetOverv
   if (o.isLoading) return <Shell title={title}><Loading /></Shell>;
   if (o.error || !o.data) return <Shell title={title}><ErrorBox error={o.error ?? new Error("ASSET_NOT_FOUND")} onRetry={() => o.refetch()} /></Shell>;
   const { asset: a, store, stats: s, technicians, due } = o.data;
-  const canService = a.active && (staff?.role === "admin" || (!!staff?.role && dinfo.by(a.category)?.builtin_role === staff.role));
+  const mine = staff?.role === "admin" || (!!staff?.role && dinfo.by(a.category)?.builtin_role === staff.role);
+  // a role the admin built works through its permissions; the server checks the unit is in its scope
+  const canAuditUnit = a.active && (mine || (staff?.role === "custom" && can("audits.perform")));
+  const canService = a.active && (mine || (staff?.role === "custom" && can("maintenance.perform")));
   const check = dinfo.check(a.category);
   const num = (v: number | null, suffix: string) => (v === null || v === undefined ? "—" : `${nf(Number(v))} ${suffix}`);
   const entries = tl.data?.pages.flatMap((p) => p.entries) ?? [];
@@ -338,8 +344,8 @@ function UnitHistory({ id, o }: { id: string; o: ReturnType<typeof useAssetOverv
     <Shell title={`${a.label} · ${store?.name ?? a.store_code}`}
       actions={<>
         {staff?.role === "branch_manager" && a.active && <Link className="btn pri" to={`/faults/new?asset=${a.id}`}><Icon name="bell" size={16} />{t("reportFault")}</Link>}
-        {canService && <Link className="btn" to={`/audits/new?asset=${a.id}`} data-testid="start-audit"><Icon name="inspections" size={16} />{t("startAudit")}</Link>}
-        {canService && check !== "none" && <Link className="btn pri" to={`/service/${a.id}`} data-testid="do-service"><Icon name="wrench" size={16} />{t(check === "periodic" ? "doPeriodic" : "doAudit")}</Link>}
+        {canAuditUnit && <Link className="btn" to={`/audits/new?asset=${a.id}`} data-testid="start-audit"><Icon name="inspections" size={16} />{t("startAudit")}</Link>}
+        {(check === "periodic" ? canService : check !== "none" && canAuditUnit) && <Link className="btn pri" to={`/service/${a.id}`} data-testid="do-service"><Icon name="wrench" size={16} />{t(check === "periodic" ? "doPeriodic" : "doAudit")}</Link>}
         {canService && check === "both" && <Link className="btn" to={`/service/${a.id}?mode=periodic`} data-testid="do-periodic"><Icon name="wrench" size={16} />{t("doPeriodic")}</Link>}
         {moves.data?.available && a.active && can("equipment.edit") && <button className="btn" onClick={() => setMoving(true)} data-testid="move-unit"><Icon name="stores" size={16} />{t("mv_move")}</button>}
       </>}>
@@ -359,7 +365,7 @@ function UnitHistory({ id, o }: { id: string; o: ReturnType<typeof useAssetOverv
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }} data-testid="history-due">
               <DuePill s={due.status} />
               <span className="code">{t("lastService")}: {when(due.last_service)}</span>
-              {due.due_date && <span className="code num">{t("nextDue")}: {due.due_date}{due.days_overdue ? ` (${nf(due.days_overdue)} ${t("daysLate")})` : ""}</span>}
+              {due.due_date && <span className="code num">{t("nextDue")}: {df(due.due_date)}{due.days_overdue ? ` (${nf(due.days_overdue)} ${t("daysLate")})` : ""}</span>}
             </div>
           )}
         </section>

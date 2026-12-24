@@ -6,7 +6,7 @@ import { useInvalidate, useStoreEquipment, useStoreItems, useStoreStatus } from 
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { drafts, flushOutbox, listOutbox, removeOutbox, type OutboxItem } from "../../lib/offline";
-import { errorText } from "../../lib/errors";
+import { errorCode, errorText } from "../../lib/errors";
 import { PinDialog, usePinStatus } from "../../components/PinDialog";
 import { EqIcon, useEq } from "../../components/EqIcon";
 import type { StoreStatus } from "../../lib/types";
@@ -60,7 +60,7 @@ export default function MyStores() {
           {outbox.map((o) => (
             <div key={o.payload.client_id} className="issue" style={{ gridTemplateColumns: "1fr auto" }}>
               <div><h4>{o.storeName}</h4><div className="meta">{df(new Date(o.queuedAt).toISOString(), true)}{o.lastError && <span style={{ color: "var(--alarm)" }}> · {errorText(new Error(o.lastError), lang)}</span>}</div></div>
-              {o.lastError && !/fetch|network/i.test(o.lastError) && <button className="btn danger" onClick={async () => { await removeOutbox(o.payload.client_id); refreshLocal(); }}>{t("discardDraft")}</button>}
+              {o.lastError && errorCode(new Error(o.lastError)) !== "NETWORK" && <button className="btn danger" onClick={async () => { await removeOutbox(o.payload.client_id); refreshLocal(); }}>{t("discardQueued")}</button>}
             </div>
           ))}
         </div>

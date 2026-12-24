@@ -102,7 +102,9 @@ jobs:
           git config --global user.name "backup-bot"; git config --global user.email "backup-bot@users.noreply.github.com"
           REPO="https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
           mkdir pub && cd pub
-          if git clone -q --depth 1 -b backups "$REPO" prev 2>/dev/null; then cp -r prev/daily prev/monthly prev/LOG.md . 2>/dev/null || true; rm -rf prev; fi
+          # "no backups branch yet" and "could not read it" are different: the push below replaces the branch, so a failed read must stop here
+          HEADS=$(git ls-remote --heads "$REPO" backups)
+          if [ -n "$HEADS" ]; then git clone -q --depth 1 -b backups "$REPO" prev; cp -r prev/daily prev/monthly prev/LOG.md . 2>/dev/null || true; rm -rf prev; fi
           mkdir -p "daily/$DAY"
           cp ../out/* "daily/$DAY/" && rm -f "daily/$DAY"/storage.tar.gz*
           [ -d "monthly/$MONTH" ] || { mkdir -p "monthly/$MONTH" && cp "daily/$DAY"/* "monthly/$MONTH/"; }

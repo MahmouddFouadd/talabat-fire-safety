@@ -35,6 +35,8 @@ export interface InspectionItem { inspection_id: string; type_code: string; kind
 export interface StoreStatusRow { store_code: string; name: string; zone_id: string | null; assigned_tech_id: string | null; active: boolean; flagged: boolean; last_date: string | null; last_overall: string | null; last_code: string | null; has_base: boolean; status: StoreStatus; open_issues: number; }
 export interface Inspection {
   id: string; inspection_code: string; store_code: string; tech_id: string; week_start: string; inspection_date: string; submitted_at: string;
+  /** when it was done, for inspections sent later (migration 39) */
+  performed_at?: string | null;
   store_name_snapshot: string; zone_snapshot: string; tech_name_snapshot: string;
   p6_qty: number; p6_good: number; p6_dmg: number; p6_miss: number; p6_status: string; p6_rmk: string | null;
   co2_qty: number; co2_good: number; co2_dmg: number; co2_miss: number; co2_status: string; co2_rmk: string | null;

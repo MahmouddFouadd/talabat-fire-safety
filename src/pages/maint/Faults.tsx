@@ -13,11 +13,12 @@ import { useFault, useFaultMutations, useFaults } from "../../lib/maint";
 import { useDepartments, useScope } from "../../lib/filters";
 import { useCatalog } from "../../lib/catalog";
 import { FilterBar } from "../../components/FilterBar";
-import { repeatFaults } from "../../lib/rules";
+import { repeatFaults, statusBefore } from "../../lib/rules";
 import { discardPhotos, newId, uploadPhotos } from "../../lib/photos";
+import { errorCode } from "../../lib/errors";
 import { useI18n, type TKey } from "../../lib/i18n";
 import type { AssetFault, FaultStatus } from "../../lib/types";
-import { useAssignFault, useCan, useEligibleAssignees } from "../../lib/access";
+import { useAssignFault, useCan, useEligibleAssignees, useMyAccess } from "../../lib/access";
 
 const PILL: Record<FaultStatus, string> = { open: "p-bad", in_progress: "p-warn", pending_close: "p-info", resolved: "p-ok" };
 export function FaultStatusPill({ s }: { s: FaultStatus }) {
@@ -27,7 +28,7 @@ export function FaultStatusPill({ s }: { s: FaultStatus }) {
 const cairoDaysAgo = (n: number) => new Date(Date.now() - n * 86400_000).toLocaleDateString("en-CA", { timeZone: "Africa/Cairo" });
 export function useWhen() {
   const { lang } = useI18n();
-  return (iso: string | null | undefined) => iso ? new Intl.DateTimeFormat(lang === "ar" ? "ar-EG" : "en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo" }).format(new Date(iso)) : "—";
+  return (iso: string | null | undefined) => iso ? new Intl.DateTimeFormat(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo" }).format(new Date(iso)) : "—";
 }
 
 /** Faults list: branch manager → own branch; refrigeration technician → own zones; admin → all (RLS decides).
@@ -71,7 +72,7 @@ export default function Faults() {
     </>}>
       {isAdmin && <Crumbs items={[{ to: "/admin", label: t("dashboard") }, { label: t("fridgeFaults") }]} />}
       <div className="segpills" role="group" aria-label={t("status")} style={{ marginBottom: 10 }}>
-        {([["active", "activeFaults"], ["open", "is_open"], ["in_progress", "is_in_progress"], ["resolved", "is_resolved"], ["all", "all"]] as const).map(([k, l]) => (
+        {([["active", "activeFaults"], ["open", "is_open"], ["in_progress", "is_in_progress"], ["pending_close", "is_pending_close"], ["resolved", "is_resolved"], ["all", "all"]] as const).map(([k, l]) => (
           <button key={k} aria-pressed={status === k} onClick={() => set("status", k === "active" ? null : k)}>{t(l as TKey)}</button>
         ))}
       </div>
@@ -111,24 +112,26 @@ export function FaultPage() {
   const when = useWhen();
   const [act, setAct] = useState<null | "note" | "in_progress" | "resolved" | "open" | "repair" | "approve" | "return" | "assign">(null);
   const settings = useSettings();
-  const can = useCan();
+  const can = useCan(); const access = useMyAccess();
   const title = t("faultTitle");
   if (q.isLoading) return <Shell title={title}><Loading /></Shell>;
   if (q.error || !q.data) return <Shell title={title}><ErrorBox error={q.error ?? new Error("FAULT_NOT_FOUND")} /></Shell>;
-  const { fault: f, events, photos } = q.data;
+  const { fault: f, events, photos, repairs } = q.data;
   const st = stores.data?.find((s) => s.store_code === f.store_code);
   // built-in roles, or the permissions the admin gave (Settings → Users & access); the database checks the unit's section and scope
   const worker = staff?.role === "admin" || staff?.role === "refrigeration_tech" || staff?.role === "ac_tech" || can("faults.update") || can("faults.repair");
   const repairer = staff?.role === "admin" || staff?.role === "refrigeration_tech" || staff?.role === "ac_tech" || can("faults.repair");
   const isAdmin = staff?.role === "admin";
   const isManager = staff?.role === "maintenance_manager";
+  // a maintenance manager's built-in "close / reopen" follow the settings; only a role given on top opens them regardless
+  const byRole = (p: string) => can(p) && (!isManager || access.data?.dynamic === true);
   const canAssign = isAdmin || isManager || can("faults.assign");
   const lastAssign = [...events].reverse().find((e) => e.kind === "assigned");
   // the server decides; these only choose which buttons to show (Settings → fault closing policy)
   const policy = String(settings.data?.fault_close_policy ?? "manager");
   const approver = f.status === "pending_close" && f.close_requested_by !== staff?.id
-    && (isAdmin || (policy === "manager" && ((isManager && settings.data?.mm_can_approve_fault_close !== false) || can("faults.close"))));
-  const canReopen = isAdmin || (isManager && settings.data?.mm_can_reopen_faults === true) || can("faults.reopen");
+    && (isAdmin || (policy === "manager" && ((isManager && settings.data?.mm_can_approve_fault_close !== false) || byRole("faults.close"))));
+  const canReopen = isAdmin || (isManager && settings.data?.mm_can_reopen_faults === true) || byRole("faults.reopen");
 
   return (
     <Shell title={`${title} ${f.asset_label}`}>
@@ -162,18 +165,32 @@ export function FaultPage() {
                 <Icon name="check" size={16} /> {t(policy === "direct" ? "markResolved" : "requestClose")}</button>}
               {approver && <button className="chip c-ok" onClick={() => setAct("approve")} data-testid="approve-close"><Icon name="check" size={16} /> {t("approveClose")}</button>}
               {approver && <button className="chip c-bad" onClick={() => setAct("return")} data-testid="return-close">{t("returnClose")}</button>}
+              {f.status === "pending_close" && f.close_requested_by === staff?.id && worker && <button className="chip" onClick={() => setAct("in_progress")} data-testid="withdraw-close">{t("withdrawClose")}</button>}
               {f.status === "resolved" && canReopen && <button className="chip" onClick={() => setAct("open")}>{t("reopen")}</button>}
               {(worker || isManager) && <button className="chip" onClick={() => setAct("note")}>{t("addNote")}</button>}
             </div>
           </section>
         )}
 
+        {repairs.length > 0 && (
+          <section className="card glass" style={{ padding: 16 }} data-testid="fault-repairs">
+            <h3 style={{ marginTop: 0 }}>{t("repairsDone")}</h3>
+            {repairs.map((r) => (
+              <div key={r.id} className="banner info" style={{ margin: "6px 0 0", display: "block" }}>
+                <b><Icon name="wrench" size={14} /> {t("repairBy")} {r.performer_name}</b> · <span className="code">{when(r.performed_at)}</span>
+                <div style={{ whiteSpace: "pre-wrap" }}>{r.notes}</div>
+                <PhotoStrip paths={r.photos} label={t("repairPhotos")} />
+              </div>
+            ))}
+          </section>
+        )}
+
         <section className="card glass" style={{ padding: 16 }}>
           <h3 style={{ marginTop: 0 }}>{t("faultLog")}</h3>
           <ol className="tl" data-testid="fault-log">
-            {events.map((e) => (
+            {events.map((e, i) => (
               <li key={e.id} className={`t-${e.to_status ?? ""}`}>
-                <b>{e.kind === "reported" ? t("evReported") : e.kind === "note" ? t("evNote") : e.kind === "assigned" ? t("ac_evAssigned") : `${t(`is_${e.from_status}` as TKey)} ${lang === "ar" ? "←" : "→"} ${t(`is_${e.to_status}` as TKey)}`}</b>
+                <b>{e.kind === "reported" ? t("evReported") : e.kind === "note" ? t("evNote") : e.kind === "assigned" ? t("ac_evAssigned") : `${t(`is_${statusBefore(events, i)}` as TKey)} ${lang === "ar" ? "←" : "→"} ${t(`is_${e.to_status}` as TKey)}`}</b>
                 {e.note && <div style={{ whiteSpace: "pre-wrap" }}>{e.note}</div>}
                 <div className="code">{e.actor_name} · {t(`role_${e.actor_role}` as TKey)} · {when(e.at)}</div>
               </li>
@@ -197,7 +214,7 @@ function StatusDialog({ fault, to, onClose }: { fault: AssetFault; to: FaultStat
   const needs = to === null || to === "resolved" || to === "open";
   const settings = useSettings();
   const title = to === null ? t("addNote") : to === "resolved" ? t(settings.data?.fault_close_policy === "direct" ? "markResolved" : "requestClose")
-    : to === "open" ? t("reopen") : t("startWork");
+    : to === "open" ? t("reopen") : fault.status === "pending_close" ? t("withdrawClose") : t("startWork");
   const save = async () => {
     if (needs && !note.trim()) return;
     try { await update.mutateAsync({ id: fault.id, status: to, note: note.trim() || null }); toast(t("saved"), "ok"); onClose(); } catch (e) { err(e); }
@@ -229,7 +246,11 @@ function RepairDialog({ fault, onClose }: { fault: AssetFault; onClose: () => vo
       setBusy(t("sending"));
       await repair.mutateAsync({ client_id: cid.current, fault_id: fault.id, asset_id: fault.asset_id, notes: notes.trim(), photos: paths, before_photos: bpaths });
       toast(t("saved"), "ok"); onClose();
-    } catch (e) { await discardPhotos([...bpaths, ...paths]); cid.current = newId(); err(e); } finally { setBusy(null); }
+    } catch (e) {
+      // no answer: the server may have saved it — keep the id and the photos so a retry is recognised, not duplicated
+      if (errorCode(e) !== "NETWORK") { await discardPhotos([...bpaths, ...paths]); cid.current = newId(); }
+      err(e);
+    } finally { setBusy(null); }
   };
   return (
     <Modal title={`${t("addRepair")} — ${fault.asset_label}`} onClose={onClose}

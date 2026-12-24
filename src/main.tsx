@@ -16,6 +16,7 @@ if (theme) document.documentElement.setAttribute("data-theme", theme);
 // After a new deploy, a page opened earlier may ask for an old JS chunk that no longer exists (404).
 // Reload once to pick up the new index.html instead of showing a broken screen. Drafts live in IndexedDB, so nothing is lost.
 window.addEventListener("vite:preloadError", (e) => {
+  if (!navigator.onLine) return;                      // offline: a reload would only show the browser error page; App shows a retry screen
   const KEY = "fs-chunk-reload";
   try {
     const last = Number(sessionStorage.getItem(KEY) || 0);

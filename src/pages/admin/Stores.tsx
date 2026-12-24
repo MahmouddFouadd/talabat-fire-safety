@@ -119,7 +119,7 @@ function StoreForm({ store, base, onClose }: { store: Store | null; base?: { p6_
     function submit() {
       const parsed = schema.safeParse({ ...f, zone_id: f.zone_id || null, assigned_tech_id: f.assigned_tech_id || null, notes: f.notes || null });
       const e: Record<string, string> = {};
-      if (!parsed.success) parsed.error.issues.forEach((i) => (e[String(i.path[0])] = t("errorGeneric")));
+      if (!parsed.success) parsed.error.issues.forEach((i) => (e[String(i.path[0])] = t(i.path[0] === "store_code" && f.store_code.trim() ? "codeFormat" : "required")));
       if (!store && status.data?.some((s) => s.store_code.toLowerCase() === f.store_code.trim().toLowerCase())) e.store_code = "23505";
       if (setBase) Object.entries(b).forEach(([k, v]) => { if (!qty.safeParse(v).success) e[k] = "0–9999"; });
       setErrs(e);
@@ -141,7 +141,7 @@ function StoreForm({ store, base, onClose }: { store: Store | null; base?: { p6_
           </div>
         )}
         <div className="grid g2">
-          <Field label={t("storeCode")} hint={t("storeCodeHint")} error={errs.store_code === "23505" ? t("errorGeneric") : errs.store_code}>
+          <Field label={t("storeCode")} hint={t("storeCodeHint")} error={errs.store_code === "23505" ? t("codeTaken") : errs.store_code}>
             <input className="input" dir="ltr" value={f.store_code} disabled={!!store} onChange={(e) => setF({ ...f, store_code: e.target.value.toUpperCase() })} />
           </Field>
           <Field label={t("storeName")} error={errs.name}><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>

@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Shell } from "../../components/Shell";
 import { ActionMenu, Empty, ErrorBox, Field, Loading, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { adminUsers, useInvalidate, useStaff, useStoreStatus, useStores, useZones } from "../../lib/api";
 import { supabase } from "../../lib/supabase";
-import { useAuth } from "../../lib/auth";
+import { latinDigits, useAuth } from "../../lib/auth";
 import { useI18n, type TKey } from "../../lib/i18n";
 import { strong } from "../ChangePassword";
 import { PinDialog } from "../../components/PinDialog";
@@ -51,7 +51,7 @@ export default function Staff() {
             <thead><tr><th>{t("name")}</th><th>{t("role")}</th><th>{t("zone")}</th><th>{t("stores")}</th><th>{t("login")}</th><th>{t("status")}</th><th /></tr></thead>
             <tbody>{staff.data.map((s) => (
               <tr key={s.id}>
-                <td><b>{s.full_name}</b><div className="code num" dir="ltr" style={{ textAlign: "start" }}>{s.username ?? "—"}{s.legacy_code ? ` · ${s.legacy_code}` : ""}</div></td>
+                <td><b>{s.full_name}</b><div className="code num" dir="ltr" style={{ textAlign: "start" }}>{s.username ?? "—"}{s.legacy_code ? ` · ${s.legacy_code}` : ""}</div><div className="code phone-only">{t(`role_${s.role}` as TKey)}{s.role === "branch_manager" && s.branch_code ? ` · ${s.branch_code}` : ""}</div></td>
                 <td className="mh">{t(`role_${s.role}` as TKey)}{s.role === "branch_manager" && s.branch_code ? <div className="code num">{s.branch_code}</div> : null}</td>
                 <td className="mh" data-testid="staff-zones">{coldDisc(s.role)
                   ? (zt.data ?? []).filter((x) => x.staff_id === s.id && x.discipline === coldDisc(s.role)).map((x) => zoneName(x.zone_id)).join("، ") || "—"
@@ -97,15 +97,17 @@ function StaffForm({ s, onClose }: { s: StaffT | null; onClose: () => void }) {
     const zonesSel = picked ?? (current.filter((x) => x.discipline === disc).map((x) => x.zone_id).length
       ? current.filter((x) => x.discipline === disc).map((x) => x.zone_id) : s?.zone_id && disc ? [s.zone_id] : []);
     const [busy, setBusy] = useState(false);
+    // set once a new user is stored: a retry after a failed zone step updates them instead of adding a second one
+    const saved = useRef(s?.id ?? null);
     async function save() {
       setBusy(true);
       try {
         // a branch is kept only for branch managers (the database refuses it on other roles)
-        const row = { full_name: f.full_name.trim(), role: f.role, zone_id: (disc ? zonesSel[0] : f.zone_id) || null, phone: f.phone.trim() || null,
+        const row = { full_name: f.full_name.trim(), role: f.role, zone_id: (disc ? zonesSel[0] : f.zone_id) || null, phone: latinDigits(f.phone).trim() || null,
           branch_code: needsBranch ? f.branch_code || null : null };
-        const r = s ? await supabase.from("staff").update(row).eq("id", s.id).select("id").single() : await supabase.from("staff").insert(row).select("id").single();
+        const r = saved.current ? await supabase.from("staff").update(row).eq("id", saved.current).select("id").single() : await supabase.from("staff").insert(row).select("id").single();
         if (r.error) throw r.error;
-        const id = (r.data as { id: string }).id;
+        const id = (r.data as { id: string }).id; saved.current = id;
         // zone assignments: exactly the zones picked, in this technician's section (migration 23 adds the first one on the server too)
         const { data: have, error: e1 } = await supabase.from("zone_technicians").select("zone_id, discipline").eq("staff_id", id);
         if (e1) throw e1;

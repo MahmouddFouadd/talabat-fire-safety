@@ -11,7 +11,10 @@ const timedFetch: typeof fetch = (input, init) => {
   return fetch(input, { ...init, signal: ctl.signal }).finally(() => clearTimeout(id));
 };
 
+/** where supabase-js keeps the session on this device */
+export const AUTH_KEY = "fs-auth";
+
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "fs-auth" },
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: AUTH_KEY },
   global: { fetch: timedFetch },
 });

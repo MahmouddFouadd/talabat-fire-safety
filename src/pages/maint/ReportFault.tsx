@@ -9,6 +9,7 @@ import { useStores } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useAssets, useFaultMutations } from "../../lib/maint";
 import { discardPhotos, newId, uploadPhotos } from "../../lib/photos";
+import { errorCode } from "../../lib/errors";
 import { useI18n } from "../../lib/i18n";
 import { type AssetType } from "../../lib/types";
 import { useDeptInfo } from "../../lib/filters";
@@ -31,7 +32,7 @@ export default function ReportFault() {
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
-  const clientId = useRef(newId());
+  const clientId = useRef(newId()); const sentAs = useRef("");
 
   const units = useMemo(() => (assets.data ?? []).filter((a) => a.active), [assets.data]);
   const cat = useCatalog(); const dinfo = useDeptInfo();
@@ -66,6 +67,10 @@ export default function ReportFault() {
   async function send() {
     setTried(true);
     if (missing || !unit || busy) return;
+    // the id is reused only to resend the same report; another unit or text is another report
+    const what = `${unit.id}|${desc.trim()}`;
+    if (sentAs.current && sentAs.current !== what) clientId.current = newId();
+    sentAs.current = what;
     let paths: string[] = [];
     try {
       setBusy(t("uploading"));
@@ -75,8 +80,8 @@ export default function ReportFault() {
       toast(`${t("faultSent")} · ${r.code}`, "ok");
       nav(`/faults/${r.id}`, { replace: true });
     } catch (e) {
-      await discardPhotos(paths);
-      clientId.current = newId();
+      // no answer: the server may have saved it — keep the id and the photos so a retry is recognised, not duplicated
+      if (errorCode(e) !== "NETWORK") { await discardPhotos(paths); clientId.current = newId(); }
       errToast(e);
     } finally { setBusy(null); }
   }

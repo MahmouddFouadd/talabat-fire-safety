@@ -98,7 +98,7 @@ function SettingsSection({ title, keys, children, extra, testId }: { title: stri
     await inv("settings"); toast(t("saved"), "ok");
   }
   async function restore() {
-    if (!(await ask(t("resetConfirm"), true))) return;
+    if (!(await ask(`${t("resetSection")} ${title}`, true))) return;
     try { await reset.mutateAsync(keys); toast(t("saved"), "ok"); } catch (e) { toastErr(e); }
   }
   return (

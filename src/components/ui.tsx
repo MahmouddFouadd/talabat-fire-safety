@@ -1,7 +1,7 @@
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { Icon } from "./icons";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useI18n, type TKey } from "../lib/i18n";
 import { errorText } from "../lib/errors";
 import type { StoreStatus } from "../lib/types";
@@ -142,7 +142,11 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
 export function Empty({ text }: { text?: string }) { const { t } = useI18n(); return <div className="empty">{text ?? t("empty")}</div>; }
 
 export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: ReactNode }) {
-  return <label className="field">{label}{children}{hint && <small>{hint}</small>}{error && <span className="err">{error}</span>}</label>;
+  // clicking the title of a field made of buttons must not press the first button
+  const onClick = (e: MouseEvent<HTMLLabelElement>) => {
+    if (e.currentTarget.control instanceof HTMLButtonElement && (e.target as Element).closest("button,a,input,select,textarea,label") === e.currentTarget) e.preventDefault();
+  };
+  return <label className="field" onClick={onClick}>{label}{children}{hint && <small>{hint}</small>}{error && <span className="err">{error}</span>}</label>;
 }
 
 export function Pager({ page, count, size, onPage }: { page: number; count: number; size: number; onPage: (p: number) => void }) {

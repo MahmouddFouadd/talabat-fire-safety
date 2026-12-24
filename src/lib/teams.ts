@@ -24,6 +24,12 @@ export const useTeamMembers = () => useQuery({
   queryKey: ["team-members"],
   queryFn: async () => { try { return await q<TeamMember[]>(supabase.from("team_members").select("*").order("joined_at")); } catch (e) { if (missing(e)) return [] as TeamMember[]; throw e; } },
 });
+export interface TeamPeople { people: Record<string, { name: string; role: string; active: boolean }>; candidates: Record<string, string[]> }
+/** Names of the people in the teams the user may read, and whom they may add to each (migration 39); null before it. */
+export const useTeamPeople = () => useQuery({
+  queryKey: ["team-people"],
+  queryFn: async () => { try { return await q<TeamPeople>(supabase.rpc("team_people")); } catch (e) { if (missing(e)) return null; throw e; } },
+});
 export const useTeamSettings = () => useQuery({
   queryKey: ["team-settings"],
   queryFn: async () => {
@@ -33,14 +39,14 @@ export const useTeamSettings = () => useQuery({
 });
 export function useTeamMutations() {
   const inv = useInvalidate();
-  const done = () => inv("teams", "team-members");
+  const done = () => inv("teams", "team-members", "team-people");
   return {
     save: useMutation({ mutationFn: (p: { id?: string; name: string; department: string; active?: boolean; reason: string }) => q<string>(supabase.rpc("save_team", { p })), onSuccess: done }),
     add: useMutation({ mutationFn: (p: { team_id: string; staff_id: string; role: "member" | "lead"; reason: string }) => q<number>(supabase.rpc("add_team_member", { p })), onSuccess: done }),
     remove: useMutation({ mutationFn: (p: { team_id: string; staff_id: string; reason: string }) => q<null>(supabase.rpc("remove_team_member", { p })), onSuccess: done }),
     leads: useMutation({
       mutationFn: async (on: boolean) => { await q(supabase.from("team_settings").update({ leads_manage_members: on }).eq("id", true)); },
-      onSuccess: () => inv("team-settings"),
+      onSuccess: () => inv("team-settings", "team-people"),
     }),
   };
 }

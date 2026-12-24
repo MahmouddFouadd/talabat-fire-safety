@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { dashViews, login, setLang, tap, missingColumns, missingRpc, missingTables, mockSupabase, permsOverride, removed, resetDashViews, rpcCalls, slowTables, uploads, withDeptSettings, withElectrical, writes } from "./mock";
+import { dashViews, login, setLang, tap, missingColumns, missingRpc, missingTables, mockSupabase, myFireIssues, permsOverride, removed, resetDashViews, rpcCalls, slowTables, uploads, withDeptSettings, withElectrical, writes } from "./mock";
 
 async function noHorizontalOverflow(page: Page) {
   const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
@@ -1033,7 +1033,7 @@ test("branch manager dashboard: own-branch KPIs open the matching lists", async 
   await expect(page.getByTestId("fault-list").locator(".rowitem")).toHaveCount(1);
   await page.goBack();
   await k.nth(2).click();
-  await expect(page).toHaveURL(/#\/faults\?status=resolved&from=\d{4}-\d{2}-\d{2}$/);
+  await expect(page).toHaveURL(/#\/faults\?status=resolved&rfrom=\d{4}-\d{2}-\d{2}$/);                    // closed in the last 30 days, the same rule as the number on the card
   await expect(page.getByTestId("fault-list")).toContainText("FR-1");
 });
 
@@ -2182,3 +2182,195 @@ for (const who of ["admin", "bm", "rf", "ac", "mm"] as const) {
     expect(await page.locator("a[href='#/equipment-search']").count()).toBeGreaterThan(0);
   });
 }
+
+/* ── migration 39: names on the teams screen, inspections sent later, the assignee works on a fire issue ── */
+test("a team manager who is not the admin sees names (not ids) and can add a member", async ({ page }) => {
+  permsOverride.mm = ["team.manage", "faults.view"];
+  try {
+    await login(page, "mm");
+    await page.goto("./#/teams");
+    await expect(page.getByTestId("team-RF-1")).toContainText("Karim");
+    await expect(page.getByTestId("team-RF-1")).not.toContainText("c1000000");
+    await page.getByTestId("tm-reason").fill("محتاجينه في الفريق");
+    rpcCalls.length = 0;
+    await page.getByTestId("tm-add-RF-1").selectOption("d1000000-0000-4000-8000-000000000001|member");
+    await expect.poll(() => rpcCalls.find((c) => c.fn === "add_team_member")?.body).toEqual({ p: { team_id: "7e000001-0000-4000-8000-000000000000",
+      staff_id: "d1000000-0000-4000-8000-000000000001", role: "member", reason: "محتاجينه في الفريق" } });
+    await noHorizontalOverflow(page);
+  } finally { delete permsOverride.mm; }
+});
+test("before migration 39 the admin's teams screen works as before", async ({ page }) => {
+  missingRpc.add("team_people");
+  try {
+    await login(page, "admin");
+    await page.goto("./#/teams");
+    await expect(page.getByTestId("team-RF-1")).toContainText("Karim");
+    expect(await page.getByTestId("tm-add-RF-1").locator("optgroup").count()).toBeGreaterThan(1);
+  } finally { missingRpc.delete("team_people"); }
+});
+
+const issue39 = () => ({ id: "i0000007-0000-4000-8000-000000000000", issue_code: "ISS-0007", store_code: "DS1", store_name: "Maadi", equipment: "al", description: "الإنذار الصوتي مش شغال",
+  priority: "high", status: "assigned", created_at: "2026-12-18T09:00:00+00:00", resolved_at: null, resolution_notes: null,
+  events: [{ id: 1, from_status: "open", to_status: "assigned", note: "روح الفرع بكرة", at: "2026-12-18T10:00:00+00:00", by: "Admin" }] });
+test("the assignee opens the issue from the notification, starts, comments and finishes with a note", async ({ page }) => {
+  myFireIssues.tech = [issue39()];
+  try {
+    await login(page, "tech");
+    await page.goto("./#/inbox");
+    await page.getByTestId("inbox").getByRole("button").first().click();
+    await expect(page).toHaveURL(/#\/my-issues\?issue=i0000007/);
+    const row = page.getByTestId("my-issue-ISS-0007");
+    await expect(row).toContainText("Maadi"); await expect(row).toContainText("الإنذار الصوتي مش شغال");
+    for (const x of ["قفل", "إعادة فتح", "حذف"]) await expect(row.getByRole("button", { name: x })).toHaveCount(0);    // the admin's actions
+    await tap(row.getByRole("button", { name: "بدء الإصلاح" })); await page.getByTestId("work-save").click();
+    await expect(row).toContainText("جاري");
+    await tap(row.getByRole("button", { name: "إضافة تعليق" }));
+    await expect(page.getByTestId("work-save")).toBeDisabled();
+    await page.getByRole("dialog").getByRole("textbox").fill("مستني قطعة غيار"); await page.getByTestId("work-save").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await tap(row.locator(".btn.wine"));
+    await expect(page.getByTestId("work-save")).toBeDisabled();                                    // finishing needs a note
+    await page.getByRole("dialog").getByRole("textbox").fill("اتغيرت السرينة"); await page.getByTestId("work-save").click();
+    await expect(row).toContainText("مستنية مسؤول النظام يقفلها");
+    await expect(row).toContainText("اتغيرت السرينة");
+    expect(rpcCalls.filter((c) => c.fn === "work_on_issue").slice(-3).map((c) => [c.body.p_status, c.body.p_note])).toEqual([["in_progress", null], ["in_progress", "مستني قطعة غيار"], ["resolved", "اتغيرت السرينة"]]);
+    await noHorizontalOverflow(page);
+  } finally { delete myFireIssues.tech; }
+});
+test("before migration 39 the assignee's screen says the update is not applied", async ({ page }) => {
+  missingRpc.add("my_fire_issues");
+  try {
+    await login(page, "tech");
+    await page.goto("./#/my-issues");
+    await expect(page.locator(".banner.warn")).toContainText("39");
+  } finally { missingRpc.delete("my_fire_issues"); }
+});
+test("an inspection done offline is sent with how long it waited; the queue is emptied", async ({ page }) => {
+  await login(page, "tech");
+  await expect(page.locator(".storelist")).toBeVisible();
+  // an inspection queued two days ago on this device
+  await page.evaluate(() => new Promise<void>((ok, no) => {
+    const o = indexedDB.open("keyval-store"); o.onupgradeneeded = () => o.result.createObjectStore("keyval");
+    o.onerror = () => no(o.error);
+    o.onsuccess = () => { const tx = o.result.transaction("keyval", "readwrite"); const id = "dddddddd-0000-4000-8000-000000000001";
+      tx.objectStore("keyval").put({ payload: { client_id: id, store_code: "DS1" }, owner: "131d2d1e-4afc-48f8-8142-fc8394bf8f0e", queuedAt: Date.now() - 2 * 86400_000, attempts: 0, storeName: "Maadi" }, `outbox:${id}`);
+      tx.oncomplete = () => { o.result.close(); ok(); }; };
+  }));
+  rpcCalls.length = 0;
+  await page.reload();
+  await expect.poll(() => rpcCalls.find((c) => c.fn === "submit_inspection")).toBeTruthy();
+  const p = rpcCalls.find((c) => c.fn === "submit_inspection")!.body.p as { client_id: string; offline_seconds: number };
+  expect(p.client_id).toBe("dddddddd-0000-4000-8000-000000000001");
+  expect(Math.abs(p.offline_seconds - 2 * 86400)).toBeLessThan(120);
+  await expect(page.getByText("Maadi", { exact: true }).locator("xpath=ancestor::*[contains(@class,'issue')]")).toHaveCount(0);
+});
+
+/* signing in and out around a break or a lost connection */
+test("signing in after a long break works the first time", async ({ page }) => {
+  await mockSupabase(page, "tech");
+  await page.goto("./");
+  await page.evaluate(() => localStorage.setItem("fs-last-activity", String(Date.now() - 3 * 86400_000)));
+  await page.getByLabel(/اسم المستخدم|Username/).fill("tech002");
+  await page.getByLabel(/كلمة المرور|Password/).fill("Test-password-123");
+  await page.getByRole("button", { name: /تسجيل الدخول|Sign in/ }).click();
+  await page.locator("main h1").waitFor();
+  await page.waitForTimeout(500);
+  await expect(page.locator("main h1")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("fs-auth"))).not.toBeNull();
+});
+test("opened without a server: retry or sign out, and sign out really reaches the login screen", async ({ page }) => {
+  await login(page, "tech");
+  await page.route(/supabase\.co\//, (r) => r.abort());
+  await page.reload();
+  await expect(page.getByTestId("start-failed")).toBeVisible({ timeout: 20_000 });                 // the client repeats a read for some seconds first
+  await page.getByTestId("start-failed").locator(".btn:not(.pri)").click();
+  await expect(page.locator(".lbtn")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("fs-auth"))).toBeNull();
+});
+test("opened without a server and with an old token: still not shown as signed out; it goes on when the server answers", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1440", "waits for the 30 s renewal attempts of supabase-js; the same code on every size");
+  test.setTimeout(120_000);
+  await login(page, "tech");
+  await page.route(/supabase\.co\//, (r) => r.abort());
+  const expire = () => page.evaluate(() => { const s = JSON.parse(localStorage.getItem("fs-auth")!); s.expires_at = Math.floor(Date.now() / 1000) - 60; localStorage.setItem("fs-auth", JSON.stringify(s)); });
+  await expire(); await page.reload();
+  await expect(page.getByTestId("start-failed")).toBeVisible({ timeout: 60_000 });
+  await page.unroute(/supabase\.co\//); await mockSupabase(page, "tech");
+  await page.getByTestId("start-failed").locator(".btn.pri").click();
+  await expect(page.locator("main h1")).toBeVisible({ timeout: 20_000 });
+});
+test("a report resent after a lost answer keeps its id; a changed one is a new report", async ({ page }) => {
+  await login(page, "bm");
+  await page.goto("./#/faults/new");
+  await page.getByTestId("fault-type").getByRole("button", { name: /تلاجة تبريد/ }).click();
+  await page.getByTestId("fault-number").getByRole("button", { name: "RE-2" }).click();
+  await page.getByTestId("fault-desc").fill("التلاجة مش بتبرد");
+  await page.getByTestId("fault-photos-input").setInputFiles(JPEG);
+  await expect(page.getByTestId("fault-photos").locator("img")).toHaveCount(1);
+  const sent: { client_id: string; asset_id: string }[] = [];
+  await page.route(/rpc\/report_fault/, (r) => { if (r.request().method() !== "POST") return r.fallback(); sent.push(JSON.parse(r.request().postData()!).p); return r.abort(); });
+  for (let i = 1; i <= 3; i++) {
+    if (i === 3) await page.getByTestId("fault-number").getByRole("button", { name: "RE-1" }).click();
+    await page.getByTestId("fault-send").click();
+    await expect.poll(() => sent.length).toBe(i);
+    await expect(page.getByTestId("fault-send")).toBeEnabled();
+  }
+  expect(sent[1].client_id).toBe(sent[0].client_id);
+  expect(sent[2].asset_id).not.toBe(sent[0].asset_id);
+  expect(sent[2].client_id).not.toBe(sent[0].client_id);
+});
+test("template editor: the limits move with their question", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("./#/admin/audit-templates");
+  await page.getByTestId("new-template").click();
+  await page.getByTestId("add-item").click();
+  for (const [n, name, min] of [[1, "Fridge", "2.5"], [2, "Freezer", "-22"]] as const) {
+    const it = page.getByTestId(`tpl-item-${n}`);
+    await it.getByLabel("اسم البند (English)").fill(name);
+    await it.getByLabel("نوع الإجابة").selectOption("number");
+    await it.locator(".g3 input").nth(1).pressSequentially(min);
+    await expect(it.locator(".g3 input").nth(1)).toHaveValue(min);
+  }
+  await page.getByTestId("tpl-item-1").locator(".btn.danger").click();
+  await expect(page.getByTestId("tpl-item-1").getByLabel("اسم البند (English)")).toHaveValue("Freezer");
+  await expect(page.getByTestId("tpl-item-1").locator(".g3 input").nth(1)).toHaveValue("-22");
+});
+test("a custom role gets the weekly check button only with the permission the server asks for", async ({ page }) => {
+  try {
+    permsOverride.el = ["equipment.view", "equipment.history", "maintenance.perform"];
+    await login(page, "el");
+    // the electrical department as the admin may set it: a weekly check of every unit
+    await page.route(/rest\/v1\/departments/, (r) => r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify([
+      { code: "electrical", name_ar: "الكهرباء", name_en: "Electrical", icon: "bolt", sort: 1, active: true, unit_check: "weekly_audit", weekly_target: true, fault_prefix: null, zone_techs: false, zone_tech_limit: null, builtin_role: null, notify_name_ar: null }]) }));
+    await page.goto("./#/asset/a00000e1-0000-4000-8000-000000000000");
+    await page.reload();
+    await expect(page.getByTestId("history-head")).toBeVisible();
+    await expect(page.getByTestId("do-service")).toHaveCount(0);
+    permsOverride.el = ["equipment.view", "equipment.history", "audits.perform"];
+    await page.reload();
+    await expect(page.getByTestId("do-service")).toBeVisible();
+  } finally { delete permsOverride.el; }
+});
+
+/* white text on coloured surfaces: 4.5:1 or more, light and dark */
+for (const theme of ["light", "dark"] as const) test(`white text on brand / status surfaces is readable (${theme})`, async ({ page }) => {
+  await login(page, "admin");
+  await page.evaluate((t) => { if (t === "dark") document.documentElement.setAttribute("data-theme", "dark"); else document.documentElement.removeAttribute("data-theme"); }, theme);
+  const low = await page.evaluate(() => {
+    const lum = (c: string) => { const [r, g, b] = c.match(/[\d.]+/g)!.slice(0, 3).map((x) => { const v = Number(x) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const out: string[] = [];
+    for (const disc of ["", "refrigeration", "ac"]) {
+      if (disc) document.documentElement.setAttribute("data-disc", disc); else document.documentElement.removeAttribute("data-disc");
+      const box = document.createElement("div"); document.body.append(box);
+      for (const html of ['<button class="btn ember">x</button>', '<button class="btn wine">x</button>', '<div class="av">x</div>', '<div class="navi"><span class="cnt">1</span></div>', '<span class="bell-dot">1</span>',
+        '<button class="chip c-bad" aria-pressed="true">x</button>', '<button class="chip c-warn" aria-pressed="true">x</button>', '<div class="toast ok">x</div>', '<div class="toast bad">x</div>', '<div class="login"><button class="lbtn">x</button></div>']) {
+        box.innerHTML = html; const el = box.querySelector<HTMLElement>(".cnt,.lbtn") ?? (box.firstElementChild as HTMLElement); el.style.transition = "none";
+        const cs = getComputedStyle(el); const a = lum(cs.color), b = lum(cs.backgroundColor); const c = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        if (c < 4.5) out.push(`${disc || "brand"} ${html} ${cs.color} on ${cs.backgroundColor} ${c.toFixed(2)}`);
+      }
+      box.remove();
+    }
+    return out;
+  });
+  expect(low).toEqual([]);
+});

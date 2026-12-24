@@ -45,6 +45,7 @@ const SHORT: Partial<Record<TKey, TKey>> = { dashboard: "ui_home", issues: "ui_f
 const ADMIN_MOBILE = ["/admin", "/admin/stores", "/admin/issues", "/faults"];
 const TECH: Item[] = [
   { to: "/tech", key: "myStores", icon: "myStores" },
+  { to: "/my-issues", key: "fi_myIssues", icon: "issues" },
   { to: "/tech/history", key: "history", icon: "history" },
   { to: "/inbox", key: "notifications", icon: "bell" },
 ];

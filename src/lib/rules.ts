@@ -30,3 +30,11 @@ export function repeatFaults<T extends Pick<AssetFault, "asset_id" | "reported_a
   }
   return out.sort((a, b) => b.reported_at.localeCompare(a.reported_at));
 }
+
+/** The status a fault had before event i. The server leaves from_status empty on some changes (e.g. open → in progress),
+    so it is read from the previous event; a fault always starts "open". */
+export function statusBefore(events: { from_status: string | null; to_status: string | null }[], i: number): string {
+  if (events[i]?.from_status) return events[i].from_status!;
+  for (let k = i - 1; k >= 0; k--) if (events[k].to_status) return events[k].to_status!;
+  return "open";
+}
