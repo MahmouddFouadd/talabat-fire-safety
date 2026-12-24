@@ -56,7 +56,10 @@ jobs:
           for t in tests/sql/[1-9]*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$t" 2>&1 | tee -a sql-test.log; test "${PIPESTATUS[0]}" -eq 0; done
           echo "passed checks: $(grep -c 'ok -' sql-test.log)"
       - name: setup_all.sql is current, installs an empty project, and refuses one that has data
-        run: bash scripts/check_setup_all.sh
+        run: |
+          # the runner's own pg_dump is older than the server: use the one inside the database container
+          mkdir -p "$RUNNER_TEMP/pg" && printf '#!/bin/sh\nexec docker exec -u postgres %s pg_dump "$@"\n' "${{ job.services.postgres.id }}" > "$RUNNER_TEMP/pg/pg_dump" && chmod +x "$RUNNER_TEMP/pg/pg_dump"
+          PATH="$RUNNER_TEMP/pg:$PATH" bash scripts/check_setup_all.sh
       - name: Rollback rehearsal for migration 34 (fresh database → rollback → every older test → re-apply 34 → its tests)
         env: { PGDATABASE: rollback34 }
         run: |
