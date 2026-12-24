@@ -21,7 +21,7 @@ export const arAudits = {
   auditDrafts: "مسوداتي والراجعة لي", auditsOfUnit: "فحوصات المعدة", noAudits: "مفيش فحوصات لسه.", startedAt: "بدأ", submittedAt: "اتبعت",
   readOnlyAudit: "الفحص ده للعرض بس.", auditOffline: "مفيش نت — الفحص متحفظش. افتح النت ودوس حفظ تاني؛ مش هيتكرر.",
   // templates
-  newTemplate: "قالب جديد", editTemplate: "تعديل القالب", templateItems: "بنود الفحص", addItem: "إضافة بند", moveUp: "لفوق", moveDown: "لتحت",
+  newTemplate: "قالب جديد", editTemplate: "تعديل القالب", templateItems: "بنود الفحص", addItem: "إضافة بند",
   tplSection: "القسم", tplAnySection: "أي قسم", tplTypes: "أنواع المعدات (سيبها فاضية = كل الأنواع في القسم)", tplReview: "محتاج مراجعة واعتماد من الإدارة",
   tplKind: "نوع القالب", tk_general: "عام", tk_type: "خاص بنوع معدة", tk_discipline: "خاص بقسم", tk_checklist: "قائمة فحص", tk_custom: "مخصص",
   tk_fault_linked: "مرتبط ببلاغ عطل", tk_scheduled: "دوري", tk_spot: "مفاجئ / عند الحاجة",
@@ -36,6 +36,13 @@ export const arAudits = {
   rmHint: "بتحدد هل الفحص بعد الإرسال يستنى اعتماد الإدارة ولا يتقفل على طول.", allowDrafts: "السماح بحفظ الفحص كمسودة وتكملته بعدين",
   selfReview: "السماح للمدير يعتمد فحص عمله بنفسه (مش مستحسن)", maxPhotos: "أقصى عدد صور لكل بند", resetDefaults: "رجّع الإعدادات الافتراضية",
   resetConfirm: "هترجع إعدادات الفحوصات للقيم الافتراضية. البيانات والفحوصات مش هتتأثر. تكمل؟", settingsLogged: "أي تغيير في الإعدادات بيتسجّل في سجل التدقيق (مين ومتى).",
+  au_noMatch: "مفيش فحوصات بالفلتر أو البحث ده.", au_auditFault: "فحص مرتبط بالعطل ده", au_forFault: "الفحص ده هيتربط ببلاغ العطل.",
+  au_openFromFault: "عشان يتربط ببلاغ، ابدأه من صفحة العطل", au_reviewNote: "ملاحظة المراجعة — الفني هيشوفها (إلزامية للإرجاع)",
+  au_firstKept: "نسخة سابقة من الفحص ده اتحفظت قبل كده لأن الرد مكانش وصل. إجاباتك الحالية لسه على الجهاز. افتح الفحص المحفوظ وراجعه، ولو عايز تبعت دي كفحص جديد دوس إرسال تاني.",
+  au_firstKeptSame: "الفحص اتبعت قبل كده والرد مكانش وصل، فآخر تعديل ليك متحفظش. افتح الفحص المحفوظ وراجعه.", au_firstOpen: "افتح الفحص المحفوظ",
+  au_restored: "رجّعنا إجابات كنت كتبتها على الجهاز ده ولسه متبعتتش.", au_restoredStale: "الفحص اتغيّر على السيرفر بعدها. راجع الإجابات قبل الحفظ، أو امسحها عشان تشوف النسخة المحفوظة.",
+  au_discard: "امسحها", au_discardAsk: "هتتمسح الإجابات والصور اللي على الجهاز ده ولسه متبعتتش. تكمل؟", au_notKept: "الجهاز مقدرش يحتفظ بكل الإجابات أو الصور. احفظ الفحص قبل ما تخرج.",
+  au_dropPhoto: "تشيل الصورة المحفوظة من بند", au_tplMissing: "فيه خانات ناقصة أو غلط — راجع اللي باللون الأحمر.", au_choicesMin: "اكتب اختيارين على الأقل.", au_limitsSwapped: "أقل قيمة أكبر من أعلى قيمة.",
 };
 
 export const enAudits: typeof arAudits = {
@@ -59,7 +66,7 @@ export const enAudits: typeof arAudits = {
   pendingReview: "Waiting for your review", allStatuses: "All statuses", editAudit: "Continue / edit", viewAudit: "View",
   auditDrafts: "My drafts & returned", auditsOfUnit: "Audits of this unit", noAudits: "No audits yet.", startedAt: "Started", submittedAt: "Sent",
   readOnlyAudit: "This audit is read-only.", auditOffline: "No connection — the audit was not saved. Reconnect and tap save again; it will not be duplicated.",
-  newTemplate: "New template", editTemplate: "Edit template", templateItems: "Checklist items", addItem: "Add item", moveUp: "Up", moveDown: "Down",
+  newTemplate: "New template", editTemplate: "Edit template", templateItems: "Checklist items", addItem: "Add item",
   tplSection: "Section", tplAnySection: "Any section", tplTypes: "Unit types (empty = every type of the section)", tplReview: "Needs review and approval by the admins",
   tplKind: "Template kind", tk_general: "General", tk_type: "Unit type", tk_discipline: "Section", tk_checklist: "Checklist", tk_custom: "Custom",
   tk_fault_linked: "Fault follow-up", tk_scheduled: "Periodic", tk_spot: "Spot / on demand",
@@ -73,4 +80,11 @@ export const enAudits: typeof arAudits = {
   rmHint: "Whether a sent audit waits for an admin's approval or is closed at once.", allowDrafts: "Allow saving an audit as a draft and finishing it later",
   selfReview: "Allow an admin to approve their own audit (not recommended)", maxPhotos: "Maximum photos per item", resetDefaults: "Restore default settings",
   resetConfirm: "Audit settings go back to their defaults. Data and audits are not affected. Continue?", settingsLogged: "Every settings change is recorded in the audit log (who and when).",
+  au_noMatch: "No audits match this filter or search.", au_auditFault: "Audit linked to this fault", au_forFault: "This audit will be linked to the fault report.",
+  au_openFromFault: "to link it to a fault, start it from the fault's page", au_reviewNote: "Review note — the technician sees it (needed to return)",
+  au_firstKept: "An earlier version of this audit was already saved; its answer did not reach you. Your current answers are still on this device. Open the saved audit and check it. To send these as a new audit, press send again.",
+  au_firstKeptSame: "This audit was already sent and the answer did not reach you, so your last change was not saved. Open the saved audit and check it.", au_firstOpen: "Open the saved audit",
+  au_restored: "Answers you wrote on this device and did not send yet were restored.", au_restoredStale: "The audit was changed on the server after them. Check the answers before saving, or discard them to see the saved copy.",
+  au_discard: "Discard them", au_discardAsk: "The answers and photos on this device that were not sent yet will be deleted. Continue?", au_notKept: "This device could not keep all the answers or photos. Save the audit before leaving.",
+  au_dropPhoto: "Remove the saved photo from the item", au_tplMissing: "Some fields are missing or wrong — check the ones in red.", au_choicesMin: "Write at least two choices.", au_limitsSwapped: "The minimum is higher than the maximum.",
 };

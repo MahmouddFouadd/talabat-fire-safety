@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
-import { Empty, ErrorBox, Field, Loading, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
+import { Empty, ErrorBox, Field, Loaded, Loading, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { Qr } from "../../components/Qr";
 import { useStores } from "../../lib/api";
@@ -86,12 +86,13 @@ export function LabelCard({ u, s, resolver, sameType, edit }: { u: LabelUnit; s:
   );
 }
 
-/** Pages of one template at their real size: rows × columns per page; a label never splits across pages. */
-function Sheets({ units, s, resolver, pageName, testId }: { units: LabelUnit[]; s: LabelSpec; resolver: string; pageName: string; testId: string }) {
+/** Pages of one template at their real size: rows × columns per page; a label never splits across pages.
+    `all` = every unit of the branch: the printed name must not depend on which of them are being printed. */
+function Sheets({ units, all = units, s, resolver, pageName, testId }: { units: LabelUnit[]; all?: LabelUnit[]; s: LabelSpec; resolver: string; pageName: string; testId: string }) {
   const per = perPage(s);
   const pages: LabelUnit[][] = [];
   for (let i = 0; i < units.length; i += per) pages.push(units.slice(i, i + per));
-  const sameType = (u: LabelUnit) => units.filter((x) => x.type_code === u.type_code).length;
+  const sameType = (u: LabelUnit) => all.filter((x) => x.type_code === u.type_code).length;
   const m = s.page.margin, pm = s.page.printer_margin;
   return (
     <div className="label-sheets" data-testid={testId}>
@@ -136,6 +137,7 @@ function Designer({ tpl, copy, onClose, resolver }: { tpl: LabelTemplate; copy?:
   const [s, setS] = useState<LabelSpec>(() => structuredClone(tpl.spec));
   const [name, setName] = useState(copy ? `${tpl.name} (${t("lb_copy")})` : tpl.id === "builtin" ? "" : tpl.name);
   const [isDefault, setDefault] = useState(!copy && tpl.id !== "builtin" && tpl.is_default);
+  const keepDefault = !copy && tpl.id !== "builtin" && tpl.is_default;   // the database refuses to be left without a default
   const [reason, setReason] = useState("");
   const [sel, setSel] = useState<ElementId | null>("qr");
   const [sample, setSample] = useState<keyof typeof SAMPLES>("short");
@@ -311,7 +313,8 @@ function Designer({ tpl, copy, onClose, resolver }: { tpl: LabelTemplate; copy?:
         </div>
       </div>
       <div className="g2" style={{ marginTop: 10 }}>
-        <label className="check" style={{ margin: 0 }}><input type="checkbox" checked={isDefault} onChange={(x) => setDefault(x.target.checked)} data-testid="lt-default" />{t("lb_default")}</label>
+        <label className="check" style={{ margin: 0 }}><input type="checkbox" checked={isDefault} disabled={keepDefault} onChange={(x) => setDefault(x.target.checked)} data-testid="lt-default" />{t("lb_default")}
+          {keepDefault && <span className="code">{t("ac_lbKeepDefault")}</span>}</label>
         <Field label={t("lb_reason")}><input className="input" maxLength={300} value={reason} onChange={(x) => setReason(x.target.value)} data-testid="lt-reason" /></Field>
       </div>
     </Modal>
@@ -319,11 +322,13 @@ function Designer({ tpl, copy, onClose, resolver }: { tpl: LabelTemplate; copy?:
 }
 
 /** Address printed in every QR (admin only). Changing it affects labels printed afterwards; printed ones keep theirs. */
-function ResolverCard() {
+function ResolverCard({ sampleId }: { sampleId: string }) {
   const { t } = useI18n(); const st = useLabelSettings(); const m = useLabelMutations(); const toast = useToast(); const toastErr = useErrorToast();
-  const [v, setV] = useState<string | null>(null);
+  const [v, setV] = useState<string | null>(null); const [asking, setAsking] = useState(false);
   const cur = v ?? st.data?.resolver_url ?? "";
+  if (st.error && !st.data) return <ErrorBox error={st.error} onRetry={() => st.refetch()} />;
   if (!st.data?.saved) return null;
+  const save = async () => { try { await m.resolver.mutateAsync(cur); setAsking(false); setV(null); toast(t("saved"), "ok"); } catch (e) { toastErr(e); } };
   return (
     <details className="card glass no-print" style={{ padding: 12 }} data-testid="resolver-card">
       <summary>{t("lb_resolver")}: <span className="code" dir="ltr">{st.data.resolver_url}</span></summary>
@@ -332,7 +337,19 @@ function ResolverCard() {
         <input className="input" dir="ltr" value={cur} onChange={(e) => setV(e.target.value.trim().toLowerCase())} data-testid="resolver-url" />
       </Field>
       <button className="btn pri" disabled={!validResolver(cur) || cur === st.data.resolver_url} data-testid="resolver-save"
-        onClick={async () => { try { await m.resolver.mutateAsync(cur); setV(null); toast(t("saved"), "ok"); } catch (e) { toastErr(e); } }}>{t("save")}</button>
+        onClick={() => setAsking(true)}>{t("save")}</button>
+      {asking && (
+        <Modal title={t("lb_resolverAsk")} onClose={() => setAsking(false)}
+          footer={<><button className="btn" onClick={() => setAsking(false)}>{t("cancel")}</button>
+            <button className="btn wine" disabled={m.resolver.isPending} onClick={save} data-testid="resolver-confirm">{t("lb_resolverDo")}</button></>}>
+          <div style={{ display: "grid", gap: 10 }}>
+            <p style={{ margin: 0 }}>{t("lb_resolverAskHint")}</p>
+            <p style={{ margin: 0 }}>{t("lb_resolverOld")}: <span className="code" dir="ltr" style={{ overflowWrap: "anywhere" }}>{st.data.resolver_url}</span></p>
+            <p style={{ margin: 0 }}>{t("lb_resolverNew")}: <b className="code" dir="ltr" style={{ overflowWrap: "anywhere" }}>{cur}</b></p>
+            <a className="btn" style={{ justifySelf: "start" }} href={qrUrl(cur, sampleId)} target="_blank" rel="noopener noreferrer" data-testid="resolver-try"><Icon name="qr" size={16} />{t("lb_resolverTry")}</a>
+          </div>
+        </Modal>
+      )}
     </details>
   );
 }
@@ -377,6 +394,7 @@ export default function Labels() {
   const [skip, setSkip] = useState<Set<string>>(new Set());
   const [tplId, setTplId] = useState<string>("auto");
   const [design, setDesign] = useState<{ tpl: LabelTemplate; copy?: boolean } | null>(null);
+  const [pick, setPick] = useState<{ copy: boolean } | null>(null);
   const list = useMemo(() => [...(data.data?.units ?? [])].sort(sortUnits), [data.data]);
   const tplList = useMemo(() => tpls.data?.list ?? [BUILTIN_TEMPLATE], [tpls.data]);
   const general = tplList.find((x) => x.is_default) ?? tplList[0];
@@ -398,7 +416,11 @@ export default function Labels() {
   const cur = stores.data?.find((s) => s.store_code === store);
   const resolver = data.data?.resolver ?? "";
   useEffect(() => { setSkip(new Set()); }, [store]);
-  const editTpl = chosen ?? general;
+  // labels never print with a guessed template: templates, defaults and the catalog (category defaults) must be loaded
+  const ready = !!tpls.data && !!defs.data && !!cat.data;
+  // "automatic": edit the template the labels really use; several (or none yet) → ask which
+  const editable = chosen ? [chosen] : groups.length ? groups.map((g) => g.tpl) : tplList;
+  const openDesigner = (copy: boolean) => (editable.length === 1 ? setDesign({ tpl: editable[0], copy }) : setPick({ copy }));
   const pagesTotal = groups.reduce((n, g) => n + Math.ceil(g.units.length / perPage(g.tpl.spec)), 0);
   const unitDepts = [...new Set(list.map((u) => u.category))];
   // the types of the branch's units and every category above them
@@ -408,7 +430,7 @@ export default function Labels() {
     + (groups[0] ? `@page{size:${groups[0].tpl.spec.page.w}mm ${groups[0].tpl.spec.page.h}mm;margin:0}` : "");
 
   return (
-    <Shell title={t("labels")} actions={store && shownCount ? <button className="btn pri" onClick={() => window.print()} data-testid="print"><Icon name="report" size={16} />{t("print")} ({nf(shownCount)})</button> : undefined}>
+    <Shell title={t("labels")} actions={store && ready && shownCount ? <button className="btn pri" onClick={() => window.print()} data-testid="print"><Icon name="report" size={16} />{t("print")} ({nf(shownCount)})</button> : undefined}>
       <style>{`@media print{${pageCss}}`}</style>
       {confirmBox.node}
       <div className="no-print" style={{ display: "grid", gap: 10, marginBottom: 12, maxWidth: 820 }}>
@@ -425,20 +447,22 @@ export default function Labels() {
                 <option value="auto">{t("lb_auto")}</option>
                 {tplList.map((x) => <option key={x.id} value={x.id}>{x.name}{x.is_default ? ` (${t("defaultView")})` : ""}</option>)}
               </select>
-              {canDesign && <button className="iconbtn" onClick={() => setDesign({ tpl: editTpl })} aria-label={t("lb_edit")} data-testid="tpl-edit"><Icon name="settings" size={16} /></button>}
-              {canDesign && <button className="iconbtn" onClick={() => setDesign({ tpl: editTpl, copy: true })} aria-label={t("lb_duplicate")} data-testid="tpl-duplicate"><Icon name="report" size={16} /></button>}
+              {canDesign && <button className="iconbtn" disabled={!ready} onClick={() => openDesigner(false)} aria-label={t("lb_edit")} data-testid="tpl-edit"><Icon name="settings" size={16} /></button>}
+              {canDesign && <button className="iconbtn" disabled={!ready} onClick={() => openDesigner(true)} aria-label={t("lb_duplicate")} data-testid="tpl-duplicate"><Icon name="report" size={16} /></button>}
               {canDesign && <button className="iconbtn" onClick={() => setDesign({ tpl: { ...BUILTIN_TEMPLATE, spec: presetSpec("plate") } })} aria-label={t("lb_new")} data-testid="tpl-new"><Icon name="plus" size={16} /></button>}
               {canDesign && chosen && chosen.id !== "builtin" && !chosen.is_default && <button className="iconbtn" aria-label={t("lb_archive")} data-testid="tpl-archive"
                 onClick={async () => { const r = await confirmBox.askText(`${t("lb_archive")}: ${chosen.name}`, { label: t("lb_reason"), min: 3, danger: true }); if (r) { try { await m.archive.mutateAsync({ id: chosen.id, reason: r }); setTplId("auto"); toast(t("saved"), "ok"); } catch (e) { toastErr(e); } } }}><Icon name="x" size={16} /></button>}
             </div>
           </Field>
         </div>
+        {stores.error ? <ErrorBox error={stores.error} onRetry={() => stores.refetch()} />
+          : stores.data && !stores.data.length && <div className="banner warn" style={{ margin: 0 }} data-testid="label-no-branches">{t("ac_lbNoBranches")}</div>}
         <p className="code" style={{ margin: 0 }} data-testid="label-summary">
-          {groups.map((g) => `${g.tpl.name}: ${g.tpl.spec.page.w}×${g.tpl.spec.page.h} mm · ${g.tpl.spec.label.cols}×${g.tpl.spec.label.rows} · ${g.tpl.spec.label.w}×${g.tpl.spec.label.h} mm`).join(" | ")}
-          {shownCount > 0 && <> · <b className="num">{nf(shownCount)}</b> {t("lb_labels")} / <b className="num">{nf(pagesTotal)}</b> {t("lb_pages")}</>}
+          {ready && groups.map((g) => `${g.tpl.name}: ${g.tpl.spec.page.w}×${g.tpl.spec.page.h} mm · ${g.tpl.spec.label.cols}×${g.tpl.spec.label.rows} · ${g.tpl.spec.label.w}×${g.tpl.spec.label.h} mm`).join(" | ")}
+          {ready && shownCount > 0 && <> · <b className="num">{nf(shownCount)}</b> {t("lb_labels")} / <b className="num">{nf(pagesTotal)}</b> {t("lb_pages")}</>}
         </p>
         <div className="banner" style={{ margin: 0 }} data-testid="print-hint">{t("lb_printHint")}</div>
-        {cur && <p className="code" style={{ margin: 0 }}>{t("labelsHint")} <Link to={`/admin/branch/${cur.store_code}`}>{cur.name}</Link></p>}
+        {cur && <p className="code" style={{ margin: 0 }}>{t("labelsHint")} {staff?.role === "admin" ? <Link to={`/admin/branch/${cur.store_code}`}>{cur.name}</Link> : <b>{cur.name}</b>}</p>}
         {list.length > 0 && (
           <div className="chips" aria-label={t("labelsPick")}>
             {list.map((u) => (
@@ -447,13 +471,21 @@ export default function Labels() {
             ))}
           </div>
         )}
-        {canDesign && <DefaultsCard templates={tplList} depts={unitDepts} types={unitTypes} />}
-        {staff?.role === "admin" && <ResolverCard />}
+        {canDesign && ready && <DefaultsCard templates={tplList} depts={unitDepts} types={unitTypes} />}
+        {staff?.role === "admin" && <ResolverCard sampleId={list[0]?.id ?? "00000000-0000-4000-8000-000000000000"} />}
       </div>
-      {!store ? <Empty text={t("chooseBranch")} /> : data.isLoading ? <Loading /> : data.error ? <ErrorBox error={data.error} /> : !shownCount ? <Empty text={t("noEquipment")} /> : (
-        <div className="sheet-scroll">
-          {groups.map((g, i) => <Sheets key={g.tpl.id} units={g.units} s={g.tpl.spec} resolver={resolver} pageName={`lp${i}`} testId={i === 0 ? "plates" : `plates-${i}`} />)}
-        </div>
+      {!store && ready ? <Empty text={t("chooseBranch")} /> : !store ? <Loaded of={[tpls, defs, cat]}>{() => null}</Loaded> : data.isLoading ? <Loading /> : data.error ? <ErrorBox error={data.error} /> : !shownCount ? <Empty text={t("noEquipment")} /> : (
+        <Loaded of={[tpls, defs, cat]}>{() => <div className="sheet-scroll">
+          {groups.map((g, i) => <Sheets key={g.tpl.id} units={g.units} all={list} s={g.tpl.spec} resolver={resolver} pageName={`lp${i}`} testId={i === 0 ? "plates" : `plates-${i}`} />)}
+        </div>}</Loaded>
+      )}
+      {pick && (
+        <Modal title={t("lb_pickTpl")} onClose={() => setPick(null)}>
+          <p style={{ marginTop: 0 }}>{t("lb_pickTplHint")}</p>
+          <div className="acct-sheet">
+            {editable.map((x) => <button key={x.id} type="button" className="acct-row" data-testid={`pick-tpl-${x.id}`} onClick={() => { setPick(null); setDesign({ tpl: x, copy: pick.copy }); }}><span>{x.name}</span></button>)}
+          </div>
+        </Modal>
       )}
       {design && <Designer tpl={design.tpl} copy={design.copy} resolver={resolver || "https://talabat-maintenan.mafsm1133.workers.dev"} onClose={() => setDesign(null)} />}
     </Shell>

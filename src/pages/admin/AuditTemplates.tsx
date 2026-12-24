@@ -1,12 +1,13 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { TypeName } from "../../components/TypeName";
 import { useCatalog, useTypeName } from "../../lib/catalog";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Field, Loading, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { latinDigits } from "../../lib/auth";
+import { qm } from "../../lib/fill";
 import { useI18n, type TKey } from "../../lib/i18n";
-import { TEMPLATE_KINDS, useAuditTemplates, useTemplateMutations, type AnswerType, type AuditTemplate, type PhotoRule, type TemplateItem } from "../../lib/audits";
+import { TEMPLATE_KINDS, canFail, photoRuleFor, useAuditTemplates, useTemplateMutations, type AnswerType, type AuditTemplate, type PhotoRule, type TemplateItem } from "../../lib/audits";
 import { type AssetCategory, type AssetType } from "../../lib/types";
 import { useDepartments } from "../../lib/filters";
 
@@ -28,7 +29,7 @@ export default function AuditTemplates() {
   const typeName = useTypeName(); const depts = useDepartments();
   const deptName = (c: string) => { const d = depts.data?.find((x) => x.code === c); return d ? (lang === "ar" ? d.name_ar : d.name_en) : t(c === "ac" ? "acEquipment" : "fridgeEquipment"); };
   async function del(x: AuditTemplate) {
-    if (!(await ask(`${t("deleteConfirm")} ${lang === "ar" ? x.name_ar : x.name_en}؟`, true))) return;
+    if (!(await ask(`${t("deleteConfirm")} ${lang === "ar" ? x.name_ar : x.name_en}${qm(lang)}`, true))) return;
     try { await remove.mutateAsync(x.id); toast(t("deleted"), "ok"); } catch (e) { toastErr(e); }
   }
   return (
@@ -83,16 +84,23 @@ function TemplateEditor({ tpl, onClose }: { tpl: AuditTemplate | null; onClose: 
   const unitDepts = (depts.data ?? []).filter((d) => d.active && d.source === "assets");
   // the equipment types of the chosen department (or of every unit department), from the admin-managed catalog
   const types: AssetType[] = (cat.data ?? []).filter((n) => n.kind === "type" && n.active && (f.discipline ? n.department === f.discipline : unitDepts.some((d) => d.code === n.department))).map((n) => n.code);
-  const itemBad = (x: TemplateItem) => !x.label_ar.trim() || !x.label_en.trim() || (x.answer === "choice" && (x.choices ?? []).filter((c) => c.trim()).length < 2)
-    || (x.min_value != null && x.max_value != null && x.min_value > x.max_value);
+  // a type switched off (or moved) stays on the template until the admin takes it off: dropping it here could leave "every type"
+  const shownTypes = [...types, ...f.type_codes.filter((c) => !types.includes(c))];
+  const fewChoices = (x: TemplateItem) => x.answer === "choice" && (x.choices ?? []).filter((c) => c.trim()).length < 2;
+  const badLimits = (x: TemplateItem) => x.min_value != null && x.max_value != null && x.min_value > x.max_value;
+  const itemBad = (x: TemplateItem) => !x.label_ar.trim() || !x.label_en.trim() || fewChoices(x) || badLimits(x);
+  const form = useRef<HTMLDivElement>(null);
   const bad = !f.name_ar.trim() || !f.name_en.trim() || items.length === 0 || items.some(itemBad);
   async function submit() {
     setTried(true);
-    if (bad) return;
+    if (bad) {
+      toast(t("au_tplMissing"), "bad");
+      setTimeout(() => form.current?.querySelector(".err")?.scrollIntoView({ block: "center" }));   // after the messages are drawn
+      return;
+    }
     try {
       await save.mutateAsync({ id: tpl?.id ?? null, ...f, discipline: f.discipline || null,
-        type_codes: f.type_codes.filter((c) => types.includes(c)),
-        items: items.map((x) => ({ ...x, choices: x.answer === "choice" ? (x.choices ?? []).map((c) => c.trim()).filter(Boolean) : null,
+        items: items.map((x) => ({ ...x, photo: photoRuleFor(x.answer, x.photo), choices: x.answer === "choice" ? (x.choices ?? []).map((c) => c.trim()).filter(Boolean) : null,
           unit: x.answer === "number" ? x.unit : null, min_value: x.answer === "number" ? x.min_value : null, max_value: x.answer === "number" ? x.max_value : null })) });
       toast(t("saved"), "ok"); onClose();
     } catch (e) { toastErr(e); }
@@ -100,7 +108,7 @@ function TemplateEditor({ tpl, onClose }: { tpl: AuditTemplate | null; onClose: 
   return (
     <Modal title={tpl ? t("editTemplate") : t("newTemplate")} onClose={onClose} wide
       footer={<><button className="btn" onClick={onClose}>{t("cancel")}</button><button className="btn pri" disabled={save.isPending} onClick={submit} data-testid="save-template">{t("save")}</button></>}>
-      <div style={{ display: "grid", gap: 12 }} data-testid="template-editor">
+      <div style={{ display: "grid", gap: 12 }} data-testid="template-editor" ref={form}>
         <div className="grid g2">
           <Field label={t("nameAr")} error={tried && !f.name_ar.trim() ? t("required") : undefined}><input className="input" maxLength={120} value={f.name_ar} onChange={(e) => setF({ ...f, name_ar: e.target.value })} /></Field>
           <Field label={t("nameEn")} error={tried && !f.name_en.trim() ? t("required") : undefined}><input className="input" dir="ltr" maxLength={120} value={f.name_en} onChange={(e) => setF({ ...f, name_en: e.target.value })} /></Field>
@@ -117,10 +125,11 @@ function TemplateEditor({ tpl, onClose }: { tpl: AuditTemplate | null; onClose: 
           </Field>
         </div>
         <div className="q" style={{ margin: 0 }}>{t("tplTypes")}</div>
-        <div className="chips">
-          {types.map((c) => (
+        {(cat.error || depts.error) && <ErrorBox error={cat.error ?? depts.error} onRetry={() => { void cat.refetch(); void depts.refetch(); }} />}
+        <div className="chips" data-testid="tpl-types">
+          {shownTypes.map((c) => (
             <button key={c} type="button" className="chip" aria-pressed={f.type_codes.includes(c)}
-              onClick={() => setF({ ...f, type_codes: f.type_codes.includes(c) ? f.type_codes.filter((x) => x !== c) : [...f.type_codes, c] })}><TypeName code={c} /></button>
+              onClick={() => setF({ ...f, type_codes: f.type_codes.includes(c) ? f.type_codes.filter((x) => x !== c) : [...f.type_codes, c] })}><TypeName code={c} />{cat.data?.some((n) => n.code === c && !n.active) ? ` (${t("tplInactive")})` : ""}</button>
           ))}
         </div>
         <label className="check"><input type="checkbox" checked={f.requires_review} onChange={(e) => setF({ ...f, requires_review: e.target.checked })} />{t("tplReview")}</label>
@@ -137,21 +146,21 @@ function TemplateEditor({ tpl, onClose }: { tpl: AuditTemplate | null; onClose: 
                 onClick={() => setItems(items.filter((_, j) => j !== i))}>{t("delete")}</button>
             </div>
             <div className="grid g2">
-              <Field label={t("labelAr")}><input className="input" maxLength={200} value={x.label_ar} onChange={(e) => upd(i, { label_ar: e.target.value })} /></Field>
-              <Field label={t("labelEn")}><input className="input" dir="ltr" maxLength={200} value={x.label_en} onChange={(e) => upd(i, { label_en: e.target.value })} /></Field>
+              <Field label={t("labelAr")} error={tried && !x.label_ar.trim() ? t("required") : undefined}><input className="input" maxLength={200} value={x.label_ar} onChange={(e) => upd(i, { label_ar: e.target.value })} /></Field>
+              <Field label={t("labelEn")} error={tried && !x.label_en.trim() ? t("required") : undefined}><input className="input" dir="ltr" maxLength={200} value={x.label_en} onChange={(e) => upd(i, { label_en: e.target.value })} /></Field>
               <Field label={t("answerType")}>
                 <select className="input" value={x.answer} onChange={(e) => upd(i, { answer: e.target.value as AnswerType, choices: e.target.value === "choice" ? (x.choices ?? ["", ""]) : null })}>
                   {ANSWERS.map((a) => <option key={a} value={a}>{t(`at_${a}` as TKey)}</option>)}
                 </select>
               </Field>
               <Field label={t("photoRule")}>
-                <select className="input" value={x.photo} onChange={(e) => upd(i, { photo: e.target.value as PhotoRule })}>
-                  {PHOTOS.map((a) => <option key={a} value={a}>{t(`ph_${a}` as TKey)}</option>)}
+                <select className="input" value={photoRuleFor(x.answer, x.photo)} onChange={(e) => upd(i, { photo: e.target.value as PhotoRule })}>
+                  {PHOTOS.filter((a) => a !== "on_fail" || canFail(x.answer)).map((a) => <option key={a} value={a}>{t(`ph_${a}` as TKey)}</option>)}
                 </select>
               </Field>
             </div>
             {x.answer === "choice" && (
-              <Field label={t("choicesHint")}>
+              <Field label={t("choicesHint")} error={tried && fewChoices(x) ? t("au_choicesMin") : undefined}>
                 <textarea className="input" rows={3} value={(x.choices ?? []).join("\n")} onChange={(e) => upd(i, { choices: e.target.value.split("\n").slice(0, 12) })} />
               </Field>
             )}
@@ -162,12 +171,13 @@ function TemplateEditor({ tpl, onClose }: { tpl: AuditTemplate | null; onClose: 
                   <Field label={t("minLbl")}><DecimalInput value={x.min_value} onChange={(v) => upd(i, { min_value: v })} /></Field>
                   <Field label={t("maxLbl")}><DecimalInput value={x.max_value} onChange={(v) => upd(i, { max_value: v })} /></Field>
                 </div>
+                {tried && badLimits(x) && <span className="err">{t("au_limitsSwapped")}</span>}
                 <p className="code" style={{ margin: 0 }}>{t("rangeHint")}</p>
               </>
             )}
             <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
               <label className="check"><input type="checkbox" checked={x.required} onChange={(e) => upd(i, { required: e.target.checked })} />{t("requiredLbl")}</label>
-              {(x.answer === "pass_fail" || x.answer === "number") && (
+              {canFail(x.answer) && (
                 <label className="check"><input type="checkbox" checked={x.note_on_fail} onChange={(e) => upd(i, { note_on_fail: e.target.checked })} />{t("noteOnFail")}</label>
               )}
             </div>

@@ -2,6 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import { useInvalidate } from "./api";
 import { useI18n, type TKey } from "./i18n";
+import { tableMissing } from "./filters";
 
 /** One node of the admin-managed equipment catalog (migration 31): a category / system ('group') or a type units are registered as. */
 export interface CatalogNode {
@@ -23,7 +24,7 @@ export const useCatalog = () => useQuery({
   queryKey: ["asset-types"], staleTime: 5 * 60_000,
   queryFn: async () => {
     const { data, error } = await supabase.from("asset_types").select("*").order("department").order("sort").order("code");
-    if (error) return BUILTIN;
+    if (error) { if (tableMissing(error)) return BUILTIN; throw error; }
     return data as CatalogNode[];
   },
 });
@@ -47,6 +48,25 @@ export function catalogPath(all: CatalogNode[], code: string, lang: string) {
   return out.join(" › ");
 }
 
+/** The types and sub-categories below a node that are still switched on (switching a category off does not switch them off). */
+export function activeBelow(all: CatalogNode[], code: string) {
+  const out: CatalogNode[] = []; const seen = new Set([code]);
+  const walk = (c: string) => all.filter((x) => x.parent_code === c && !seen.has(x.code)).forEach((x) => { seen.add(x.code); if (x.active) out.push(x); walk(x.code); });
+  walk(code);
+  return out;
+}
+
+/** The unit code the database gives a unit ("RE-3", "Fresh-1", "AC 5"). */
+export const unitCode = (type: string, n: number) => (type === "AC" ? `AC ${n}` : `${type === "FRESH" ? "Fresh" : type}-${n}`);
+
+/** Extra-data rows → what is saved. A value without a name, or the same name twice, would be lost silently: refused. */
+export function specsOf(rows: [string, string][]): { specs: Record<string, string>; problem?: "name" | "dup" } {
+  const list = rows.map(([k, v]) => [k.trim(), v.trim()] as const).filter(([k, v]) => k || v);
+  const specs = Object.fromEntries(list);
+  if (list.some(([k]) => !k)) return { specs, problem: "name" };
+  return new Set(list.map(([k]) => k)).size < list.length ? { specs, problem: "dup" } : { specs };
+}
+
 /** Depth-first order (parents before children) for a department's tree. */
 export function catalogTree(all: CatalogNode[], dept: string) {
   const mine = all.filter((x) => x.department === dept);
@@ -62,7 +82,7 @@ export function catalogTree(all: CatalogNode[], dept: string) {
 export type CatalogInput = Omit<CatalogNode, "builtin">;
 export function useCatalogMutations() {
   const inv = useInvalidate();
-  const done = () => inv("asset-types", "departments");
+  const done = () => inv("asset-types", "departments", "label-data");
   return {
     create: useMutation({ mutationFn: async (n: CatalogInput) => { const { error } = await supabase.from("asset_types").insert(n); if (error) throw error; }, onSuccess: done }),
     update: useMutation({

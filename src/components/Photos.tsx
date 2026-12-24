@@ -2,13 +2,19 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../lib/i18n";
 import { MAX_PHOTOS, usePhotoUrls } from "../lib/photos";
 import { Icon } from "./icons";
-import { Modal } from "./ui";
+import { Modal, useToast } from "./ui";
 
 /** Take / choose photos before submitting. Files stay on the phone until the form is sent. */
 export function PhotoPicker({ files, onChange, max = MAX_PHOTOS, min = 1, label, testId }: {
   files: File[]; onChange: (f: File[]) => void; max?: number; min?: number; label: string; testId?: string;
 }) {
-  const { t, nf } = useI18n();
+  const { t, nf } = useI18n(); const toast = useToast();
+  const add = (picked: File[]) => {
+    const images = picked.filter((f) => f.type.startsWith("image/")); const all = [...files, ...images];
+    if (images.length < picked.length) toast(t("mnt_notImage"), "bad");
+    if (all.length > max) toast(`${t("mnt_tooManyPhotos")} ${nf(max)}`, "bad");
+    if (images.length) onChange(all.slice(0, max));
+  };
   const input = useRef<HTMLInputElement>(null);
   const urls = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
@@ -29,12 +35,25 @@ export function PhotoPicker({ files, onChange, max = MAX_PHOTOS, min = 1, label,
         )}
       </div>
       <input ref={input} type="file" accept="image/*" capture="environment" multiple hidden data-testid={testId ? `${testId}-input` : undefined}
-        onChange={(e) => { const add = Array.from(e.target.files ?? []).filter((f) => f.type.startsWith("image/")); onChange([...files, ...add].slice(0, max)); e.target.value = ""; }} />
+        onChange={(e) => { add(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
     </div>
   );
 }
 
 /** Saved photos (private bucket) through signed links; tap to enlarge. */
+/** Photos of a repair, before and after kept apart. `before` is part of `photos` */
+export function RepairPhotos({ photos, before = [] }: { photos: string[]; before?: string[] }) {
+  const { t } = useI18n();
+  if (!before.length) return <PhotoStrip paths={photos} label={t("repairPhotos")} />;
+  const after = photos.filter((p) => !before.includes(p));
+  return (
+    <>
+      <div className="code" style={{ marginTop: 6 }}>{t("beforePhotos")}</div><PhotoStrip paths={before} label={t("beforePhotos")} />
+      {after.length > 0 && <><div className="code" style={{ marginTop: 6 }}>{t("afterPhotos")}</div><PhotoStrip paths={after} label={t("afterPhotos")} /></>}
+    </>
+  );
+}
+
 export function PhotoStrip({ paths, label }: { paths: string[]; label: string }) {
   const { t } = useI18n();
   const { data, isLoading, isError } = usePhotoUrls(paths);

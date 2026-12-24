@@ -12,8 +12,8 @@ export type DeptSource = "fire" | "assets";
 /**
  * The one filter bar used across the app: department → zone → branch (→ unit, shown as a removable chip).
  * Values live in the URL (`dept`, `zone`, `store`, `asset`), so links from cards and reports open pre-filtered and
- * keep the filter. Lists of zones / branches come from the database already limited by the user's permissions (RLS),
- * so nobody can pick something outside their scope; the page passes the values to its server queries.
+ * keep the filter. The branches come from the database already limited by the user's permissions (RLS) and the zones are
+ * the ones of those branches (every user may read all zone names), so nobody can pick something outside their scope; the page passes the values to its server queries.
  * A department added in Settings appears here automatically when its data source matches the page.
  */
 export function FilterBar({ sources = ["fire", "assets"], zone = true, store = true, extra, testId = "filterbar" }: {
@@ -23,6 +23,8 @@ export function FilterBar({ sources = ["fire", "assets"], zone = true, store = t
   const depts = useDeptOptions(sources);
   const s = useScope(depts.map((d) => d.code));
   const zones = useZones(); const stores = useStores();
+  const inScope = new Set((stores.data ?? []).map((x) => x.zone_id));
+  const zoneList = (zones.data ?? []).filter((z) => staff?.role === "admin" || inScope.has(z.id) || z.id === s.zone);
   const locked = roleDiscipline(staff?.role) !== "all";                 // a technician works in one department only
   const branchList = (stores.data ?? []).filter((x) => x.active !== false && (!s.zone || x.zone_id === s.zone));
   const name = (d: Department) => (lang === "ar" ? d.name_ar : d.name_en);
@@ -44,10 +46,10 @@ export function FilterBar({ sources = ["fire", "assets"], zone = true, store = t
       )}
       {(zone || store) && (
         <div className="filterbar-row">
-          {zone && (zones.data?.length ?? 0) > 1 && (
+          {zone && zoneList.length > (s.zone ? 0 : 1) && (
             <select className="input" aria-label={t("zone")} value={s.zone ?? ""} onChange={(e) => s.set("zone", e.target.value || null)} data-testid={`${testId}-zone`}>
               <option value="">{t("zone")}: {t("all")}</option>
-              {zones.data?.map((z) => <option key={z.id} value={z.id}>{lang === "ar" ? z.name_ar : z.name_en} ({z.code})</option>)}
+              {zoneList.map((z) => <option key={z.id} value={z.id}>{lang === "ar" ? z.name_ar : z.name_en} ({z.code})</option>)}
             </select>
           )}
           {store && branchList.length > 1 && (

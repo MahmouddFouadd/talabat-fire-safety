@@ -17,7 +17,8 @@
 1. GitHub ← Settings ← Secrets and variables ← Actions، وضيف:
    - `SUPABASE_ACCESS_TOKEN`: من supabase.com ← Account ← Access Tokens.
    - `SUPABASE_DB_PASSWORD`: باسورد قاعدة البيانات من Project Settings ← Database.
-2. Actions ← **Deploy database & functions (manual)** ← Run workflow، واكتب `DEPLOY`.
+2. لمشروع **جديد** بس: ضيف كمان سر مؤقت `FIRST_ADMIN_PASSWORD` (من 10 لـ 72 حرف، فيها حروف إنجليزي وأرقام)، والتشغيل هيعمل أول مدير بيه. **امسح السر بعد أول دخول.** (أو اعمل المدير بإيدك من خطوة 3.)
+3. Actions ← **Deploy database & functions (manual)** ← Run workflow، واكتب `DEPLOY`.
 
 ## 2) Auth
 - Authentication ← Providers ← Email: سيبه شغال، **واقفل "Allow new users to sign up"**. الحسابات بيعملها المدير بس.
@@ -39,8 +40,8 @@
 ## 4) الموقع (للابتوب والآيفون)
 - الموقع بينشره **Cloudflare Workers Builds** لوحده مع كل دمج على `main` (الإعدادات في `wrangler.jsonc`). لو هتوصّله من الأول: Cloudflare ← Workers & Pages ← Create ← Connect to Git ← المستودع، و Build command: `npm run build`.
 - بعد كل نشر، *Verify production deploy* في Actions بيتأكد إن النسخة الجديدة ظهرت وإنها متصلة بالإنتاج.
-- بعد ما الموقع يشتغل، ضيف رابطه في Supabase ← Edge Functions ← admin-users ← Secrets:
-  - `ALLOWED_ORIGINS=<رابط الموقع>,https://localhost`
+- بعد ما الموقع يشتغل، ممكن تقصر دوال الحسابات عليه من Supabase ← Edge Functions ← Secrets (السر واحد للدالتين `admin-users` و`pin-login`):
+  - `ALLOWED_ORIGINS=<رابط الموقع الحالي بالظبط>,https://localhost` — `https://localhost` هو تطبيق الأندرويد. لو الرابط غلط أو قديم، الدخول بـ PIN وإدارة الحسابات هيقفوا من الموقع؛ جرّبهم بعد الحفظ.
 
 ### نسخ المعاينة
 كل Pull Request بيطلع له رابط معاينة على Cloudflare. النسخة دي **مش متصلة ببيانات الشغل**، وصفحة الدخول بتقول كده. لو محتاج تدخل وتجرّب عليها، اعمل مشروع Supabase منفصل للتجارب، وحط `VITE_SUPABASE_URL` و`VITE_SUPABASE_ANON_KEY` بتوعه في متغيّرات البناء على Cloudflare. مشروع الإنتاج مرفوض فيها حتى لو اتكتب بالغلط، وفرع `main` بيستخدم الإنتاج دايمًا.

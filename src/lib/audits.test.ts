@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isFail, templateFits, validateAnswers, type AuditTemplate, type SnapItem } from "./auditRules";
+import { auditSearch, isFail, photoRuleFor, readingText, templateFits, validateAnswers, type AuditTemplate, type SnapItem } from "./auditRules";
 
 const item = (p: Partial<SnapItem>): SnapItem => ({ id: "i1", label_ar: "x", label_en: "x", answer: "pass_fail", choices: null, unit: null, min: null, max: null,
   required: true, photo: "optional", note_on_fail: true, ...p });
@@ -32,5 +32,17 @@ describe("audit rules (mirror save_checklist_audit)", () => {
     expect(templateFits(tpl({ type_codes: ["WC", "WF"] }), "refrigeration", "RE")).toBe(false);
     expect(templateFits(tpl({ type_codes: [] }), "ac", "AC")).toBe(true);
     expect(templateFits(tpl({ active: false }), "ac", "AC")).toBe(false);
+  });
+  it("a reading typed with Arabic digits is the same number", () => {
+    expect(["٢٥", "۲۵", "٢٥٫٥", "-٣,٥", "6.5", "١٬٠٠٠"].map(readingText)).toEqual(["25", "25", "25.5", "-3.5", "6.5", "1000"]);
+    expect(readingText("abc")).toBe("abc");   // still refused by validateAnswers
+  });
+  it("a photo 'on a problem' is optional where an answer cannot be a problem", () => {
+    expect([photoRuleFor("choice", "on_fail"), photoRuleFor("text", "on_fail"), photoRuleFor("number", "on_fail"), photoRuleFor("choice", "required")])
+      .toEqual(["optional", "optional", "on_fail", "required"]);
+  });
+  it("the search text cannot break out of the filter", () => {
+    expect(auditSearch("  ")).toBeNull();
+    expect(auditSearch('RE-2,status.eq.draft")')).toContain('audit_code.ilike."*RE-2,status.eq.draft )*"');
   });
 });

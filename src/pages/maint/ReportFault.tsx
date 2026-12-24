@@ -2,13 +2,13 @@ import { useMemo, useRef, useState } from "react";
 import { TypeName } from "../../components/TypeName";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
-import { Empty, ErrorBox, Field, Loading, useErrorToast, useToast } from "../../components/ui";
+import { Empty, Field, Loaded, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { PhotoPicker } from "../../components/Photos";
-import { useStores } from "../../lib/api";
+import { useSettings, useStores } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useAssets, useFaultMutations } from "../../lib/maint";
-import { discardPhotos, newId, uploadPhotos } from "../../lib/photos";
+import { discardPhotos, newAddresses, newId, uploadPhotos } from "../../lib/photos";
 import { errorCode } from "../../lib/errors";
 import { useI18n } from "../../lib/i18n";
 import { type AssetType } from "../../lib/types";
@@ -25,6 +25,7 @@ export default function ReportFault() {
   const toast = useToast(); const errToast = useErrorToast();
   const store = staff?.role === "branch_manager" ? staff.branch_code : params.get("store");
   const stores = useStores(); const assets = useAssets(store);
+  const settings = useSettings();
   const { report } = useFaultMutations();
   const [type, setType] = useState<AssetType | null>(null);
   const [assetId, setAssetId] = useState<string | null>(params.get("asset"));
@@ -49,19 +50,18 @@ export default function ReportFault() {
   // someone who reports for several branches (a role from Settings → Users & access) picks the branch first
   if (!store && staff?.role !== "branch_manager") return (
     <Shell title={title}>
-      {stores.isLoading ? <Loading /> : !(stores.data ?? []).length ? <Empty /> : (
+      <Loaded of={[stores]}>{() => !(stores.data ?? []).length ? <Empty /> : (
         <div className="rowlist" data-testid="report-pick-store">
           <p className="muted" style={{ margin: 0 }}>{t("ac_pickBranch")}</p>
           {(stores.data ?? []).filter((s) => s.active).map((s) => (
             <Link key={s.store_code} className="rowitem" to={`/faults/new?store=${encodeURIComponent(s.store_code)}`}><b>{s.name}</b><span className="code num">{s.store_code}</span></Link>
           ))}
         </div>
-      )}
+      )}</Loaded>
     </Shell>
   );
   if (!store) return <Shell title={title}><div className="banner warn">{t("noBranch")}</div></Shell>;
-  if (assets.isLoading || stores.isLoading) return <Shell title={title}><Loading /></Shell>;
-  if (assets.error) return <Shell title={title}><ErrorBox error={assets.error} /></Shell>;
+  if (!assets.data || !stores.data) return <Shell title={title}><Loaded of={[assets, stores]}>{() => null}</Loaded></Shell>;
 
   const missing = !unit ? "chooseUnit" : !desc.trim() ? "faultDescReq" : files.length === 0 ? "photoReq" : null;
   async function send() {
@@ -69,7 +69,7 @@ export default function ReportFault() {
     if (missing || !unit || busy) return;
     // the id is reused only to resend the same report; another unit or text is another report
     const what = `${unit.id}|${desc.trim()}`;
-    if (sentAs.current && sentAs.current !== what) clientId.current = newId();
+    if (sentAs.current && sentAs.current !== what) { clientId.current = newId(); newAddresses(files); }
     sentAs.current = what;
     let paths: string[] = [];
     try {
@@ -125,7 +125,7 @@ export default function ReportFault() {
           <button className="btn pri lg" disabled={!!busy} onClick={send} data-testid="fault-send">
             <Icon name="bell" size={18} />{busy ?? t("sendFault")}
           </button>
-          <p className="code" style={{ margin: 0 }}>{t("faultGoesTo")}</p>
+          <p className="code" style={{ margin: 0 }}>{t(settings.data?.notify_managers_on_fault === false ? "faultGoesTo" : "mnt_goesTo")}</p>
         </div>
       )}
     </Shell>

@@ -10,16 +10,31 @@ import type { StoreStatus } from "../lib/types";
 type Toast = { id: number; text: string; kind?: "ok" | "bad" };
 const ToastCtx = createContext<(text: string, kind?: Toast["kind"]) => void>(() => undefined);
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
   const [list, setList] = useState<Toast[]>([]);
+  const drop = (id: number) => setList((l) => l.filter((x) => x.id !== id));
+  // an error stays until the person closes it (the same error again replaces the old one); the others leave by themselves
   const push = useCallback((text: string, kind?: Toast["kind"]) => {
     const id = Date.now() + Math.random();
-    setList((l) => [...l, { id, text, kind }]);
-    setTimeout(() => setList((l) => l.filter((t) => t.id !== id)), 3200);
+    setList((l) => [...l.filter((x) => kind !== "bad" || x.kind !== "bad" || x.text !== text).slice(-3), { id, text, kind }]);
+    if (kind !== "bad") setTimeout(() => drop(id), Math.max(kind ? 3200 : 5000, text.length * 60));
+  }, []);
+  // an error stays on the screen, so the page moves down by its height: it must never cover a button for good
+  const errs = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = errs.current; if (!el) return;
+    const root = document.documentElement;
+    const fit = () => { const h = el.childElementCount ? Math.ceil(el.getBoundingClientRect().height) + 12 : 0; root.style.setProperty("--errs-h", `${h}px`); };
+    const o = new ResizeObserver(fit); o.observe(el); fit();
+    return () => { o.disconnect(); root.style.removeProperty("--errs-h"); };
   }, []);
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="toasts" role="status" aria-live="polite">{list.map((t) => <div key={t.id} className={`toast ${t.kind ?? ""}`}>{t.text}</div>)}</div>
+      <div className="toasts" role="status" aria-live="polite">{list.filter((x) => x.kind !== "bad").map((x) => <div key={x.id} className={`toast ${x.kind ?? ""}`}>{x.text}</div>)}</div>
+      <div ref={errs} className="toasts errs">{list.filter((x) => x.kind === "bad").map((x) => (
+        <div key={x.id} className="toast bad" role="alert"><span>{x.text}</span><button type="button" onClick={() => drop(x.id)} aria-label={t("ui_close")} title={t("ui_close")}><Icon name="x" size={18} /></button></div>
+      ))}</div>
     </ToastCtx.Provider>
   );
 }
@@ -30,20 +45,56 @@ export function useErrorToast() {
 }
 
 /* modal */
-export function Modal({ title, onClose, children, wide, footer }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; footer?: ReactNode }) {
+const FOCUSABLE = 'a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),summary,[tabindex]:not([tabindex="-1"])';
+/** what the person sees as chosen or typed in a form (fields, pressed chips, photos) */
+const formState = (el: HTMLElement) => JSON.stringify([
+  ...[...el.querySelectorAll<HTMLInputElement>("input:not([type=file]),select,textarea")].map((x) => (x.type === "checkbox" || x.type === "radio" ? x.checked : x.value)),
+  ...[...el.querySelectorAll("[aria-pressed],[aria-checked],.thumb img")].map((x) => x.getAttribute("aria-pressed") ?? x.getAttribute("aria-checked") ?? x.getAttribute("src"))]);
+/** Escape and a press outside ask first when something in the form was changed, so nothing typed is lost by accident;
+ *  the dialog's own buttons close it directly. dirty: false = nothing to lose (menus, questions), true = always ask. */
+export function Modal({ title, onClose, children, wide, footer, dirty }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; footer?: ReactNode; dirty?: boolean }) {
+  const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
+  const [opener] = useState(() => document.activeElement as HTMLElement | null);
+  const { ask, node: leaveNode } = useConfirm();
+  const touched = useRef(false); const before = useRef("");
+  const leave = async () => {
+    const el = ref.current;
+    const changed = dirty ?? (touched.current && !!el && formState(el) !== before.current);
+    if (!changed || (await ask(t("sh_leaveForm"), true, { yes: t("sh_leaveYes"), no: t("sh_leaveNo") }))) onClose();
+  };
+  const leaveRef = useRef(leave); leaveRef.current = leave;
   useEffect(() => {
-    const prev = document.activeElement as HTMLElement | null;
-    ref.current?.querySelector<HTMLElement>("input,select,textarea,button")?.focus();
+    const el = ref.current!;
+    const prev = opener?.isConnected ? opener : document.activeElement as HTMLElement | null;
+    if (!el.contains(document.activeElement)) el.querySelector<HTMLElement>("input,select,textarea,button")?.focus();
+    const isTop = () => [...document.querySelectorAll(".modal")].pop() === el;
     // Escape closes only the top dialog (a confirmation opened over another dialog must not close both)
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && ref.current && [...document.querySelectorAll(".modal")].pop() === ref.current) onClose(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (!isTop()) return;
+      if (e.key === "Escape") { void leaveRef.current(); return; }
+      if (e.key !== "Tab") return;
+      // the page behind is not reachable; an error message on top of the dialog is
+      const stops = [...el.querySelectorAll<HTMLElement>(FOCUSABLE), ...document.querySelectorAll<HTMLElement>(".toasts.errs button")].filter((x) => x.getClientRects().length > 0);
+      const i = stops.indexOf(document.activeElement as HTMLElement); const next = i + (e.shiftKey ? -1 : 1);
+      if (i < 0 || next < 0 || next >= stops.length || stops[next].closest(".modal") !== stops[i].closest(".modal")) {
+        e.preventDefault(); stops[i < 0 ? 0 : (next + stops.length) % stops.length]?.focus();
+      }
+    };
+    // the state just before the first change is what "changed" is compared with (a form may load its values after opening)
+    const mark = () => { if (!touched.current) before.current = formState(el); };
+    const touch = () => { touched.current = true; };
+    const press = (e: Event) => { if ((e.target as Element).closest("[aria-pressed],[aria-checked],.chip,.stepper,.thumb,.lbl-el")) touch(); };
+    mark();
+    const early = ["focusin", "pointerdown", "keydown"]; const typed = ["input", "change"];
     document.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = ""; prev?.focus(); };
+    early.forEach((n) => el.addEventListener(n, mark, true)); typed.forEach((n) => el.addEventListener(n, touch, true)); el.addEventListener("click", press, true);
+    const scroll = document.body.style.overflow; document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = scroll; prev?.focus(); };
   }, []);
   // rendered at the page level: a dialog opened inside a card must not be clipped or covered by the cards after it
-  return createPortal(
-    <div className="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+  return <>{createPortal(
+    <div className="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) void leave(); }}>
       <div ref={ref} className={`modal glass ${wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
         <h3>{title}</h3>
         {children}
@@ -51,7 +102,7 @@ export function Modal({ title, onClose, children, wide, footer }: { title: strin
       </div>
     </div>,
     document.body,
-  );
+  )}{leaveNode}</>;
 }
 
 /** A row's secondary actions behind one "⋯" button: a sheet (bottom sheet on phones) with one full-width line per action.
@@ -67,7 +118,7 @@ export function ActionMenu({ title, actions, testid }: { title: string; actions:
       <button type="button" className="iconbtn menu-btn" onClick={() => setOpen(true)} aria-haspopup="dialog" data-testid={testid}
         aria-label={`${t("ui_moreActions")} — ${title}`} title={t("ui_moreActions")}><Icon name="dots" size={20} /></button>
       {open && (
-        <Modal title={title} onClose={() => setOpen(false)}>
+        <Modal title={title} onClose={() => setOpen(false)} dirty={false}>
           <div className="acct-sheet">
             {list.map((a) => a.to
               ? <Link key={a.label} className={`acct-row ${a.danger ? "danger" : ""}`} to={a.to} data-testid={a.testid} onClick={() => setOpen(false)}><span>{a.label}</span></Link>
@@ -83,10 +134,10 @@ export function ActionMenu({ title, actions, testid }: { title: string; actions:
  *  Keyboard: the first control is focused, Enter confirms, Escape cancels; focus returns to where it was. */
 export function useConfirm() {
   const { t } = useI18n();
-  type State = { text: string; resolve: (v: boolean | string | null) => void; danger?: boolean; input?: { label: string; min: number } };
+  type State = { text: string; resolve: (v: boolean | string | null) => void; danger?: boolean; input?: { label: string; min: number }; yes?: string; no?: string };
   const [state, setState] = useState<State | null>(null);
   const [value, setValue] = useState("");
-  const ask = (text: string, danger?: boolean) => new Promise<boolean>((resolve) => setState({ text, danger, resolve: (v) => resolve(v === true) }));
+  const ask = (text: string, danger?: boolean, labels?: { yes: string; no: string }) => new Promise<boolean>((resolve) => setState({ text, danger, ...labels, resolve: (v) => resolve(v === true) }));
   const askText = (text: string, opts: { label: string; min?: number; danger?: boolean }) => new Promise<string | null>((resolve) => {
     setValue("");
     setState({ text, danger: opts.danger, input: { label: opts.label, min: opts.min ?? 1 }, resolve: (v) => resolve(typeof v === "string" ? v : null) });
@@ -95,10 +146,10 @@ export function useConfirm() {
   const ok = !state?.input || value.trim().length >= state.input.min;
   const yes = () => { if (ok) close(state?.input ? value.trim() : true); };
   const node = state ? (
-    <Modal title={t("confirm")} onClose={() => close(state.input ? null : false)}
+    <Modal title={t("confirm")} onClose={() => close(state.input ? null : false)} dirty={false}
       footer={<>
-        <button className="btn" onClick={() => close(state.input ? null : false)} data-testid="confirm-no">{t("cancel")}</button>
-        <button className={`btn ${state.danger ? "wine" : "pri"}`} disabled={!ok} onClick={yes} data-testid="confirm-yes">{t("confirm")}</button>
+        <button className="btn" onClick={() => close(state.input ? null : false)} data-testid="confirm-no">{state.no ?? t("cancel")}</button>
+        <button className={`btn ${state.danger ? "wine" : "pri"}`} disabled={!ok} onClick={yes} data-testid="confirm-yes">{state.yes ?? t("confirm")}</button>
       </>}>
       <p style={{ margin: 0 }}>{state.text}</p>
       {state.input && (

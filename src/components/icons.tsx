@@ -30,6 +30,7 @@ const P: Record<string, string> = {
   search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zm10 2l-4.35-4.35",
   check: "M5 12l5 5L20 7", x: "M18 6 6 18M6 6l12 12", plus: "M12 5v14M5 12h14", refresh: "M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5",
   cloud: "M18 10h-1.3A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z", download: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3",
+  trash: "M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5m4-5v5",
 };
 export function Icon({ name, size = 20 }: { name: string; size?: number }) {
   return (

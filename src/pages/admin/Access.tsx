@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
-import { Empty, ErrorBox, Field, Loading, Modal, useErrorToast, useToast } from "../../components/ui";
+import { Empty, ErrorBox, Field, Loaded, Loading, Modal, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { useI18n, type TKey } from "../../lib/i18n";
 import { useStaff, useStores, useZones } from "../../lib/api";
@@ -10,7 +10,7 @@ import { useTeams } from "../../lib/teams";
 import { useCatalog } from "../../lib/catalog";
 import { useAssets } from "../../lib/maint";
 import {
-  accessCheck, useAccessHistory, useAccessMutations, useAccessPreview, useAccessRoles, usePermissions, useRolePermissions, useRoleScopes,
+  BUILTIN_PERMS, accessCheck, useAccessHistory, useAccessMutations, useAccessPreview, useAccessRoles, usePermissions, useRolePermissions, useRoleScopes,
   useStaffOverrides, useStaffRoles, type AccessCheck, type AccessRole, type Effect, type Permission, type Scope,
 } from "../../lib/access";
 
@@ -22,12 +22,20 @@ export const NEEDS: Record<string, string[]> = {
   "faults.close": ["faults.view"], "faults.reopen": ["faults.view"], "maintenance.perform": ["equipment.view", "maintenance.view", "photos.upload"],
   "maintenance.view": ["equipment.view"], "audits.perform": ["equipment.view", "audits.view", "photos.upload"], "audits.approve": ["audits.view"],
   "photos.upload": ["photos.view"], "photos.view": ["equipment.view"],
+  "labels.print": ["equipment.view"],   // the label screen starts with choosing a visible branch
+  "reports.performance": ["team.view"],
 };
 type PermMap = Record<string, Effect>;
 const withNeeds = (m: PermMap, code: string): PermMap => {
   const out = { ...m, [code]: "allow" as Effect };
   for (const n of NEEDS[code] ?? []) if (!out[n]) Object.assign(out, withNeeds(out, n));
   return out;
+};
+
+/** The role's name for the screen: built-in roles are named by the app, the same words as in the users list. */
+const useRoleName = () => {
+  const { t, lang } = useI18n();
+  return (r: { name_ar: string; name_en: string; system_role?: string | null }) => (r.system_role ? t(`role_${r.system_role}` as TKey) : lang === "ar" ? r.name_ar : r.name_en);
 };
 
 /** Settings → Users & access: roles (permissions + scope), what each user gets, and the history of every change. */
@@ -51,13 +59,14 @@ export default function Access() {
 // ── roles ──────────────────────────────────────────────────────────────
 function Roles() {
   const { t, lang, nf } = useI18n();
-  const roles = useAccessRoles(); const rp = useRolePermissions(); const sr = useStaffRoles(); const staff = useStaff(); const perms = usePermissions();
+  const roles = useAccessRoles(); const rp = useRolePermissions(); const sr = useStaffRoles(); const staff = useStaff(); const perms = usePermissions(); const roleName = useRoleName();
   const [edit, setEdit] = useState<AccessRole | "new" | { copy: AccessRole } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const ready = rp.isSuccess;
-  if (roles.isLoading || perms.isLoading) return <Loading />;
-  const err = roles.error ?? perms.error;
-  if (err) return <ErrorBox error={err} onRetry={() => roles.refetch()} />;
+  // a list that failed is an error with a retry, never "no permissions" or "0 members"
+  const lists = [roles, perms, rp, sr, staff];
+  if (!roles.data || !perms.data || lists.some((x) => x.data === undefined && (x.error || x.fetchStatus === "paused"))) return <Loaded of={lists}>{() => null}</Loaded>;
+  const membersReady = sr.isSuccess && staff.isSuccess;
   const nm = (r: { name_ar: string; name_en: string }) => (lang === "ar" ? r.name_ar : r.name_en);
   const members = (r: AccessRole) => (staff.data ?? []).filter((s) => r.system_role ? s.role === r.system_role : (sr.data ?? []).some((x) => x.role_id === r.id && x.staff_id === s.id));
   const permName = new Map((perms.data ?? []).map((p) => [p.code, nm(p)]));
@@ -69,26 +78,26 @@ function Roles() {
         return (
           <article key={r.id} className="card glass" style={{ padding: 14, display: "grid", gap: 6 }} data-testid={`role-${r.code}`}>
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              <b>{nm(r)}</b>
+              <b>{roleName(r)}</b>
               <span className="code">{r.code}</span>
               {r.system_role ? <span className="pill p-info">{t("ac_builtin")}</span> : <span className={`pill ${r.active ? "p-ok" : "p-warn"}`}>{t(r.active ? "active" : "inactive")}</span>}
-              <span className="code" style={{ marginInlineStart: "auto" }}>{nf(m.length)} {t("ac_members")}</span>
+              <span className="code" style={{ marginInlineStart: "auto" }}>{membersReady ? nf(m.length) : "…"} {t("ac_members")}</span>
             </div>
             {r.description && <div className="muted">{r.description}</div>}
             {r.system_role ? <div className="code">{t("ac_builtinHint")}</div> : (
               <div className="chips">
-                {list.length === 0 ? <span className="muted">{t("ac_noPermsRole")}</span> : list.map((x) => (
+                {!ready ? <span className="muted">{t("loading")}</span> : list.length === 0 ? <span className="muted">{t("ac_noPermsRole")}</span> : list.map((x) => (
                   <span key={x.permission} className={`pill ${x.effect === "deny" ? "p-bad" : "p-ok"}`}>{x.effect === "deny" ? "✕ " : ""}{permName.get(x.permission) ?? x.permission}</span>
                 ))}
               </div>
             )}
             <div className="chips">
               {!r.system_role && <button className="chip" disabled={!ready} onClick={() => setEdit(r)} data-testid={`role-edit-${r.code}`}><Icon name="settings" size={14} />{t("edit")}</button>}
-              <button className="chip" disabled={!ready} onClick={() => setEdit({ copy: r })} data-testid={`role-copy-${r.code}`}>{t("ac_duplicate")}</button>
+              {(!r.system_role || !!BUILTIN_PERMS[r.system_role]?.length) && <button className="chip" disabled={!ready} onClick={() => setEdit({ copy: r })} data-testid={`role-copy-${r.code}`}>{t("ac_duplicate")}</button>}
               <button className="chip" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)} data-testid={`role-members-${r.code}`}>{t("ac_members")}</button>
             </div>
             {open === r.id && (
-              !m.length ? <Empty text={t("ac_noMembers")} /> : (
+              !membersReady ? <Loading /> : !m.length ? <Empty text={t("ac_noMembers")} /> : (
                 <div className="rowlist" data-testid="role-member-list">
                   {m.map((s) => <Link key={s.id} className="rowitem" to={`/admin/access?tab=users&staff=${s.id}`}><span>{s.full_name}</span>
                     <span className="code">{t(`role_${s.role}` as TKey)}{s.active ? "" : ` · ${t("inactive")}`}</span></Link>)}
@@ -106,9 +115,9 @@ function Roles() {
 /** The form starts from the role's saved permissions and scope, so it opens only after both have loaded: an empty
     "still loading" state must never become the role's new permissions on save. */
 function RoleEditor({ role, copy, onClose }: { role: AccessRole | null; copy: boolean; onClose: () => void }) {
-  const { t } = useI18n();
-  const rp = useRolePermissions(); const rs = useRoleScopes();
-  const title = role && !copy && !role.system_role ? `${t("edit")} — ${role.name_ar}` : t("ac_newRole");
+  const { t } = useI18n(); const roleName = useRoleName();
+  const rp = useRolePermissions(); const rs = useRoleScopes(); const cat = usePermissions();
+  const title = role && !copy && !role.system_role ? `${t("edit")} — ${roleName(role)}` : t("ac_newRole");
   if (!rp.isSuccess || !rs.isSuccess) return (
     <Modal wide title={title} onClose={onClose}>
       {rp.error || rs.error ? <ErrorBox error={rp.error ?? rs.error} onRetry={() => { rp.refetch(); rs.refetch(); }} /> : <div data-testid="role-loading"><Loading /></div>}
@@ -116,12 +125,15 @@ function RoleEditor({ role, copy, onClose }: { role: AccessRole | null; copy: bo
   );
   const mine = (x: { role_id: string }) => !!role && !role.system_role && x.role_id === role.id;
   return <RoleForm role={role} copy={copy} onClose={onClose}
-    initialPerms={Object.fromEntries(rp.data.filter(mine).map((x) => [x.permission, x.effect]))}
+    // a built-in role's permissions are fixed in the system, not rows of role_permissions: a copy starts from that list
+    initialPerms={copy && role?.system_role
+      ? Object.fromEntries((BUILTIN_PERMS[role.system_role] ?? []).filter((c) => cat.data?.find((p) => p.code === c)?.grantable !== false).map((c) => [c, "allow" as Effect]))
+      : Object.fromEntries(rp.data.filter(mine).map((x) => [x.permission, x.effect]))}
     initialScopes={rs.data.filter(mine).map(({ kind, value, effect }) => ({ kind, value, effect }))} />;
 }
 
 function RoleForm({ role, copy, onClose, initialPerms, initialScopes }: { role: AccessRole | null; copy: boolean; onClose: () => void; initialPerms: PermMap; initialScopes: Scope[] }) {
-  const { t } = useI18n();
+  const { t } = useI18n(); const roleName = useRoleName();
   const { saveRole } = useAccessMutations();
   const toast = useToast(); const err = useErrorToast();
   const editing = !!role && !copy && !role.system_role;
@@ -133,16 +145,18 @@ function RoleForm({ role, copy, onClose, initialPerms, initialScopes }: { role: 
   const [perms, setPerms] = useState<PermMap>(initialPerms);
   const [scopes, setScopes] = useState<Scope[]>(initialScopes);
   const [reason, setReason] = useState("");
+  // what this form was opened with: the database refuses the save when somebody else changed the role since
+  const [base] = useState(() => ({ updated_at: role?.updated_at ?? "", permissions: Object.entries(initialPerms).map(([c, effect]) => ({ code: c, effect })), scopes: initialScopes }));
   const codeOk = /^[a-z][a-z0-9_]{1,39}$/.test(code);
   const save = async () => {
     try {
       await saveRole.mutateAsync({ id: editing ? role!.id : undefined, code, name_ar: nameAr.trim(), name_en: nameEn.trim(), description: desc.trim(), active,
-        permissions: Object.entries(perms).map(([c, effect]) => ({ code: c, effect })), scopes, reason: reason.trim() });
+        permissions: Object.entries(perms).map(([c, effect]) => ({ code: c, effect })), scopes, reason: reason.trim(), base: editing ? base : undefined });
       toast(t("saved"), "ok"); onClose();
     } catch (e) { err(e); }
   };
   return (
-    <Modal wide title={editing ? `${t("edit")} — ${role!.name_ar}` : t("ac_newRole")} onClose={onClose}
+    <Modal wide title={editing ? `${t("edit")} — ${roleName(role!)}` : t("ac_newRole")} onClose={onClose}
       footer={<><button className="btn" onClick={onClose}>{t("cancel")}</button>
         <button className="btn pri" disabled={saveRole.isPending || !codeOk || !nameAr.trim() || !nameEn.trim() || reason.trim().length < 3} onClick={save} data-testid="role-save">{t("save")}</button></>}>
       <div style={{ display: "grid", gap: 12 }}>
@@ -157,6 +171,7 @@ function RoleForm({ role, copy, onClose, initialPerms, initialScopes }: { role: 
           </Field>
         </div>
         <Field label={t("ac_description")} hint={t("optional")}><textarea className="input" maxLength={500} value={desc} onChange={(e) => setDesc(e.target.value)} /></Field>
+        {copy && role?.system_role && <div className="banner info" data-testid="role-copy-hint">{t("ac_copyHint")}</div>}
         <h3 style={{ margin: 0 }}>{t("ac_permissions")}</h3>
         <PermMatrix value={perms} onChange={setPerms} />
         <h3 style={{ margin: 0 }}>{t("ac_scope")}</h3>
@@ -169,7 +184,7 @@ function RoleForm({ role, copy, onClose, initialPerms, initialScopes }: { role: 
 }
 
 /** One row per permission: — / allow / deny. Permissions not open yet are shown, disabled. */
-function PermMatrix({ value, onChange, testId = "perm" }: { value: PermMap; onChange: (m: PermMap) => void; testId?: string }) {
+function PermMatrix({ value, onChange, testId = "perm", notes, onNotes }: { value: PermMap; onChange: (m: PermMap) => void; testId?: string; notes?: Record<string, string>; onNotes?: (n: Record<string, string>) => void }) {
   const { t, lang } = useI18n(); const perms = usePermissions();
   const groups = useMemo(() => {
     const m = new Map<string, Permission[]>();
@@ -180,7 +195,7 @@ function PermMatrix({ value, onChange, testId = "perm" }: { value: PermMap; onCh
     if (e === "allow") return onChange(withNeeds(value, code));
     const next = { ...value }; if (e) next[code] = e; else delete next[code]; onChange(next);
   };
-  if (perms.isLoading) return <Loading />;
+  if (!perms.data) return <Loaded of={[perms]}>{() => null}</Loaded>;
   return (
     <div style={{ display: "grid", gap: 10 }} data-testid={`${testId}-matrix`}>
       {groups.map(([cat, list]) => (
@@ -198,6 +213,8 @@ function PermMatrix({ value, onChange, testId = "perm" }: { value: PermMap; onCh
                     onClick={() => set(p.code, e)} data-testid={`${testId}-${p.code}-${e ?? "none"}`}>{e === null ? "—" : t(e === "allow" ? "ac_allow" : "ac_deny")}</button>
                 ))}
               </div>
+              {onNotes && value[p.code] && <input className="input perm-note" maxLength={300} placeholder={`${t("ac_note")} (${t("optional")})`} aria-label={`${t("ac_note")}: ${lang === "ar" ? p.name_ar : p.name_en}`}
+                value={notes?.[p.code] ?? ""} onChange={(e) => onNotes({ ...notes, [p.code]: e.target.value })} data-testid={`${testId}-${p.code}-note`} />}
             </div>
           ))}
         </section>
@@ -228,7 +245,7 @@ function ScopeEditor({ value, onChange, modes, testId }: { value: Scope[]; onCha
     "dept|*", ...deptList.map((d) => `dept|${d.code}`), "zone|*", ...zoneList.map((z) => `zone|${z.id}`),
     ...types.map((n) => `type|${n.code}`), ...value.filter((s) => s.kind === "store" || s.kind === "asset").map((s) => `${s.kind}|${s.value}`),
     ...(modes ? ["mode|assigned_only", "mode|own_only"] : []),
-    ...((teams.data ?? []).length ? ["team|*", ...(teams.data ?? []).map((x) => `team|${x.id}`)] : []),
+    ...((teams.data ?? []).length ? ["team|*", ...(teams.data ?? []).filter((x) => x.active).map((x) => `team|${x.id}`)] : []),
   ]);
   const hidden = value.filter((s) => !shown.has(`${s.kind}|${s.value}`));
   const chip = (kind: Scope["kind"], v: string, label: string, denyable = true) => {
@@ -313,14 +330,16 @@ function Users({ staffId, onPick }: { staffId: string | null; onPick: (id: strin
   const { t } = useI18n(); const staff = useStaff();
   const [q, setQ] = useState("");
   if (staff.isLoading) return <Loading />;
-  if (staff.error) return <ErrorBox error={staff.error} />;
-  const list = (staff.data ?? []).filter((s) => s.role !== "admin" && (!q || s.full_name.toLowerCase().includes(q.toLowerCase())));
+  if (!staff.data) return <ErrorBox error={staff.error ?? new Error("Failed to fetch")} onRetry={() => staff.refetch()} />;
+  const ql = q.trim().toLowerCase();
+  // the chosen user stays in the list, so the box never shows "—" while their page is open
+  const list = staff.data.filter((s) => s.id === staffId || (s.role !== "admin" && (!ql || [s.full_name, s.legacy_code, s.username].some((v) => (v ?? "").toLowerCase().includes(ql)))));
   const cur = (staff.data ?? []).find((s) => s.id === staffId);
   return (
     <div className="grid" style={{ gap: 12 }}>
       <Field label={t("ac_pickUser")}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <input className="input" style={{ maxWidth: 240 }} placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="input" style={{ maxWidth: 240 }} placeholder={t("search")} aria-label={t("search")} value={q} onChange={(e) => setQ(e.target.value)} />
           <select className="input" style={{ maxWidth: 320 }} value={staffId ?? ""} onChange={(e) => e.target.value && onPick(e.target.value)} data-testid="user-pick">
             <option value="">—</option>
             {list.map((s) => <option key={s.id} value={s.id}>{s.full_name} · {t(`role_${s.role}` as TKey)}{s.active ? "" : ` (${t("inactive")})`}</option>)}
@@ -339,7 +358,7 @@ function UserAccess({ staffId, name, role }: { staffId: string; name: string; ro
   const [edit, setEdit] = useState(false);
   if (roles.isLoading || sr.isLoading || ov.isLoading) return <Loading />;
   const e = roles.error ?? sr.error ?? ov.error;
-  if (e) return <ErrorBox error={e} />;
+  if (e || !roles.data || !sr.data || !ov.data) return <ErrorBox error={e ?? new Error("Failed to fetch")} onRetry={() => { roles.refetch(); sr.refetch(); ov.refetch(); }} />;
   const custom = (roles.data ?? []).filter((r) => !r.system_role);
   const mine = (sr.data ?? []).filter((x) => x.staff_id === staffId).map((x) => x.role_id);
   return (
@@ -347,11 +366,11 @@ function UserAccess({ staffId, name, role }: { staffId: string; name: string; ro
       <section className="card glass" style={{ padding: 14, display: "grid", gap: 6 }}>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <b>{name}</b><span className="pill p-info">{t(`role_${role}` as TKey)}</span>
-          <button className="btn" style={{ marginInlineStart: "auto" }} onClick={() => setEdit(true)} data-testid="user-edit"><Icon name="key" size={16} />{t("ac_editAccess")}</button>
+          {role !== "admin" && <button className="btn" style={{ marginInlineStart: "auto" }} onClick={() => setEdit(true)} data-testid="user-edit"><Icon name="key" size={16} />{t("ac_editAccess")}</button>}
         </div>
-        <div className="code">{role === "custom" ? t("ac_customHint") : t("ac_builtinUserHint")}</div>
-        <div className="chips">{mine.length ? mine.map((id) => { const r = custom.find((x) => x.id === id); return r ? <span key={id} className={`pill ${r.active ? "p-ok" : "p-warn"}`}>{lang === "ar" ? r.name_ar : r.name_en}</span> : null; })
-          : <span className="muted">{t("ac_noRoles")}</span>}</div>
+        <div className="code">{role === "admin" ? t("ac_adminHint") : role === "custom" ? t("ac_customHint") : t("ac_builtinUserHint")}</div>
+        {role !== "admin" && <div className="chips">{mine.length ? mine.map((id) => { const r = custom.find((x) => x.id === id); return r ? <span key={id} className={`pill ${r.active ? "p-ok" : "p-warn"}`}>{lang === "ar" ? r.name_ar : r.name_en}</span> : null; })
+          : <span className="muted">{t("ac_noRoles")}</span>}</div>}
       </section>
       <Preview staffId={staffId} />
       <Check staffId={staffId} />
@@ -369,6 +388,7 @@ function UserEditor({ staffId, name, roles, mine, overrides, saving, onClose, on
   const { t, lang } = useI18n(); const perms = usePermissions();
   const [sel, setSel] = useState<string[]>(mine);
   const [pm, setPm] = useState<PermMap>(() => Object.fromEntries(overrides.permissions.map((x) => [x.permission, x.effect])));
+  const [notes, setNotes] = useState<Record<string, string>>(() => Object.fromEntries(overrides.permissions.map((x) => [x.permission, x.note ?? ""])));
   // the scope of each individual ALLOW, kept per permission exactly as saved; "same scope for all" only when they are equal
   const [grants, setGrants] = useState<Record<string, Scope[]>>(() => {
     const m: Record<string, Scope[]> = {};
@@ -379,6 +399,8 @@ function UserEditor({ staffId, name, roles, mine, overrides, saving, onClose, on
   const [shared, setShared] = useState(() => new Set(Object.values(grants).map(key)).size <= 1);
   const [limits, setLimits] = useState<Scope[]>(() => overrides.scopes.filter((s) => !s.permission).map(({ kind, value, effect }) => ({ kind, value, effect })));
   const [reason, setReason] = useState("");
+  const [base] = useState(() => ({ roles: mine, permissions: overrides.permissions.map((x) => ({ code: x.permission, effect: x.effect })),
+    scopes: overrides.scopes.map(({ kind, value, effect, permission }) => ({ kind, value, effect, permission })) }));   // see RoleForm
   const scoped = new Set((perms.data ?? []).filter((p) => p.scoped).map((p) => p.code));
   const allowed = Object.entries(pm).filter(([c, e]) => e === "allow" && scoped.has(c)).map(([c]) => c);
   const firstScope = grants[allowed.find((c) => grants[c]?.length) ?? ""] ?? [];
@@ -387,8 +409,8 @@ function UserEditor({ staffId, name, roles, mine, overrides, saving, onClose, on
   const permName = (c: string) => { const p = (perms.data ?? []).find((x) => x.code === c); return p ? (lang === "ar" ? p.name_ar : p.name_en) : c; };
   const save = () => onSave({
     staff_id: staffId, roles: sel, reason: reason.trim(),
-    permissions: Object.entries(pm).map(([code, effect]) => ({ code, effect })),
-    scopes: [...limits.map((s) => ({ ...s, permission: null })), ...allowed.flatMap((c) => scopeOf(c).map((s) => ({ ...s, permission: c })))],
+    permissions: Object.entries(pm).map(([code, effect]) => ({ code, effect, ...(notes[code]?.trim() ? { note: notes[code].trim() } : {}) })),
+    scopes: [...limits.map((s) => ({ ...s, permission: null })), ...allowed.flatMap((c) => scopeOf(c).map((s) => ({ ...s, permission: c })))], base,
   });
   return (
     <Modal wide title={`${t("ac_editAccess")} — ${name}`} onClose={onClose}
@@ -406,7 +428,7 @@ function UserEditor({ staffId, name, roles, mine, overrides, saving, onClose, on
         </Field>
         <h3 style={{ margin: 0 }}>{t("ac_overrides")}</h3>
         <p className="code" style={{ margin: 0 }}>{t("ac_overridesHint")}</p>
-        <PermMatrix value={pm} onChange={setPm} testId="user-perm" />
+        <PermMatrix value={pm} onChange={setPm} testId="user-perm" notes={notes} onNotes={setNotes} />
         {allowed.length > 0 && <>
           <h3 style={{ margin: 0 }}>{t("ac_grantScope")}</h3>
           <label className="check"><input type="checkbox" checked={shared} onChange={(e) => { if (e.target.checked) setShared_(firstScope); setShared(e.target.checked); }}
@@ -432,20 +454,20 @@ function UserEditor({ staffId, name, roles, mine, overrides, saving, onClose, on
 function Preview({ staffId }: { staffId: string }) {
   const { t, lang } = useI18n(); const p = useAccessPreview(staffId);
   if (p.isLoading) return <Loading />;
-  if (p.error) return <ErrorBox error={p.error} />;
+  if (p.error) return <ErrorBox error={p.error} onRetry={() => p.refetch()} />;
   const nm = (x: { name_ar: string; name_en: string }) => (lang === "ar" ? x.name_ar : x.name_en);
   return (
     <section className="card glass" style={{ padding: 14 }}>
       <h3 style={{ marginTop: 0 }}>{t("ac_preview")}</h3>
       {(p.data?.limits ?? []).length > 0 && <div className="banner info">{t("ac_limits")}: {p.data!.limits.map((s) => `${s.effect === "deny" ? "✕ " : ""}${t(`ac_k_${s.kind}` as TKey)} ${s.value}`).join(" · ")}</div>}
-      <div className="table-wrap"><table className="table" data-testid="access-preview">
+      <div className="tw"><table className="t cards" data-testid="access-preview">
         <thead><tr><th>{t("ac_permission")}</th><th>{t("ac_result")}</th><th>{t("ac_why")}</th></tr></thead>
         <tbody>
           {(p.data?.permissions ?? []).map((x) => (
             <tr key={x.code} data-code={x.code} data-effective={x.effective}>
               <td>{nm(x)}<br /><span className="code">{x.code}</span></td>
               <td><span className={`pill ${x.effective === "allow" ? "p-ok" : x.effective === "deny" ? "p-bad" : ""}`}>{t(`ac_eff_${x.effective}` as TKey)}</span></td>
-              <td className="code">{[
+              <td className="code wide">{[
                 x.builtin && t("ac_fromBuiltin"),
                 ...x.roles.map((r) => `${r.effect === "deny" ? t("ac_deniedBy") : t("ac_fromRole")} ${nm(r)}${r.active ? "" : ` (${t("inactive")})`}`),
                 x.user && `${t(x.user.effect === "deny" ? "ac_userDeny" : "ac_userAllow")}${x.user.note ? ` — ${x.user.note}` : ""}`,
@@ -480,7 +502,7 @@ function Check({ staffId }: { staffId: string }) {
         <button className="btn" onClick={run} data-testid="check-run">{t("ac_checkRun")}</button>
       </div>
       {res && <div className={`banner ${res.allowed ? "ok" : res.allowed === false ? "bad" : "info"}`} data-testid="check-result">
-        {t(res.allowed ? "ac_yes" : res.allowed === false ? "ac_no" : "ac_depends")} — {t(`ac_r_${res.reason}` as TKey)}{res.role ? `: ${res.reason === "builtin" ? t(`role_${res.role}` as TKey) : res.role}` : ""}</div>}
+        {t(res.allowed ? "ac_yes" : res.allowed === false ? "ac_no" : "ac_depends")} — {t(`ac_r_${res.reason}` as TKey)}{res.role ? `: ${res.reason === "builtin" ? t(`role_${res.role}` as TKey) : (lang === "en" && res.role_en) || res.role}` : ""}</div>}
     </section>
   );
 }
@@ -494,17 +516,17 @@ function History() {
   const summary = (d: Record<string, unknown> | null) => Object.entries(d ?? {}).filter(([k]) => !["reason", "id", "created_at", "created_by"].includes(k))
     .map(([k, v]) => `${k}: ${typeof v === "object" && v && "from" in (v as object) ? `${JSON.stringify((v as { from: unknown }).from)} → ${JSON.stringify((v as { to: unknown }).to)}` : JSON.stringify(v)}`).join(" · ");
   return (
-    <div className="table-wrap"><table className="table" data-testid="access-history">
+    <div className="card glass" style={{ padding: "6px 16px" }}><div className="tw"><table className="t cards" data-testid="access-history">
       <thead><tr><th>{t("ac_when")}</th><th>{t("ac_by")}</th><th>{t("ac_change")}</th><th>{t("ac_reason")}</th></tr></thead>
       <tbody>
         {h.data.map((r) => (
           <tr key={r.id}>
             <td className="code">{df(r.at, true)}</td><td>{r.actor}</td>
-            <td><b>{t(`ac_ent_${r.entity}` as TKey)}</b> · {t(`ac_act_${r.action}` as TKey)}<br /><span className="code" style={{ wordBreak: "break-word" }}>{summary(r.detail)}</span></td>
-            <td>{String(r.detail?.reason ?? "—")}</td>
+            <td className="wide"><b>{t(`ac_ent_${r.entity}` as TKey)}</b> · {t(`ac_act_${r.action}` as TKey)}<br /><span className="code" style={{ overflowWrap: "anywhere" }}>{summary(r.detail)}</span></td>
+            <td className="wide">{String(r.detail?.reason ?? "—")}</td>
           </tr>
         ))}
       </tbody>
-    </table></div>
+    </table></div></div>
   );
 }

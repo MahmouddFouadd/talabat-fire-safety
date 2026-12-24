@@ -31,13 +31,14 @@ const MSG: Record<string, [string, string]> = {
   DIGITAL_PHOTO_REQUIRED: ["صورة الديجيتال مطلوبة.", "The digital reading photo is required."],
   CLEANING_PHOTOS_REQUIRED: ["مطلوب صورتين للصيانة والنظافة.", "Two maintenance/cleaning photos are required."],
   PHOTO_REQUIRED: ["لازم صورة واحدة على الأقل.", "At least one photo is required."],
-  TOO_MANY_PHOTOS: ["أقصى عدد 4 صور.", "At most 4 photos."],
+  TOO_MANY_PHOTOS: ["عدد الصور أكتر من المسموح. شيل صورة وحاول تاني.", "Too many photos. Remove one and try again."],
   DESCRIPTION_REQUIRED: ["اكتب المشكلة.", "Describe the problem."],
   DESCRIPTION_TOO_LONG: ["الكلام طويل أوي (أقصى 2000 حرف).", "Text too long (max 2000 characters)."],
   NOTE_REQUIRED: ["اكتب الملاحظة.", "Enter a note."],
   FAULT_NOT_FOUND: ["البلاغ مش موجود أو مش من صلاحياتك.", "Fault not found or not in your scope."],
   INVALID_PHOTO: ["الصورة مش تابعة للمعدة دي.", "The photo does not belong to this unit."],
   PHOTO_NOT_UPLOADED: ["الصورة مترفعتش. حاول تاني.", "A photo did not upload. Try again."],
+  PHOTO_UNREADABLE: ["فيه صورة مش قادرين نفتحها، فمترفعتش. شيلها وصوّرها تاني أو اختار صورة غيرها.", "One photo cannot be opened, so it was not uploaded. Remove it, then take it again or choose another one."],
   CLIENT_ID_REQUIRED: ["حصلت مشكلة في الطلب. حاول تاني.", "Request error. Try again."],
   REMARKS_REQUIRED: ["الملاحظات مطلوبة لكل معدة فيها مشكلة.", "Remarks are required for every item with an issue."],
   RESOLUTION_NOTES_REQUIRED: ["اكتب تفاصيل الحل.", "Enter the resolution details."],
@@ -84,7 +85,7 @@ const MSG: Record<string, [string, string]> = {
   INVALID_CATEGORY: ["القسم مش صحيح.", "Invalid section."],
   AUDIT_NOT_FOUND: ["الفحص مش موجود أو مش من صلاحياتك.", "Audit not found or not in your scope."],
   AUDIT_LOCKED: ["الفحص اتبعت بالفعل ومينفعش يتعدّل. لو محتاج تعديل، المراجع يرجّعه لك.", "This audit was already sent and cannot be edited. The reviewer can return it to you."],
-  TEMPLATE_NOT_FOUND: ["قالب الفحص مش موجود أو موقوف.", "Audit template not found or switched off."],
+  TEMPLATE_NOT_FOUND: ["القالب ده مش موجود أو موقوف. حدّث الصفحة واختار قالب تاني.", "This template does not exist or is switched off. Refresh and choose another one."],
   TEMPLATE_NOT_APPLICABLE: ["قالب الفحص ده مش لنوع المعدة دي. اختار قالب تاني.", "This template is not for this kind of unit. Choose another one."],
   TEMPLATE_ITEMS_REQUIRED: ["القالب لازم يكون فيه بند واحد على الأقل.", "A template needs at least one item."],
   TEMPLATE_TYPE_MISMATCH: ["أنواع المعدات المختارة مش من نفس القسم.", "The chosen unit types are not of the template's section."],
@@ -119,6 +120,10 @@ const MSG: Record<string, [string, string]> = {
   LINK_FAILED: ["اتعمل الحساب بس مقدرناش نربطه بالموظف. حاول تاني.", "The login could not be linked to the staff member. Try again."],
   RESET_FAILED: ["مقدرناش نغيّر كلمة المرور.", "Could not reset the password."],
   NO_LOGIN: ["المستخدم ده معندوش حساب دخول.", "This user has no login."],
+  ACCESS_CHANGED: ["حد تاني غيّر البيانات دي وانت فاتح الشاشة، فمحفظناش عشان شغله ميضيعش. اقفل النافذة وافتحها تاني وكرّر تعديلك.", "Someone else changed this while you had it open. Nothing was saved, so their work is not lost. Close this window, open it again and repeat your change."],
+  SETTING_CHANGED: ["حد تاني غيّر نفس الإعداد وانت فاتح الشاشة. محفظناش حاجة. راجع القيمة الجديدة وعدّل تاني لو محتاج.", "Someone else changed the same setting while you had this open. Nothing was saved. Check the new value, then edit again if needed."],
+  ZONE_IN_USE: ["الزون دي مكتوبة في صلاحيات ناس أو أدوار. شيلها من الصلاحيات الأول وبعدين امسحها:", "This zone is used in access rules. Remove it from these roles or users first, then delete it:"],
+  DEFAULT_TEMPLATE_REQUIRED: ["لازم يفضل فيه قالب افتراضي. اختار قالب تاني كافتراضي وده هيتشال لوحده.", "One template must stay the default. Make another template the default and this one stops being it."],
   STAFF_NOT_FOUND: ["الموظف مش موجود.", "Staff member not found."],
   INVALID_STAFF_ID: ["الموظف مش موجود.", "Staff member not found."],
   UPDATE_FAILED: ["مقدرناش نحفظ التغيير.", "Could not save the change."],
@@ -141,23 +146,48 @@ const MSG: Record<string, [string, string]> = {
   ALREADY_MEMBER: ["الشخص ده عضو في الفريق بالفعل.", "This person is already in the team."],
   NOT_MEMBER: ["الشخص ده مش عضو في الفريق.", "This person is not in the team."],
   ASSIGNEE_NOT_ELIGIBLE: ["الشخص ده مينفعش يستلم العطل ده.", "This person cannot receive this fault."],
+  TYPE_MAX_BELOW_UNITS: ["فيه وحدة مسجّلة برقم أكبر من الرقم ده. الحد لازم يبقى على الأقل زي أكبر رقم مسجّل.", "A registered unit has a higher number. The limit must be at least the highest registered number."],
+  INVALID_INPUT: ["فيه بيانات ناقصة أو مش صحيحة. راجعها وحاول تاني.", "Some data is missing or not valid. Check it and try again."],
+  INVALID_JSON: ["الطلب وصل للسيرفر ناقص. حاول تاني.", "The request reached the server incomplete. Try again."],
+  NOT_FOUND: ["ده مش موجود. ممكن يكون اتمسح من جهاز تاني. حدّث الصفحة.", "This no longer exists. It may have been deleted on another device. Refresh the page."],
+  ISSUE_NOT_FOUND: ["العطل مش موجود أو مش من صلاحياتك.", "Issue not found or not in your scope."],
+  DEPARTMENT_NOT_FOUND: ["القسم مش موجود. ممكن يكون اتمسح. حدّث الصفحة.", "Department not found. It may have been deleted. Refresh the page."],
+  INVALID_ACTION: ["العملية دي مش معروفة. حدّث التطبيق وحاول تاني.", "This action is not known. Update the app and try again."],
+  UNKNOWN_ACTION: ["العملية دي مش معروفة. حدّث التطبيق وحاول تاني.", "This action is not known. Update the app and try again."],
+  METHOD_NOT_ALLOWED: ["الطلب ده مش مسموح. حدّث التطبيق وحاول تاني.", "This request is not allowed. Update the app and try again."],
+  DETAIL_TOO_LARGE: ["التفاصيل أكبر من اللي السجل يقدر يحفظه. قلّل الاختيارات وحاول تاني.", "The details are too long for the log. Choose less and try again."],
+  HISTORY_IS_APPEND_ONLY: ["السجل ده مينفعش يتعدّل أو يتمسح.", "This record cannot be changed or deleted."],
+  AUTH_USER_NOT_FOUND: ["حساب الدخول مش موجود. لازم يتعمل الأول.", "The login account does not exist. Create it first."],
+  ALREADY_BOOTSTRAPPED: ["مدير النظام الأول متسجّل بالفعل.", "The first administrator is already set up."],
+  LOCKED: ["الدخول اتقفل شوية بعد محاولات غلط كتير. استنى وحاول تاني.", "Sign-in is paused after too many wrong attempts. Wait and try again."],
+  BAD: ["بيانات الدخول مش صحيحة.", "The sign-in details are not correct."],
+  // answers of the sign-in service when a password is changed
+  same_password: ["كلمة المرور الجديدة لازم تكون غير القديمة.", "The new password must be different from the old one."],
+  weak_password: ["كلمة المرور دي سهلة. اختار واحدة أصعب.", "This password is too easy. Choose a stronger one."],
+  over_request_rate_limit: ["محاولات كتير. استنى شوية وحاول تاني.", "Too many tries. Wait a little and try again."],
+  PASSWORD_TOO_LONG: ["كلمة المرور أقصاها 72 حرف.", "A password can have 72 characters at most."],
 };
 
 export function errorCode(e: unknown): string {
   const anyE = e as { message?: string; code?: string; context?: { error?: string } } | null;
   const msg = anyE?.message ?? "";
   if (/Failed to fetch|NetworkError|Load failed|aborted|AbortError|timed? ?out/i.test(msg) || (e as { name?: string } | null)?.name === "AbortError") return "NETWORK";
-  const key = Object.keys(MSG).find((k) => msg.startsWith(k));
-  if (key) return key;
+  // the server raises CODE or CODE:detail; the whole code must match, not only its beginning
+  const key = /^[A-Z0-9_]+/.exec(msg)?.[0];
+  if (key && MSG[key]) return key;
   if (anyE?.code && MSG[anyE.code]) return anyE.code;
   return msg || "UNKNOWN";
 }
 
+const isTimeout = (e: unknown) => { const x = e as { name?: string; message?: string } | null; return /abort|timed? ?out/i.test(`${x?.name ?? ""} ${x?.message ?? ""}`); };
+
 export function errorText(e: unknown, lang: Lang): string {
   const code = errorCode(e);
+  // our own time limit stopped the request: there is a connection, but it is too slow. The code stays NETWORK, screens rely on it.
+  if (code === "NETWORK" && isTimeout(e)) return lang === "ar" ? "الشبكة بطيئة والطلب ما خلصش. حاول تاني من مكان الشبكة فيه أحسن." : "The network is slow and the request did not finish. Try again where the connection is better.";
   const m = MSG[code];
   const detail = (e as { detail?: string } | null)?.detail;
-  if (m) return m[lang === "ar" ? 0 : 1] + (detail && /_FAILED$/.test(code) ? ` (${detail})` : "");
+  if (m) return m[lang === "ar" ? 0 : 1] + (detail && /_FAILED$/.test(code) ? ` (${detail})` : "") + (code === "ZONE_IN_USE" ? ` ${(e as Error).message.slice(13)}` : "");
   // show the code so an unexpected failure can be reported instead of guessed at
   const ref = code && code !== "UNKNOWN" ? ` (${code.slice(0, 60)})` : "";
   return (lang === "ar" ? "حصل خطأ. حاول تاني." : "Something went wrong. Try again.") + ref;

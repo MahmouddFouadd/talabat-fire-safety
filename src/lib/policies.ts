@@ -54,11 +54,26 @@ export const useMyTeam = (enabled = true) => useQuery({
   enabled, queryKey: ["my-team"], queryFn: () => q<{ staff_id: string; full_name: string; role: string; active: boolean; zones: string[] }[]>(supabase.rpc("my_team")),
 });
 
-/** Change history of one type's maintenance plan (audit log rows, newest first; admins only by RLS). */
-export interface PlanHistoryRow { id: number; at: string; action: string; actor_staff: string | null; detail: Record<string, unknown> | null }
+/** Change history of one type's maintenance plan (audit log rows, newest first). Before migration 42 only an admin can read it. */
+export interface PlanHistoryRow { id: number; at: string; action: string; actor_staff?: string | null; actor_name?: string | null; detail: Record<string, unknown> | null }
+const missing = (e: { code?: string } | null) => ["PGRST202", "42883"].includes(e?.code ?? "");
+/** The types whose plan this person may change; null = every type (before migration 42 the database refuses on save) */
+export const useMyPlanTypes = () => useQuery({
+  queryKey: ["my-plan-types"],
+  queryFn: async () => {
+    const { data, error } = await supabase.rpc("my_plan_types");
+    if (error) { if (missing(error)) return null; throw error; }
+    return data as string[];
+  },
+});
 export const usePlanHistory = (type: string, on: boolean) => useQuery({
   enabled: on, queryKey: ["plan-history", type],
-  queryFn: () => q<PlanHistoryRow[]>(supabase.from("audit_logs").select("id, at, action, actor_staff, detail").eq("entity", "maintenance_plans").eq("entity_id", type).order("at", { ascending: false }).limit(30)),
+  queryFn: async () => {
+    const { data, error } = await supabase.rpc("maintenance_plan_history", { p_type: type });
+    if (!error) return data as PlanHistoryRow[];
+    if (!missing(error)) throw error;
+    return q<PlanHistoryRow[]>(supabase.from("audit_logs").select("id, at, action, actor_staff, detail").eq("entity", "maintenance_plans").eq("entity_id", type).order("at", { ascending: false }).limit(30));
+  },
 });
 
 /** The next date on or after `from` that falls on `weekday` (0 = Sunday … 6 = Saturday), as YYYY-MM-DD. */

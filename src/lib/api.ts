@@ -19,14 +19,12 @@ export const useStores = () => useQuery({ queryKey: ["stores"], queryFn: () => q
 // every row: a list cut at 1000 rows would show the missing quantities as 0
 export const useStoreEquipment = () => useQuery({ queryKey: ["store-equipment"], queryFn: () => fetchAll<StoreEquipment>((a, z) => supabase.from("store_equipment").select("*").order("store_code").range(a, z)) });
 export const useStoreItems = () => useQuery({ queryKey: ["store-items"], queryFn: () => fetchAll<StoreItem>((a, z) => supabase.from("store_items").select("store_code,type_code,qty").order("store_code").order("type_code").range(a, z)) });
-export const useInspectionItems = (ids: string[]) => useQuery({
-  enabled: ids.length > 0, queryKey: ["inspection-items", ids.join(",")],
-  queryFn: async () => {
-    const out: InspectionItem[] = [];
-    for (let i = 0; i < ids.length; i += 150) out.push(...await q<InspectionItem[]>(supabase.from("inspection_items").select("*").in("inspection_id", ids.slice(i, i + 150))));
-    return out;
-  },
-});
+export async function fetchInspectionItems(ids: string[]) {
+  const out: InspectionItem[] = [];
+  for (let i = 0; i < ids.length; i += 100) out.push(...await fetchAll<InspectionItem>((a, z) => supabase.from("inspection_items").select("*").in("inspection_id", ids.slice(i, i + 100)).order("inspection_id").order("type_code").range(a, z)));
+  return out;
+}
+export const useInspectionItems = (ids: string[]) => useQuery({ enabled: ids.length > 0, queryKey: ["inspection-items", ids.join(",")], queryFn: () => fetchInspectionItems(ids) });
 /** Reads every row (PostgREST returns at most 1000 rows per request, so a plain .limit(50000) is silently cut). */
 export async function fetchAll<T>(build: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>, pageSize = 1000, max = 200_000): Promise<T[]> {
   const out: T[] = [];
@@ -37,9 +35,10 @@ export async function fetchAll<T>(build: (from: number, to: number) => PromiseLi
   }
   return out;
 }
-/** Writes an audit row for actions that happen only in the browser (exports). Admin-only on the server. */
+/** Writes an audit row for actions that happen only in the browser (exports). Admin-only on the server.
+    Throws when the row was not written: call it before the download, so no export leaves without a trace. */
 export async function logEvent(action: "export_csv" | "export_backup", detail: Record<string, unknown>) {
-  await supabase.rpc("log_event", { p_action: action, p_detail: detail });
+  await rpc("log_event", { p_action: action, p_detail: detail });
 }
 export async function rpc<T = unknown>(fn: string, args: Record<string, unknown>) { const { data, error } = await supabase.rpc(fn, args); if (error) throw error; return data as T; }
 export const useEquipmentTypes = () => useQuery({ queryKey: ["equipment-types"], queryFn: () => q<EquipmentType[]>(supabase.from("equipment_types").select("*").order("sort").order("code")) });
@@ -50,12 +49,12 @@ export const useSettings = () => useQuery({
 export const usePublicSettings = () => useQuery({ queryKey: ["public-settings"], queryFn: () => q<Record<string, string>>(supabase.rpc("public_settings")), staleTime: 3_600_000 });
 export const useDashboard = (zone: string | null, enabled = true) => useQuery({ enabled, queryKey: ["dashboard", zone], queryFn: () => q<Dashboard>(supabase.rpc("dashboard_summary", { p_zone: zone })) });
 
-export interface InspectionFilter { page: number; store?: string; tech?: string; zone?: string; status?: string; from?: string; to?: string; }
+export interface InspectionFilter { page: number; store?: string; /** "1": store is the full code, not a part of one */ exact?: string; tech?: string; zone?: string; status?: string; from?: string; to?: string; }
 export const useInspections = (f: InspectionFilter) => useQuery({
   queryKey: ["inspections", f], placeholderData: keepPreviousData,
   queryFn: async () => {
     let b = supabase.from("inspections").select("*", { count: "exact" }).order("submitted_at", { ascending: false }).range(f.page * PAGE, f.page * PAGE + PAGE - 1);
-    if (f.store) b = b.ilike("store_code", `%${f.store}%`);
+    if (f.store) b = f.exact ? b.eq("store_code", f.store) : b.ilike("store_code", `%${f.store}%`);
     if (f.tech) b = b.eq("tech_id", f.tech);
     if (f.zone) b = b.eq("zone_snapshot", f.zone);
     if (f.status) b = b.eq("overall_status", f.status);
@@ -72,7 +71,7 @@ export const useLatestPerStore = () => useQuery({
   queryFn: async () => {
     // latest inspection per store (≤ 1 per store per week → at most stores × weeks rows in the window)
     const since = new Date(Date.now() - 120 * 864e5).toISOString().slice(0, 10);
-    const rows = await q<Inspection[]>(supabase.from("inspections").select("*").gte("inspection_date", since).order("submitted_at", { ascending: false }).limit(2000));
+    const rows = await fetchAll<Inspection>((a, z) => supabase.from("inspections").select("*").gte("inspection_date", since).order("submitted_at", { ascending: false }).order("id").range(a, z));
     const seen = new Map<string, Inspection>();
     rows.forEach((r) => { if (!seen.has(r.store_code)) seen.set(r.store_code, r); });
     return [...seen.values()];
@@ -86,6 +85,7 @@ export const useIssues = (f: IssueFilter) => useQuery({
     let b = supabase.from("issues").select("*, stores!inner(name, zone_id)", { count: "exact" })
       .order("status").order("priority").order("created_at", { ascending: false }).range(f.page * PAGE, f.page * PAGE + PAGE - 1);
     if (f.status === "active") b = b.not("status", "in", "(resolved,closed)");
+    else if (f.status === "done") b = b.in("status", ["resolved", "closed"]);
     else if (f.status) b = b.eq("status", f.status);
     if (f.priority) b = b.eq("priority", f.priority);
     if (f.zone) b = b.eq("stores.zone_id", f.zone);
@@ -102,12 +102,14 @@ export const useIssueEvents = (id: string | null) => useQuery({
     supabase.from("issue_events").select("*").eq("issue_id", id!).order("at")),
 });
 
-export const useAudit = (page: number, entity: string, actor = "") => useQuery({
-  queryKey: ["audit", page, entity, actor], placeholderData: keepPreviousData,
+export const useAudit = (page: number, entity: string, actor = "", store = "") => useQuery({
+  queryKey: ["audit", page, entity, actor, store], placeholderData: keepPreviousData,
   queryFn: async () => {
     let b = supabase.from("audit_logs").select("*", { count: "exact" }).order("at", { ascending: false }).range(page * 50, page * 50 + 49);
     if (entity) b = b.eq("entity", entity);
     if (actor) b = b.eq("actor_staff", actor);
+    // before migration 41 the branch was kept in entity_id
+    if (store) b = b.or(`store_code.eq.${store},entity_id.eq.${store}`);
     const { data, error, count } = await b;
     if (error) throw error;
     return { rows: data as AuditRow[], count: count ?? 0 };

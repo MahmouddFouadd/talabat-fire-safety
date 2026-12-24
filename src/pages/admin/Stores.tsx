@@ -10,6 +10,7 @@ import { errorCode } from "../../lib/errors";
 import { Icon } from "../../components/icons";
 import type { Store, StoreStatus } from "../../lib/types";
 import { BUILT, badQty, changesOf, readQty, rebase, savedQty, setQty, type QtyEdits } from "../../lib/quantities";
+import { fill } from "../../lib/fill";
 import { StoreActiveDialog } from "./MaintenanceSettings";
 
 const schema = z.object({
@@ -26,16 +27,18 @@ export default function Stores() {
   const status = useStoreStatus(); const stores = useStores(); const zones = useZones(); const staff = useStaff(); const eq = useStoreEquipment();
   const [edit, setEdit] = useState<Store | "new" | null>(null);
   const { node } = useConfirm();
-  const q = sp.get("q") ?? ""; const zf = sp.get("zone") ?? ""; const sf = sp.get("status") ?? ""; const flagged = sp.get("flagged") === "1"; const showInactive = sp.get("inactive") === "1";
+  const q = sp.get("q") ?? ""; const zf = sp.get("zone") ?? ""; const sf = sp.get("status") ?? ""; const tf = sp.get("tech") ?? ""; const flagged = sp.get("flagged") === "1"; const showInactive = sp.get("inactive") === "1";
   const setParam = (k: string, v: string) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n, { replace: true }); };
 
-  const techName = (id: string | null) => staff.data?.find((s) => s.id === id)?.full_name ?? t("unassigned");
+  // "no technician" only when the branch really has none; a list that did not load is not "none"
+  const tech = (id: string | null) => staff.data?.find((s) => s.id === id);
+  const techName = (id: string | null) => (id ? tech(id)?.full_name ?? "—" : t("unassigned"));
   const zoneName = (id: string | null) => { if (!id) return t("noZone"); const z = zones.data?.find((x) => x.id === id); return z ? (lang === "ar" ? z.name_ar : z.name_en) : "—"; };
 
   const rows = useMemo(() => (status.data ?? []).filter((s) =>
-    (showInactive || s.active) && (!zf || (zf === "none" ? !s.zone_id : s.zone_id === zf)) && (!flagged || s.flagged) &&
-    (!sf || s.status === sf || (sf === "pending" && s.status === "never")) &&
-    (!q || `${s.name} ${s.store_code}`.toLowerCase().includes(q.toLowerCase()))), [status.data, q, zf, sf, flagged, showInactive]);
+    (showInactive || s.active) && (!zf || (zf === "none" ? !s.zone_id : s.zone_id === zf)) && (!flagged || s.flagged) && (!tf || (tf === "none" ? !s.assigned_tech_id : s.assigned_tech_id === tf)) &&
+    (!sf || s.status === sf || (sf === "pending" && s.status === "never") || (sf === "done" && (s.status === "ok" || s.status === "issues"))) &&
+    (!q || `${s.name} ${s.store_code}`.toLowerCase().includes(q.toLowerCase()))), [status.data, q, zf, sf, tf, flagged, showInactive]);
 
   // switching a branch on or off shows what it affects and asks for a reason (admin_set_store_active, audit-logged)
   const [activeFor, setActiveFor] = useState<Store | null>(null);
@@ -43,10 +46,11 @@ export default function Stores() {
     setActiveFor(s);
   }
 
-  function exportCsv() {
+  const toastErr = useErrorToast();
+  async function exportCsv() {
+    try { await logEvent("export_csv", { table: "stores", rows: rows.length }); } catch (e) { return toastErr(e); }   // no export without a trace
     download("stores.csv", toCsv([[t("code"), t("name"), t("zone"), t("tech"), t("status"), t("lastInspection"), t("openIssues")],
       ...rows.map((s) => [s.store_code, s.name, zoneName(s.zone_id), techName(s.assigned_tech_id), t(`st_${s.status}` as TKey), s.last_date ?? "", s.open_issues])]));
-    void logEvent("export_csv", { table: "stores", rows: rows.length });
   }
 
   const loading = status.isLoading || stores.isLoading || zones.isLoading || staff.isLoading;
@@ -59,15 +63,20 @@ export default function Stores() {
           <option value="none">{t("noZone")}</option>
         </select>
         <select className="input" value={sf} onChange={(e) => setParam("status", e.target.value)} aria-label={t("status")}>
-          <option value="">{t("all")}</option>{(["ok", "issues", "pending", "overdue", "never"] as StoreStatus[]).map((k) => <option key={k} value={k}>{t(`st_${k}` as TKey)}</option>)}
+          <option value="">{t("all")}</option><option value="done">{t("sh_done")}</option>{(["ok", "issues", "pending", "overdue", "never"] as StoreStatus[]).map((k) => <option key={k} value={k}>{t(`st_${k}` as TKey)}</option>)}
+        </select>
+        <select className="input" value={tf} onChange={(e) => setParam("tech", e.target.value)} aria-label={t("tech")} data-testid="stores-tech-filter">
+          <option value="">{t("org_allTechs")}</option>
+          {staff.data?.filter((s) => s.id === tf || status.data?.some((x) => x.assigned_tech_id === s.id)).map((s) => <option key={s.id} value={s.id}>{s.full_name}{s.active ? "" : ` (${t("inactive")})`}</option>)}
+          <option value="none">{t("unassigned")}</option>
         </select>
         <label className="check"><input type="checkbox" checked={flagged} onChange={(e) => setParam("flagged", e.target.checked ? "1" : "")} />{t("flaggedOnly")}</label>
-        <label className="check"><input type="checkbox" checked={showInactive} onChange={(e) => setParam("inactive", e.target.checked ? "1" : "")} />{t("inactive")}</label>
+        <label className="check"><input type="checkbox" checked={showInactive} onChange={(e) => setParam("inactive", e.target.checked ? "1" : "")} />{t("org_showInactive")}</label>
       </div>
       {loading ? <Loading /> : status.error ? <ErrorBox error={status.error} onRetry={() => status.refetch()} /> : rows.length === 0 ? <Empty /> : (
         <div className="card glass" style={{ padding: "6px 16px" }}>
           <div className="tw">
-            <table className="t cards">
+            <table className="t cards fit act-end">
               <thead><tr><th>{t("store")}</th><th>{t("zone")}</th><th>{t("tech")}</th><th>{t("lastInspection")}</th><th>{t("openIssues")}</th><th>{t("status")}</th><th /></tr></thead>
               <tbody>
                 {rows.map((s) => {
@@ -76,9 +85,9 @@ export default function Stores() {
                     <tr key={s.store_code} className="click" onClick={() => full && setEdit(full)}>
                       <td><b>{s.name}</b> {s.flagged && <span className="pill p-warn">{t("flagged")}</span>} {!s.active && <span className="pill p-none">{t("inactive")}</span>}
                         <div className="code num">{s.store_code}{!s.has_base && <span style={{ color: "var(--alarm)" }}> · {t("noBase")}</span>}
-                          {" · "}<Link to={`/admin/branch/${s.store_code}`} onClick={(e) => e.stopPropagation()} data-testid={`branch-link-${s.store_code}`}>{t("details")}</Link></div></td>
+                          {" · "}{full && <><button type="button" className="linklike" onClick={(e) => { e.stopPropagation(); setEdit(full); }} aria-label={`${t("edit")} ${s.name}`} data-testid={`store-edit-${s.store_code}`}>{t("edit")}</button>{" · "}</>}<Link to={`/admin/branch/${s.store_code}`} onClick={(e) => e.stopPropagation()} data-testid={`branch-link-${s.store_code}`}>{t("details")}</Link></div></td>
                       <td className="mh">{zoneName(s.zone_id)}</td>
-                      <td className="mh">{techName(s.assigned_tech_id)}</td>
+                      <td className="mh">{techName(s.assigned_tech_id)} {tech(s.assigned_tech_id)?.active === false && <span className="pill p-warn">{t("inactive")}</span>}</td>
                       <td className="mh num">{df(s.last_date)}</td>
                       <td className="mh num">{s.open_issues ? nf(s.open_issues) : "—"}</td>
                       <td><StatusPill s={s.status} /></td>
@@ -120,8 +129,12 @@ function StoreForm({ store, eq, onClose }: { store: Store | null; eq: ReturnType
     const qtyVal = (k: string) => row[k]?.to ?? saved(store?.store_code ?? "", k) ?? 0;
     const [errs, setErrs] = useState<Record<string, string>>({});
     const techs = (staff.data ?? []).filter((s) => s.active && s.role === "technician");
+    // the technician saved on the branch stays visible when they are inactive or got another role: saving keeps them
+    const kept = store?.assigned_tech_id && !techs.some((s) => s.id === store.assigned_tech_id) ? store.assigned_tech_id : null;
+    const keptStaff = staff.data?.find((s) => s.id === kept);
+    const keptLabel = keptStaff ? `${keptStaff.full_name} (${t(keptStaff.active ? `role_${keptStaff.role}` as TKey : "inactive")})` : "—";
 
-    function submit() {
+    async function submit() {
       const parsed = schema.safeParse({ ...f, zone_id: f.zone_id || null, assigned_tech_id: f.assigned_tech_id || null, notes: f.notes || null });
       const e: Record<string, string> = {};
       if (!parsed.success) parsed.error.issues.forEach((i) => (e[String(i.path[0])] = t(i.path[0] === "store_code" && f.store_code.trim() ? "codeFormat" : "required")));
@@ -133,6 +146,8 @@ function StoreForm({ store, eq, onClose }: { store: Store | null; eq: ReturnType
       // a first registration states all four quantities; after that only the changed ones
       const changes = !showQty ? [] : store && base ? changesOf(edits).map((c) => ({ ...c, store_code: code }))
         : BUILT.map(([k]) => ({ store_code: code, type_code: k as string, from: null, to: qtyVal(k) }));
+      const zeroed = changes.filter((c) => c.to === 0 && (c.from ?? 0) > 0);
+      if (zeroed.length && !(await confirmBox.ask(`${t("qtyZeroConfirm")} ${zeroed.map((c) => `${t(`eq_${c.type_code}` as TKey)} (${nf(c.from ?? 0)})`).join("، ")}`, true))) return;
       save.mutate({ isNew: !store, store: { ...parsed.data, flagged: f.flagged }, changes }, {
         onSuccess: () => { toast(t("saved"), "ok"); onClose(); },
         // someone else changed a quantity: keep what was typed, on top of the numbers saved now, and show both
@@ -148,13 +163,13 @@ function StoreForm({ store, eq, onClose }: { store: Store | null; eq: ReturnType
     return (
       <Modal title={store ? `${t("editStore")} — ${store.store_code}` : t("addStore")} onClose={onClose} wide
         footer={<>
-          {store && <button className="btn danger" style={{ marginInlineEnd: "auto" }} onClick={async () => { if (await confirmBox.ask(`${t("deleteConfirm")} ${store.name} (${store.store_code})؟`, true)) del(false); }}>{t("delete")}</button>}
+          {store && <button className="btn danger" style={{ marginInlineEnd: "auto" }} onClick={async () => { if (await confirmBox.ask(fill(t("org_deleteStore"), { name: store.name, code: store.store_code }), true)) del(false); }}>{t("delete")}</button>}
           <button className="btn" onClick={onClose}>{t("cancel")}</button><button className="btn pri" disabled={save.isPending} onClick={submit}>{t("save")}</button></>}>
         {confirmBox.node}
         <fieldset className="plain" disabled={save.isPending}>
         {delStep && store && (
           <div className="banner bad" style={{ flexDirection: "column", alignItems: "stretch" }}>
-            <span>{t("deleteForce")} ({delStep.inspections} / {delStep.issues})</span>
+            <span>{fill(t("org_deleteForce"), { inspections: nf(delStep.inspections), issues: nf(delStep.issues) })}</span>
             <input className="input" dir="ltr" placeholder={store.store_code} value={typed} onChange={(e) => setTyped(e.target.value)} aria-label={t("typeToConfirm")} />
             <button className="btn danger" disabled={typed.trim() !== store.store_code} onClick={() => del(true)}>{t("delete")}</button>
           </div>
@@ -170,8 +185,8 @@ function StoreForm({ store, eq, onClose }: { store: Store | null; eq: ReturnType
             </select>
           </Field>
           <Field label={t("assignedTech")}>
-            <select className="input" value={f.assigned_tech_id} onChange={(e) => setF({ ...f, assigned_tech_id: e.target.value })}>
-              <option value="">{t("unassigned")}</option>{techs.map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}
+            <select className="input" data-testid="store-tech" value={f.assigned_tech_id} onChange={(e) => setF({ ...f, assigned_tech_id: e.target.value })}>
+              <option value="">{t("unassigned")}</option>{kept && <option value={kept}>{keptLabel}</option>}{techs.map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}
             </select>
           </Field>
         </div>

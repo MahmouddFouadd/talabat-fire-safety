@@ -34,6 +34,20 @@ export interface AuditEvent { id: number; audit_id: string; action: string; from
 export const templateFits = (t: AuditTemplate, category: AssetCategory, type: AssetType) =>
   t.active && (!t.discipline || t.discipline === category) && (!t.type_codes || t.type_codes.length === 0 || t.type_codes.includes(type));
 
+/** What was typed as a reading, in the digits the server reads: ٢٥٫٥ / ۲۵,۵ → 25.5 */
+export const readingText = (v: string) => v.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (c) => String((c.charCodeAt(0) & 0xf) % 10))
+  .replace(/\u066C/g, "").replace(/[,\u060C\u066B]/g, ".").replace(/\u2212/g, "-");
+
+/** The search box as a PostgREST "or" filter over the list's columns; null = nothing to search. Characters with a meaning in the filter are dropped. */
+export function auditSearch(text: string): string | null {
+  const s = text.replace(/["\\%*]/g, " ").trim();
+  return s ? ["audit_code", "asset_label", "store_code", "template_name_ar", "template_name_en", "performer_name"].map((c) => `${c}.ilike."*${s}*"`).join(",") : null;
+}
+
+/** A photo "only on a problem" needs an answer that can be a problem; for a text or a choice the server treats it as optional. */
+export const canFail = (a: AnswerType) => a === "pass_fail" || a === "number";
+export const photoRuleFor = (a: AnswerType, p: PhotoRule): PhotoRule => (p === "on_fail" && !canFail(a) ? "optional" : p);
+
 /** Is an answer a problem? pass_fail = fail; number outside the item's limits. Mirrors the server. */
 export function isFail(it: Pick<SnapItem, "answer" | "min" | "max">, value: string | null | undefined): boolean {
   const v = (value ?? "").trim();

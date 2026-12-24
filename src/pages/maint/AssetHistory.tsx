@@ -2,17 +2,18 @@ import { useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { TypeName } from "../../components/TypeName";
 import { Shell } from "../../components/Shell";
-import { Empty, ErrorBox, Field, Loading, Modal, useErrorToast, useToast } from "../../components/ui";
+import { Empty, ErrorBox, Field, Loaded, Loading, Modal, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
-import { PhotoStrip } from "../../components/Photos";
+import { PhotoStrip, RepairPhotos } from "../../components/Photos";
 import { useAuth } from "../../lib/auth";
-import { useCan } from "../../lib/access";
+import { notDenied, useCan } from "../../lib/access";
 import { useStores } from "../../lib/api";
 import { useAssetTransfers, useTransferAsset } from "../../lib/transfers";
 import { useAssetHistory } from "../../lib/maint";
 import { isMissing, useAssetOverview, useAssetTimeline, type Overview, type TimelineEntry, type TimelineFilter } from "../../lib/history";
 import { useDeptInfo } from "../../lib/filters";
 import { useI18n, type TKey } from "../../lib/i18n";
+import { useServerText } from "../../lib/useServerText";
 import { FaultStatusPill, useWhen } from "./Faults";
 import type { DueStatus } from "../../lib/types";
 import { useChecklistAudits } from "../../lib/audits";
@@ -25,19 +26,19 @@ export function DuePill({ s }: { s: DueStatus }) {
 }
 
 /** Move a unit to another branch: same id (QR keeps working), whole history kept; reason required. */
-function MoveDialog({ assetId, from, onClose }: { assetId: string; from: string; onClose: () => void }) {
+function MoveDialog({ assetId, from, onClose, onMoved }: { assetId: string; from: string; onClose: () => void; onMoved: () => void }) {
   const { t } = useI18n(); const stores = useStores(); const mv = useTransferAsset(); const toast = useToast(); const toastErr = useErrorToast();
   const [to, setTo] = useState(""); const [num, setNum] = useState(""); const [reason, setReason] = useState("");
   const ok = !!to && reason.trim().length >= 3 && (num === "" || Number(num) >= 1);
   const save = async () => {
-    try { const r = await mv.mutateAsync({ asset_id: assetId, to_store: to, number: num ? Number(num) : null, reason: reason.trim() }); toast(`${t("mv_done")}: ${r.label} · ${r.store_code}`, "ok"); onClose(); }
+    try { const r = await mv.mutateAsync({ asset_id: assetId, to_store: to, number: num ? Number(num) : null, reason: reason.trim() }); toast(`${t("mv_done")}: ${r.label} · ${r.store_code}`, "ok"); onMoved(); onClose(); }
     catch (e) { toastErr(e); }
   };
   return (
     <Modal title={t("mv_title")} onClose={onClose} footer={<>
       <button className="btn" onClick={onClose}>{t("cancel")}</button>
       <button className="btn pri" disabled={!ok || mv.isPending} onClick={save} data-testid="move-save">{t("mv_move")}</button></>}>
-      <p className="code" style={{ marginTop: 0 }}>{t("mv_keeps")}</p>
+      <p className="code" style={{ marginTop: 0 }}>{t("mv_keeps")} {t("mnt_reprintHint")}</p>
       <Field label={t("mv_to")}>
         <select className="input" value={to} onChange={(e) => setTo(e.target.value)} data-testid="move-to">
           <option value="">{t("chooseBranch")}</option>
@@ -50,24 +51,32 @@ function MoveDialog({ assetId, from, onClose }: { assetId: string; from: string;
   );
 }
 
+/** After a move: the printed branch code / number may be old. The link shows to who may print labels. */
+function ReprintNote({ store }: { store: string }) {
+  const { t } = useI18n(); const can = useCan();
+  return (
+    <div className="banner warn" role="status" data-testid="reprint-note"><span>{t("mnt_reprint")}</span>
+      {can("labels.print") && <Link className="btn" to={`/admin/labels?store=${encodeURIComponent(store)}`}><Icon name="qr" size={16} />{t("mnt_printLabel")}</Link>}</div>
+  );
+}
+
 /** Permanent record of one unit as one block (before migration 38): every fault, every repair / maintenance, with analytics. */
 function LegacyAssetHistory() {
   const { id } = useParams();
   const { t, nf, lang, df } = useI18n();
   const { staff } = useAuth(); const dinfo = useDeptInfo(); const can = useCan();
   const h = useAssetHistory(id); const moves = useAssetTransfers(id);
-  const [moving, setMoving] = useState(false);
+  const [moving, setMoving] = useState(false); const [moved, setMoved] = useState(false);
   const checks = useChecklistAudits({ asset: id ?? null });
   const when = useWhen();
   const title = t("unitHistory");
-  if (h.isLoading) return <Shell title={title}><Loading /></Shell>;
-  if (h.error || !h.data) return <Shell title={title}><ErrorBox error={h.error ?? new Error("ASSET_NOT_FOUND")} onRetry={() => h.refetch()} /></Shell>;
+  if (!h.data) return <Shell title={title}><Loaded of={[h]}>{() => null}</Loaded></Shell>;
   const { asset: a, store, stats: s, faults, maintenance, technicians, audits, due } = h.data;
   // the admin, or the built-in technician of the unit's department (Settings → Departments)
   const mine = staff?.role === "admin" || (!!staff?.role && dinfo.by(a.category)?.builtin_role === staff.role);
   // a role the admin built works through its permissions; the server checks the unit is in its scope
-  const canAuditUnit = a.active && (mine || (staff?.role === "custom" && can("audits.perform")));
-  const canService = a.active && (mine || (staff?.role === "custom" && can("maintenance.perform")));
+  const canAuditUnit = a.active && (mine ? notDenied(staff?.role, can, "audits.perform") : staff?.role === "custom" && can("audits.perform"));
+  const canService = a.active && (mine ? notDenied(staff?.role, can, "maintenance.perform") : staff?.role === "custom" && can("maintenance.perform"));
   const check = dinfo.check(a.category);
   const num = (v: number | null, suffix: string) => (v === null || v === undefined ? "—" : `${nf(Number(v))} ${suffix}`);
   const repairsOf = (fid: string) => maintenance.filter((m) => m.fault_id === fid);
@@ -75,14 +84,15 @@ function LegacyAssetHistory() {
   return (
     <Shell title={`${a.label} · ${store?.name ?? a.store_code}`}
       actions={<>
-        {staff?.role === "branch_manager" && a.active && <Link className="btn pri" to={`/faults/new?asset=${a.id}`}><Icon name="bell" size={16} />{t("reportFault")}</Link>}
+        {staff?.role !== "admin" && can("faults.report") && a.active && <Link className="btn pri" to={`/faults/new?store=${encodeURIComponent(a.store_code)}&asset=${a.id}`} data-testid="report-unit"><Icon name="bell" size={16} />{t("reportFault")}</Link>}
         {canAuditUnit && <Link className="btn" to={`/audits/new?asset=${a.id}`} data-testid="start-audit"><Icon name="inspections" size={16} />{t("startAudit")}</Link>}
-        {(check === "periodic" ? canService : check !== "none" && canAuditUnit) && <Link className="btn pri" to={`/service/${a.id}`} data-testid="do-service"><Icon name="wrench" size={16} />{t(check === "periodic" ? "doPeriodic" : "doAudit")}</Link>}
+        {(check === "periodic" ? canService : check !== "none" && canAuditUnit) && <Link className="btn pri" to={`/service/${a.id}`} data-testid="do-service"><Icon name="wrench" size={16} />{t(check === "periodic" ? "doPeriodic" : "mnt_weekly")}</Link>}
         {canService && check === "both" && <Link className="btn" to={`/service/${a.id}?mode=periodic`} data-testid="do-periodic"><Icon name="wrench" size={16} />{t("doPeriodic")}</Link>}
         {/* the server decides (equipment.edit where the unit is and where it goes); the button only shows to who may try */}
-        {moves.data?.available && a.active && can("equipment.edit") && <button className="btn" onClick={() => setMoving(true)} data-testid="move-unit"><Icon name="stores" size={16} />{t("mv_move")}</button>}
+        {moves.data?.available && can("equipment.edit") && <button className="btn" onClick={() => setMoving(true)} data-testid="move-unit"><Icon name="stores" size={16} />{t("mv_move")}</button>}
       </>}>
-      {moving && <MoveDialog assetId={a.id} from={a.store_code} onClose={() => setMoving(false)} />}
+      {moving && <MoveDialog assetId={a.id} from={a.store_code} onClose={() => setMoving(false)} onMoved={() => setMoved(true)} />}
+      {moved && <ReprintNote store={a.store_code} />}
       <div className="grid" style={{ maxWidth: 900 }}>
         <section className="card glass" style={{ padding: 16, display: "grid", gap: 6 }}>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -221,7 +231,7 @@ const EMPTY: Partial<Record<TimelineFilter, TKey>> = { all: "h_emptyAll", faults
 
 /** One record of the timeline. Faults open their own page (every comment, photo and repair, and the actions there). */
 function Entry({ e, unitStore }: { e: TimelineEntry; unitStore: string }) {
-  const { t, lang, nf } = useI18n(); const when = useWhen();
+  const { t, lang, nf } = useI18n(); const when = useWhen(); const txt = useServerText();
   const branch = (code: string) => code !== unitStore ? <span className="code num"> · {t("h_atBranch")} {code}</span> : null;
   const row = (label: TKey, v: ReactNode) => v ? <div className="code"><span className="muted">{t(label)}:</span> {v}</div> : null;
   if (e.kind === "fault") {
@@ -233,7 +243,7 @@ function Entry({ e, unitStore }: { e: TimelineEntry; unitStore: string }) {
           {f.recurring && <span className="pill p-warn" title={f.gap_days !== null ? `${t("h_gap")} ${nf(f.gap_days)} ${t("days")}` : undefined}>{t("h_recurringTag")}</span>}
           <span className="code">{when(f.reported_at)}</span>{branch(f.store_code)}
         </div>
-        <div style={{ whiteSpace: "pre-wrap" }}>{f.description}</div>
+        <div style={{ whiteSpace: "pre-wrap" }}>{txt.event(f.description)}</div>
         {row("reportedBy", f.reporter)}
         {row("h_assigned", f.assigned_to && <>{f.assigned_to}{f.assigned_at ? ` · ${when(f.assigned_at)}` : ""}</>)}
         {row("h_assignedBy", f.assigned_by)}
@@ -246,7 +256,7 @@ function Entry({ e, unitStore }: { e: TimelineEntry; unitStore: string }) {
             <ol className="tl">
               {f.events.map((ev, i) => (
                 <li key={i}><span className="code">{when(ev.at)} · {ev.actor} · {t(`h_ev_${ev.kind}` as TKey) || ev.kind}</span>
-                  {ev.to && <> <FaultStatusPill s={ev.to} /></>}{ev.note && <div style={{ whiteSpace: "pre-wrap" }}>{ev.note}</div>}</li>
+                  {ev.to && <> <FaultStatusPill s={ev.to} /></>}{ev.note && <div style={{ whiteSpace: "pre-wrap" }}>{txt.event(ev.note)}</div>}</li>
               ))}
             </ol>
           </details>
@@ -255,7 +265,7 @@ function Entry({ e, unitStore }: { e: TimelineEntry; unitStore: string }) {
           <div key={m.id} className="banner info" style={{ margin: "6px 0 0", display: "block" }}>
             <b><Icon name="wrench" size={14} /> {t("repairBy")} {m.by}</b> · <span className="code">{when(m.at)}</span>
             <div style={{ whiteSpace: "pre-wrap" }}>{m.notes}</div>
-            <PhotoStrip paths={m.photos} label={t("repairPhotos")} />
+            <RepairPhotos photos={m.photos} before={m.before} />
           </div>
         ))}
         {f.status === "resolved" && <div className="code">{t("resolvedAt")}: {when(f.resolved_at)}{f.resolved_by ? ` · ${f.resolved_by}` : ""} — {f.resolution_notes}</div>}
@@ -269,7 +279,7 @@ function Entry({ e, unitStore }: { e: TimelineEntry; unitStore: string }) {
       <li className="t-resolved" data-kind="maintenance">
         <b>{t(m.kind === "periodic" ? "periodicMaint" : "addRepair")}</b> · <span className="code">{when(m.at)} · {m.by}</span>{branch(m.store_code)}
         {m.notes && <div style={{ whiteSpace: "pre-wrap" }}>{m.notes}</div>}
-        <PhotoStrip paths={m.photos} label={t("repairPhotos")} />
+        <RepairPhotos photos={m.photos} before={m.before} />
       </li>
     );
   }
@@ -278,7 +288,7 @@ function Entry({ e, unitStore }: { e: TimelineEntry; unitStore: string }) {
     return (
       <li className={x.condition === "ok" ? "t-resolved" : "t-open"} data-kind="audit">
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <b>{t("h_weeklyAudit")}</b><span className={`pill ${x.condition === "ok" ? "p-ok" : "p-bad"}`}>{t(x.condition === "ok" ? "condOk" : "condProblem")}</span>
+          <b>{t("mnt_weekly")}</b><span className={`pill ${x.condition === "ok" ? "p-ok" : "p-bad"}`}>{t(x.condition === "ok" ? "condOk" : "condProblem")}</span>
           <span className="code">{when(x.at)} · {x.by}</span>{branch(x.store_code)}
         </div>
         {x.notes && <div style={{ whiteSpace: "pre-wrap" }}>{x.notes}</div>}
@@ -323,18 +333,17 @@ function UnitHistory({ id, o }: { id: string; o: ReturnType<typeof useAssetOverv
   const { t, nf, lang, df } = useI18n();
   const { staff } = useAuth(); const dinfo = useDeptInfo(); const can = useCan();
   const moves = useAssetTransfers(id);
-  const [moving, setMoving] = useState(false);
+  const [moving, setMoving] = useState(false); const [moved, setMoved] = useState(false);
   const [f, setF] = useState<TimelineFilter>("all");
   const tl = useAssetTimeline(id, f, !!o.data);
   const when = useWhen();
   const title = t("unitHistory");
-  if (o.isLoading) return <Shell title={title}><Loading /></Shell>;
-  if (o.error || !o.data) return <Shell title={title}><ErrorBox error={o.error ?? new Error("ASSET_NOT_FOUND")} onRetry={() => o.refetch()} /></Shell>;
+  if (!o.data) return <Shell title={title}><Loaded of={[o]}>{() => null}</Loaded></Shell>;
   const { asset: a, store, stats: s, technicians, due } = o.data;
   const mine = staff?.role === "admin" || (!!staff?.role && dinfo.by(a.category)?.builtin_role === staff.role);
   // a role the admin built works through its permissions; the server checks the unit is in its scope
-  const canAuditUnit = a.active && (mine || (staff?.role === "custom" && can("audits.perform")));
-  const canService = a.active && (mine || (staff?.role === "custom" && can("maintenance.perform")));
+  const canAuditUnit = a.active && (mine ? notDenied(staff?.role, can, "audits.perform") : staff?.role === "custom" && can("audits.perform"));
+  const canService = a.active && (mine ? notDenied(staff?.role, can, "maintenance.perform") : staff?.role === "custom" && can("maintenance.perform"));
   const check = dinfo.check(a.category);
   const num = (v: number | null, suffix: string) => (v === null || v === undefined ? "—" : `${nf(Number(v))} ${suffix}`);
   const entries = tl.data?.pages.flatMap((p) => p.entries) ?? [];
@@ -343,13 +352,14 @@ function UnitHistory({ id, o }: { id: string; o: ReturnType<typeof useAssetOverv
   return (
     <Shell title={`${a.label} · ${store?.name ?? a.store_code}`}
       actions={<>
-        {staff?.role === "branch_manager" && a.active && <Link className="btn pri" to={`/faults/new?asset=${a.id}`}><Icon name="bell" size={16} />{t("reportFault")}</Link>}
+        {staff?.role !== "admin" && can("faults.report") && a.active && <Link className="btn pri" to={`/faults/new?store=${encodeURIComponent(a.store_code)}&asset=${a.id}`} data-testid="report-unit"><Icon name="bell" size={16} />{t("reportFault")}</Link>}
         {canAuditUnit && <Link className="btn" to={`/audits/new?asset=${a.id}`} data-testid="start-audit"><Icon name="inspections" size={16} />{t("startAudit")}</Link>}
-        {(check === "periodic" ? canService : check !== "none" && canAuditUnit) && <Link className="btn pri" to={`/service/${a.id}`} data-testid="do-service"><Icon name="wrench" size={16} />{t(check === "periodic" ? "doPeriodic" : "doAudit")}</Link>}
+        {(check === "periodic" ? canService : check !== "none" && canAuditUnit) && <Link className="btn pri" to={`/service/${a.id}`} data-testid="do-service"><Icon name="wrench" size={16} />{t(check === "periodic" ? "doPeriodic" : "mnt_weekly")}</Link>}
         {canService && check === "both" && <Link className="btn" to={`/service/${a.id}?mode=periodic`} data-testid="do-periodic"><Icon name="wrench" size={16} />{t("doPeriodic")}</Link>}
-        {moves.data?.available && a.active && can("equipment.edit") && <button className="btn" onClick={() => setMoving(true)} data-testid="move-unit"><Icon name="stores" size={16} />{t("mv_move")}</button>}
+        {moves.data?.available && can("equipment.edit") && <button className="btn" onClick={() => setMoving(true)} data-testid="move-unit"><Icon name="stores" size={16} />{t("mv_move")}</button>}
       </>}>
-      {moving && <MoveDialog assetId={a.id} from={a.store_code} onClose={() => setMoving(false)} />}
+      {moving && <MoveDialog assetId={a.id} from={a.store_code} onClose={() => setMoving(false)} onMoved={() => setMoved(true)} />}
+      {moved && <ReprintNote store={a.store_code} />}
       <div className="grid" style={{ maxWidth: 900 }}>
         <section className="card glass" style={{ padding: 16, display: "grid", gap: 6 }} data-testid="history-head">
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -391,7 +401,7 @@ function UnitHistory({ id, o }: { id: string; o: ReturnType<typeof useAssetOverv
               </button>
             ))}
           </div>
-          {tl.isLoading ? <Loading /> : tl.error ? <ErrorBox error={tl.error} onRetry={() => tl.refetch()} />
+          {!tl.data ? <Loaded of={[tl]}>{() => null}</Loaded>
             : entries.length === 0 ? <Empty text={t(EMPTY[f] ?? "h_emptyFilter")} />
             : (
               <>

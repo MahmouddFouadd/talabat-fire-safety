@@ -94,6 +94,9 @@ test("quantities grid: someone else changed the number — nothing saved, both n
   await tap(save(page));
   await expect(page.getByTestId("qty-moved")).toContainText("DS5"); await expect(cell(page, "DS5", "p6")).toHaveValue("7");
   await page.unroute(/rpc\/save_store_quantities/);
+  // the error message stays, but it never covers the page's buttons, even scrolled to the very top
+  const msg = page.locator(".toast.bad"); await expect(msg).toBeVisible(); await page.evaluate(() => scrollTo(0, 0));
+  await expect.poll(async () => { const m = await msg.boundingBox(); const b = await save(page).boundingBox(); return !!m && !!b && b.y >= m.y + m.height; }).toBe(true);
   await tap(save(page)); await expect(page.locator(".toast.ok")).toBeVisible();
   expect(sent("save_store_quantities")).toEqual([{ p_changes: [{ store_code: "DS5", type_code: "p6", from: 9, to: 7 }] }]);
 });

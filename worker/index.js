@@ -23,6 +23,21 @@ const plain = (status, text) => new Response(text, {
   headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
 });
 
+const esc = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/** /u/ address that is not a unit: still a 404, with a page the person can read and a way into the app. */
+const notFoundPage = (base) => new Response(`<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>الكود ده مش صحيح · Invalid QR code</title>
+<style>:root{color-scheme:light dark}body{font-family:system-ui,sans-serif;margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;box-sizing:border-box;text-align:center;line-height:1.6}main{max-width:420px}h1{font-size:22px;margin:0 0 8px}a{display:inline-block;margin:18px 0;padding:12px 22px;border-radius:12px;background:#c2410c;color:#fff;text-decoration:none;font-weight:700}</style></head>
+<body><main><h1>الكود ده مش صحيح</h1><p>الرابط مش بتاع معدة مسجّلة. امسح الكود تاني، أو افتح التطبيق ودوّر على المعدة.</p>
+<div lang="en" dir="ltr"><h1>This code is not valid</h1><p>The link does not belong to a registered unit. Scan the code again, or open the app and search for the unit.</p></div>
+<a href="${esc(`${base}/`)}">افتح التطبيق · Open the app</a></main></body></html>
+`, {
+  status: 404,
+  headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" },
+});
+
 /** The app's address without a trailing slash: APP_URL when it is a safe address, else this origin. */
 function appBase(url, appUrl) {
   if (appUrl) {
@@ -52,7 +67,7 @@ export default {
       if (OLD_ENTRY.test(url.pathname)) return new Response(rescueScript(appBase(url, env.APP_URL)), {
         headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
       const to = resolveUnit(url, env.APP_URL);
-      if (!to) return plain(404, "Not found");
+      if (!to) return notFoundPage(appBase(url, env.APP_URL));
       return new Response(null, { status: 302, headers: { Location: to, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
     }
     const res = await env.ASSETS.fetch(request);

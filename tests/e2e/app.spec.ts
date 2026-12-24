@@ -62,6 +62,7 @@ test("technician sees only own stores and can complete an inspection", async ({ 
   await expect(page.getByText("أعطال هتتفتح تلقائياً")).toBeVisible();
   await noHorizontalOverflow(page);
   await page.getByRole("button", { name: "إرسال الفحص" }).click();
+  await page.getByTestId("confirm-yes").click();                                                    // sections nobody touched are named before sending
   await expect(page.getByText("INS-TEST-0001")).toBeVisible();
 });
 
@@ -100,14 +101,19 @@ for (const mode of ["password", "pin"]) test(`sign-in screen fits the screen wid
   expect(overflow, "no sign-in element may stick out of the screen").toBe(false);
 });
 
-test("fire technician: notifications inbox; an issue update opens the branch", async ({ page }) => {
+test("fire technician: notifications inbox; an issue update opens the issue, and from it the branch", async ({ page }) => {
   await login(page, "tech");
+  await page.route(/rest\/v1\/issues\?.*id=eq\.i0000007/, (r) => r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+    body: JSON.stringify({ id: "i0000007-0000-4000-8000-000000000000", issue_code: "ISS-0007", store_code: "DS1", equipment: "al", description: "السرينة مش شغالة", priority: "high", status: "assigned", assigned_to: "x", created_at: "2026-12-12T08:00:00+00:00", resolved_at: null, resolution_notes: null }) }));
   await expect(page.getByTestId("bell")).toHaveAccessibleName(/\(1\)/);
   await page.getByTestId("bell").click();
   await expect(page).toHaveURL(/#\/inbox$/);
   await expect(page.getByTestId("inbox")).toContainText("ISS-0007");
   await expect(page.getByTestId("inbox")).toContainText("روح الفرع بكرة");
   await page.getByTestId("inbox").getByRole("button").first().click();
+  await expect(page).toHaveURL(/#\/inbox\?issue=i0000007/);
+  await expect(page.getByTestId("issue-read")).toContainText("السرينة");
+  await page.getByTestId("issue-inspect").click();
   await expect(page).toHaveURL(/#\/tech\/inspect\/DS1$/);
   await noHorizontalOverflow(page);
 });
@@ -146,6 +152,7 @@ test("fire alarm: overall status is calculated and a faulty item needs its own c
   for (let i = 0; i < 12 && !(await page.getByRole("button", { name: "إرسال الفحص" }).isVisible()); i++) await tap(page.getByRole("button", { name: "التالي" }));
   rpcCalls.length = 0;
   await page.getByRole("button", { name: "إرسال الفحص" }).click();
+  await page.getByTestId("confirm-yes").click();                                                    // sections nobody touched are named before sending
   await expect(page.getByText("INS-TEST-0001")).toBeVisible();
   const sent = rpcCalls.find((c) => c.fn === "submit_inspection")!.body.p as { al: Record<string, string> };
   expect(sent.al.system).toBe("fault");
@@ -162,7 +169,7 @@ test("admin dashboard shows the Saturday → Friday week", async ({ page }) => {
 test("admin registers refrigeration / AC units per branch (1–15 per type)", async ({ page }, info) => {
   await login(page, "admin");
   await page.goto("./#/admin/assets");
-  await expect(page.locator("main h1")).toContainText("معدات التبريد والتكييف");
+  await expect(page.locator("main h1")).toContainText("سجل المعدات");
   await page.getByTestId("branch-list").getByRole("button", { name: /Lebanon Square/ }).click();
   const re = page.getByTestId("reg-RE");
   await expect(re.getByRole("button")).toHaveCount(15);                               // numbers 1 … 15, never 16
@@ -170,10 +177,13 @@ test("admin registers refrigeration / AC units per branch (1–15 per type)", as
   await expect(re.getByRole("button", { name: "RE-4 مش مسجّل" })).toHaveAttribute("aria-pressed", "false");
   writes.length = 0;
   await re.getByRole("button", { name: "RE-4 مش مسجّل" }).click();
+  await page.getByTestId("reg-confirm").click();                                      // a new unit is confirmed first
   await expect.poll(() => writes.find((w) => w.table === "assets")?.body).toEqual([{ store_code: "DS5", type_code: "RE", number: 4 }]);
   await expect(page.getByTestId("reg-AC").getByRole("button", { name: "AC 2" })).toBeVisible();
   writes.length = 0;
   await page.getByTestId("reg-AC").getByRole("button", { name: /إضافة تكييف/ }).click();
+  await expect(page.getByTestId("reg-number")).toHaveValue("3");                      // the first free number, can be changed
+  await page.getByTestId("reg-confirm").click();
   await expect.poll(() => writes.find((w) => w.table === "assets")?.body).toEqual([{ store_code: "DS5", type_code: "AC", number: 3 }]);
   await noHorizontalOverflow(page);
   await page.screenshot({ path: `test-results/shots/${info.project.name}-admin-assets.png`, fullPage: true });
@@ -187,7 +197,7 @@ test("admin assigns refrigeration technicians up to the zone's own limit", async
   await expect(z1.getByTestId("zt-refrigeration")).toContainText("Mostafa");
   // Zone 1 keeps the limit of 2 it had before the setting existed, and it is full
   await expect(z1.getByTestId("zt-limit")).toHaveText("(الحد 2)");
-  await expect(z1.getByTestId("zt-refrigeration")).toContainText("الزون وصلت للحد الأقصى لفنيين التبريد");
+  await expect(z1.getByTestId("zt-refrigeration")).toContainText("المنطقة دي وصلت للحد الأقصى لفنيين القسم");
   await expect(z1.getByTestId("zt-refrigeration").getByRole("combobox")).toHaveCount(0);
   // Zone 3 has no limit: the add list stays available
   const z3 = page.getByTestId("zone-Zone 3");
@@ -227,13 +237,15 @@ test("admin user form: refrigeration / AC technicians get one or more zones, sho
   await expect(chips.getByRole("button", { pressed: true })).toHaveCount(1);                      // Zone 1, his current assignment
   await chips.getByRole("button").nth(1).click();                                                 // + Zone 2
   await chips.getByRole("button").nth(3).click();                                                 // + Zone 4
-  writes.length = 0;
+  writes.length = 0; rpcCalls.length = 0;
   await dlg.getByRole("button", { name: "حفظ", exact: true }).click();
-  await expect.poll(() => writes.filter((w) => w.table === "zone_technicians" && w.method === "POST").length).toBe(2);
-  const added = writes.filter((w) => w.table === "zone_technicians" && w.method === "POST").map((w) => w.body as { zone_id: string; staff_id: string; discipline: string });
-  expect(added.map((x) => x.zone_id).sort()).toEqual(["59bd0a55-1cfb-474e-beec-09c16192a227", "f5b13008-68a2-4ef5-a2dc-c0557bec20a4"].sort());
-  expect(added.every((x) => x.staff_id === "c1000000-0000-4000-8000-000000000001" && x.discipline === "refrigeration")).toBe(true);
-  expect(writes.some((w) => w.table === "zone_technicians" && w.method === "DELETE")).toBe(false);   // Zone 1 kept
+  // the user and all their zones go in one request (tests/sql/99v checks what the database does with it)
+  const sent = () => rpcCalls.filter((c) => c.fn === "admin_save_staff").map((c) => (c.body as { p: { id?: string; role: string; zone_id: string; zones: string[] } }).p);
+  await expect.poll(() => sent().length).toBe(1);
+  expect(sent()[0]).toMatchObject({ id: "c1000000-0000-4000-8000-000000000001", role: "refrigeration_tech" });
+  expect(sent()[0].zones).toHaveLength(3);                                                         // Zone 1 kept
+  expect(sent()[0].zones).toEqual(expect.arrayContaining(["59bd0a55-1cfb-474e-beec-09c16192a227", "f5b13008-68a2-4ef5-a2dc-c0557bec20a4"]));
+  expect(writes.some((w) => w.table === "zone_technicians" || w.table === "staff")).toBe(false);
 
   // a new AC technician with Zone 2: the assignment is written for the new person, in the AC section
   await page.getByRole("button", { name: /إضافة مستخدم|إضافة/ }).first().click();
@@ -243,9 +255,9 @@ test("admin user form: refrigeration / AC technicians get one or more zones, sho
   await d2.getByTestId("staff-zone-chips").getByRole("button").nth(1).click();
   writes.length = 0;
   await d2.getByRole("button", { name: "حفظ", exact: true }).click();
-  await expect.poll(() => writes.find((w) => w.table === "zone_technicians")?.body).toBeTruthy();
-  expect(writes.find((w) => w.table === "staff")!.body).toMatchObject({ role: "ac_tech", zone_id: "59bd0a55-1cfb-474e-beec-09c16192a227" });
-  expect(writes.find((w) => w.table === "zone_technicians")!.body).toEqual({ zone_id: "59bd0a55-1cfb-474e-beec-09c16192a227", staff_id: "e2e00000-0000-4000-8000-000000000001", discipline: "ac" });
+  await expect.poll(() => sent().length).toBe(2);
+  expect(sent()[1]).toMatchObject({ role: "ac_tech", zone_id: "59bd0a55-1cfb-474e-beec-09c16192a227", zones: ["59bd0a55-1cfb-474e-beec-09c16192a227"] });
+  expect(sent()[1].id).toBeUndefined();
 });
 
 for (const [who, expected, hidden] of [["bm", "Lebanon Square", "Maadi"], ["rf", "Lebanon Square", "AC 1"], ["ac", "AC 1", "RE-1"]] as const) {
@@ -402,7 +414,7 @@ test("AC technician works AC faults only; refrigeration faults stay out of reach
 test("refrigeration technician audits a unit with the sheet's readings and photos", async ({ page }, info) => {
   await login(page, "rf");
   await expect(page.getByTestId("due-summary")).toContainText("متأخرة");               // preventive plan: overdue units flagged
-  await page.getByRole("link", { name: /^RE-1 — مراجعة التلاجة \(متأخرة\)/ }).first().click();
+  await page.getByRole("link", { name: /^RE-1 — المراجعة الأسبوعية \(متأخرة\)/ }).first().click();
   await expect(page).toHaveURL(/#\/service\/a0000001/);
   const f = page.getByTestId("audit-form");
   rpcCalls.length = 0;
@@ -457,7 +469,7 @@ test("admin sets preventive maintenance intervals; unit history shows audits and
   await expect(page.getByTestId("plan-RE-needs")).toBeVisible();
   rpcCalls.length = 0;
   await page.getByTestId("plan-FR").getByRole("spinbutton").fill("2");
-  await page.getByTestId("plan-FR").getByLabel("unit FR").selectOption("week");
+  await page.getByTestId("plan-FR").getByLabel("وحدة الفترة FR").selectOption("week");
   await page.getByTestId("plan-FR-approved").check();
   await page.getByTestId("plan-FR-save").click();
   await expect.poll(() => rpcCalls.find((c) => c.fn === "save_maintenance_plan")?.body.p).toMatchObject(
@@ -757,6 +769,7 @@ test("the admin sets the permanent QR address (https host only); #/u/<id> opens 
   await page.getByTestId("resolver-url").fill("https://qr.example.com");
   writes.length = 0;
   await page.getByTestId("resolver-save").click();
+  await page.getByTestId("resolver-confirm").click();
   await expect.poll(() => writes.find((w) => w.table === "label_settings")?.body).toEqual({ resolver_url: "https://qr.example.com" });
   await page.goto("./#/u/A0000001-0000-4000-8000-000000000000");
   await expect(page).toHaveURL(/#\/asset\/a0000001-0000-4000-8000-000000000000$/);
@@ -818,10 +831,10 @@ test("admin audit log: filter by person from the staff page", async ({ page }) =
   await login(page, "admin");
   await page.goto("./#/admin/audit?actor=b0363663-9676-4595-a92e-4696139c524a");
   await expect(page.getByTestId("audit-actor")).toHaveValue("b0363663-9676-4595-a92e-4696139c524a");
-  await expect(page.locator("main")).toContainText("DS2");
+  await expect(page.locator("main table")).toContainText("DS2");
   await page.getByTestId("audit-actor").selectOption("131d2d1e-4afc-48f8-8142-fc8394bf8f0e");
   await expect(page).toHaveURL(/actor=131d2d1e/);
-  await expect(page.locator("main")).not.toContainText("Dokki (renamed)");
+  await expect(page.locator("main table")).not.toContainText("Dokki (renamed)");
 });
 
 test("admin notification monitor: who has unread notifications; the admin inbox stays personal", async ({ page }, info) => {
@@ -857,7 +870,7 @@ test("dashboard figures come from the records and every KPI opens the matching f
   await login(page, "admin");
   const kpis = page.getByTestId("w-faults_kpis");
   await expect(kpis.locator(".kpi").nth(0)).toContainText("2");                                // RE-2 (DS5) + RE-1 (DS1) are open
-  await expect(kpis.locator(".kpi").nth(3)).toContainText("6");                                // FR-1: resolved in 6 h
+  await expect(kpis.locator(".kpi").nth(4)).toContainText("6");                                // FR-1: resolved in 6 h
   await expect(page.getByTestId("w-maint_due")).toContainText("RE-1");                         // the overdue unit
   await noHorizontalOverflow(page);
   await page.screenshot({ path: `test-results/shots/${info.project.name}-admin-dashboard-widgets.png`, fullPage: true });
@@ -1011,7 +1024,7 @@ test("dashboard: no refrigeration data is invented and other roles cannot open i
 test("repeated-faults KPI opens the repeated-faults list", async ({ page }) => {
   resetDashViews();
   await login(page, "admin");
-  await page.getByTestId("w-faults_kpis").locator(".kpi").nth(2).click();
+  await page.getByTestId("w-faults_kpis").locator(".kpi").nth(3).click();
   await expect(page).toHaveURL(/#\/faults\?repeat=1/);
   await expect(page.getByTestId("clear-repeat")).toBeVisible();
   await expect(page.getByText(/مفيش أعطال|No faults/).first()).toBeVisible();                   // the fixtures have no repeat → 0 on the KPI and an empty list, consistently
@@ -1076,7 +1089,7 @@ test("fire technician dashboard: status chips open the filtered store list and s
   await expect(page).toHaveURL(/#\/tech\?f=issues$/);
   await expect(page.locator(".storelist article")).toHaveCount(1);
   await page.getByTestId("chip-overdue").click();
-  await expect(page).toHaveURL(/f=todo/);
+  await expect(page).toHaveURL(/f=late/);
   await expect(page.locator(".storelist article")).toHaveCount(12);
 });
 
@@ -1389,12 +1402,12 @@ test("admin: maintenance settings — closing policy, branch reactivation with i
   await login(page, "admin");
   await page.goto("./#/admin/maintenance-settings");
   await expect(page.getByTestId("fc-manager")).toHaveAttribute("aria-checked", "true");      // default: manager approves
-  writes.length = 0;
+  rpcCalls.length = 0;
   await page.getByTestId("fc-admin").click();
   await page.getByTestId("set-fault_close_require_photo").check();
   await page.getByTestId("sec-fault-close-save").click();
-  await expect.poll(() => writes.find((w) => w.table === "app_settings")?.body).toEqual(expect.arrayContaining([
-    { key: "fault_close_policy", value: "admin" }, { key: "fault_close_require_photo", value: true }]));
+  await expect.poll(() => rpcCalls.find((c) => c.fn === "save_settings")?.body.p_changes).toEqual(expect.arrayContaining([
+    expect.objectContaining({ key: "fault_close_policy", to: "admin" }), expect.objectContaining({ key: "fault_close_require_photo", to: true })]));
   await expect(page.getByTestId("sec-stores")).toContainText("Mall of Arabia");
   await page.getByTestId("reactivate-DS99").click();
   await expect(page.getByTestId("store-impact")).toContainText("14");                      // what the branch carries, before confirming
@@ -1526,9 +1539,9 @@ test("a configured department appears on the dashboard, and its units open the s
   // electrical = periodic maintenance (default): the unit opens the periodic form, not the refrigerator audit
   await page.goto("./#/service/a00000e1-0000-4000-8000-000000000000");
   await expect(page.locator("main h1")).toContainText("صيانة دورية — DB-1");
-  // a refrigeration unit still opens the refrigerator audit (seeded: weekly audit)
+  // a refrigeration unit still opens the weekly check (seeded: weekly audit)
   await page.goto("./#/service/a0000004-0000-4000-8000-000000000000");
-  await expect(page.locator("main h1")).toContainText("مراجعة التلاجة");
+  await expect(page.locator("main h1")).toContainText("المراجعة الأسبوعية");
   // the due list's department filter offers electrical
   await page.goto("./#/admin/due?dept=electrical");
   await expect(page).toHaveURL(/dept=electrical/);
@@ -1552,10 +1565,14 @@ test("teams: leads OFF by default, the admin switches it; every change needs a r
   rpcCalls.length = 0; writes.length = 0;
   await page.getByTestId("tm-create").click();
   await expect.poll(() => rpcCalls.find((c) => c.fn === "save_team")?.body).toEqual({ p: { name: "RF-2", department: "refrigeration", reason: "فريق المنطقة التانية" } });
+  await expect(page.getByTestId("tm-reason")).toHaveValue("");                                // a reason is used once
+  await page.getByTestId("tm-reason").fill("فريق المنطقة التانية");
   await page.getByTestId("tm-add-RF-1").selectOption("e1000000-0000-4000-8000-000000000001|member");
+  await page.getByTestId("confirm-yes").click();
   await expect.poll(() => rpcCalls.find((c) => c.fn === "add_team_member")?.body).toEqual({ p: { team_id: "7e000001-0000-4000-8000-000000000000",
     staff_id: "e1000000-0000-4000-8000-000000000001", role: "member", reason: "فريق المنطقة التانية" } });
   await page.getByTestId("tm-leads-toggle").click();
+  await page.getByTestId("confirm-yes").click();
   await expect.poll(() => writes.find((w) => w.table === "team_settings")?.body).toEqual({ leads_manage_members: true });
   await noHorizontalOverflow(page);
 });
@@ -1615,6 +1632,7 @@ test("units registry lists every catalog type; a unit keeps its own data", async
   await expect(db).toContainText("منظومة القوى");                                                // the path of the type
   writes.length = 0;
   await db.getByRole("button", { name: /^DB-1 / }).click();
+  await page.getByTestId("reg-confirm").click();
   await expect.poll(() => writes.find((w) => w.table === "assets")?.body).toEqual([{ store_code: "DS5", type_code: "DB", number: 1 }]);
   await page.getByTestId("reg-RE").getByRole("button", { name: /^RE-2 / }).click();               // an existing unit opens its form
   await page.getByTestId("asset-name").fill("تلاجة الألبان");
@@ -1671,7 +1689,7 @@ test("maintenance plans: any catalog type, day / week / month, weekly from Satur
   await expect.poll(() => (rpcCalls.find((c) => c.fn === "save_maintenance_plan")?.body as { p: Record<string, unknown> } | undefined)?.p).toEqual(expect.objectContaining({
     type_code: "DB", interval_value: 1, interval_unit: "week", due_basis: "schedule", anchor_date: anchor }));
   await page.getByTestId("plan-RE-history").click();
-  await expect(page.getByTestId("plan-RE-hist")).toContainText("interval_unit: day → month");
+  await expect(page.getByTestId("plan-RE-hist")).toContainText("وحدة الفترة: يوم ← شهر");
   rpcCalls.length = 0;
   await page.getByTestId("plan-RE-delete").click();
   await page.getByRole("dialog").getByRole("button", { name: /تأكيد|نعم|حذف/ }).last().click();
@@ -2194,6 +2212,7 @@ test("a team manager who is not the admin sees names (not ids) and can add a mem
     await page.getByTestId("tm-reason").fill("محتاجينه في الفريق");
     rpcCalls.length = 0;
     await page.getByTestId("tm-add-RF-1").selectOption("d1000000-0000-4000-8000-000000000001|member");
+    await page.getByTestId("confirm-yes").click();
     await expect.poll(() => rpcCalls.find((c) => c.fn === "add_team_member")?.body).toEqual({ p: { team_id: "7e000001-0000-4000-8000-000000000000",
       staff_id: "d1000000-0000-4000-8000-000000000001", role: "member", reason: "محتاجينه في الفريق" } });
     await noHorizontalOverflow(page);

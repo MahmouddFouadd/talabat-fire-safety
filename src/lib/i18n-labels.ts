@@ -36,6 +36,9 @@ export const arLabels = {
   lb_p_no_qr: "مفيش QR على الملصق — الملصق مش هيفتح صفحة المعدة.", lb_p_qr_tight: "الـ QR صالح بس صغير — اختبره بموبايل بعد الطباعة. المربع (مم):",
   lb_p_printer_edge: "أغلب طابعات المكاتب مبتطبعش أقرب من 3–5 مم من الحافة — اتأكد من حافة طابعتك.",
   lb_resolver: "عنوان الـ QR الدائم", lb_resolverHint: "كل QR بيتطبع عليه «العنوان ده/u/رقم-المعدة». الملصقات المطبوعة بتفضل على عنوانها، فغيّره بس لو ربطت دومين بتملكه بنفس الـ Worker. نقل التطبيق لعنوان تاني بيتعمل من إعداد APP_URL في الـ Worker من غير إعادة طباعة.",
+  lb_pickTpl: "اختار القالب", lb_pickTplHint: "الملصقات دي بتستخدم أكتر من قالب، أو لسه مفيش فرع مختار. اختار القالب اللي عايزه.",
+  lb_resolverAsk: "تغيير عنوان الـ QR الدائم", lb_resolverAskHint: "كل الملصقات الجديدة هتتطبع بالعنوان ده. لو فيه غلطة، الملصقات مش هتشتغل. جرّبه الأول: لازم يفتح التطبيق على صفحة المعدة.",
+  lb_resolverOld: "العنوان الحالي", lb_resolverNew: "العنوان الجديد", lb_resolverTry: "جرّب العنوان", lb_resolverDo: "غيّر العنوان",
 };
 export const enLabels: Record<keyof typeof arLabels, string> = {
   lb_template: "Label template", lb_auto: "Automatic — each department's default", lb_edit: "Edit template", lb_new: "New template", lb_duplicate: "Duplicate template", lb_copy: "copy",
@@ -74,4 +77,7 @@ export const enLabels: Record<keyof typeof arLabels, string> = {
   lb_p_no_qr: "No QR on the label — it will not open the unit page.", lb_p_qr_tight: "The QR is valid but small — test it with a phone after printing. Square (mm):",
   lb_p_printer_edge: "Most office printers cannot print closer than 3–5 mm to the edge — check your printer's edge.",
   lb_resolver: "Permanent QR address", lb_resolverHint: "Every QR prints “this address/u/unit-id”. Printed labels keep their address, so change it only after connecting a domain you own to the same Worker. Moving the app elsewhere is done with the Worker's APP_URL setting, without reprinting.",
+  lb_pickTpl: "Choose the template", lb_pickTplHint: "These labels use more than one template, or no branch is chosen yet. Choose the template you want.",
+  lb_resolverAsk: "Change the permanent QR address", lb_resolverAskHint: "All new labels will print this address. If it is wrong, the labels will not work. Try it first: it must open the app on the unit's page.",
+  lb_resolverOld: "Current address", lb_resolverNew: "New address", lb_resolverTry: "Try the address", lb_resolverDo: "Change address",
 };

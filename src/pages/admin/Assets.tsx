@@ -4,13 +4,14 @@ import { useSearchParams, Link } from "react-router-dom";
 import { FilterBar } from "../../components/FilterBar";
 import { useScope } from "../../lib/filters";
 import { Shell } from "../../components/Shell";
-import { Empty, ErrorBox, Field, Loading, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
+import { Empty, ErrorBox, Field, Loaded, Loading, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { useStaff, useStores, useZones } from "../../lib/api";
 import { useAssetMutations, useAssets, usePlans, useZoneTechMutations, useZoneTechs } from "../../lib/maint";
+import { qm } from "../../lib/fill";
 import { useI18n, type TKey } from "../../lib/i18n";
-import { zoneRfLimit, type Asset, type AssetCategory, type AssetType } from "../../lib/types";
-import { catalogPath, catalogTree, useCatalog, useTypeName } from "../../lib/catalog";
+import { zoneRfLimit, type Asset, type AssetCategory } from "../../lib/types";
+import { catalogPath, catalogTree, specsOf, unitCode, useCatalog, useTypeName, type CatalogNode } from "../../lib/catalog";
 import { useDepartments, type Department } from "../../lib/filters";
 import { CatalogEditor } from "./Catalog";
 import { useCan } from "../../lib/access";
@@ -48,8 +49,9 @@ function Registry() {
   const [params, setParams] = useSearchParams();
   const stores = useStores(); const store = params.get("store") ?? "";
   const assets = useAssets(store || null); const all = useAssets(null);
-  const m = useAssetMutations(); const toastErr = useErrorToast(); const toast = useToast();
+  const m = useAssetMutations();
   const [open, setOpen] = useState<Asset | null>(null);
+  const [reg, setReg] = useState<{ ty: CatalogNode; number: number; choose: boolean } | null>(null);
   const [q, setQ] = useState("");
   const byKey = useMemo(() => new Map((assets.data ?? []).map((a) => [`${a.type_code}-${a.number}`, a])), [assets.data]);
   const cat = useCatalog(); const depts = useDepartments(); const { lang } = useI18n();
@@ -68,26 +70,23 @@ function Registry() {
   const storeList = (stores.data ?? []).filter((s) => (!scope.zone || s.zone_id === scope.zone) && (!q || `${s.name} ${s.store_code}`.toLowerCase().includes(q.toLowerCase())));
   const cur = stores.data?.find((s) => s.store_code === store);
 
-  async function add(type: AssetType, number: number) {
-    try { await m.create.mutateAsync([{ store_code: store, type_code: type, number }]); toast(t("saved"), "ok"); } catch (e) { toastErr(e); }
-  }
-
   if (stores.isLoading) return <Loading />;
-  if (stores.error) return <ErrorBox error={stores.error} />;
+  if (stores.error) return <ErrorBox error={stores.error} onRetry={() => stores.refetch()} />;
   if (!cur) {
     return (
       <>
         <p className="muted">{t("chooseBranch")}</p>
         <FilterBar sources={["assets"]} store={false} testId="assets-filter" />
         <input className="input" type="search" aria-label={t("search")} placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 10 }} />
-        <div className="pick-list" data-testid="branch-list">
+        {all.error && !all.data && <ErrorBox error={all.error} onRetry={() => all.refetch()} />}
+        {storeList.length === 0 ? <Empty text={t("reg_noBranches")} /> : <div className="pick-list" data-testid="branch-list">
           {storeList.map((s) => (
             <button key={s.store_code} className="pick-row" style={{ textAlign: "start" }} onClick={() => setParams(Object.fromEntries(Object.entries({ store: s.store_code, dept: scope.dept, zone: scope.zone }).filter(([, v]) => v)) as Record<string, string>)}>
-              <span style={{ minWidth: 0 }}><b>{s.name}</b> <span className="code num">{s.store_code}</span></span>
-              <span className={`pill ${counts.get(s.store_code) ? "p-info" : "p-none"}`}>{nf(counts.get(s.store_code) ?? 0)} {t("unitsCount")}</span>
+              <span style={{ minWidth: 0 }}><b>{s.name}</b> <span className="code num">{s.store_code}</span>{!s.active && <> <span className="pill p-warn">{t("inactive")}</span></>}</span>
+              <span className={`pill ${counts.get(s.store_code) ? "p-info" : "p-none"}`}>{all.data ? nf(counts.get(s.store_code) ?? 0) : "—"} {t("unitsCount")}</span>
             </button>
           ))}
-        </div>
+        </div>}
       </>
     );
   }
@@ -98,7 +97,10 @@ function Registry() {
         <h2 style={{ margin: 0 }}>{cur.name} <span className="code num">{cur.store_code}</span></h2>
       </div>
       <p className="code">{t("regHint")}</p>
-      {assets.isLoading || cat.isLoading ? <Loading /> : assets.error ? <ErrorBox error={assets.error} /> : groups.length === 0 ? <Empty text={t("cat_noTypes")} /> : (
+      {scope.dept && <p style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", margin: "0 0 10px" }} data-testid="reg-filter">
+        <span>{t("reg_filterOn")} <b>{unitDepts.filter((d) => d.code === scope.dept).map((d) => (lang === "ar" ? d.name_ar : d.name_en))}</b></span>
+        <button className="btn sm" onClick={() => scope.set("dept", null)} data-testid="reg-filter-clear"><Icon name="x" size={14} />{t("reg_showAll")}</button></p>}
+      <Loaded of={[assets, cat, depts]}>{() => groups.length === 0 ? <Empty text={t("cat_noTypes")} /> : (
         <div style={{ display: "grid", gap: 12 }}>
           {groups.map(({ dept: d, types }) => (
             <div key={d.code} style={{ display: "grid", gap: 10 }} data-testid={`reg-dept-${d.code}`}>
@@ -115,17 +117,17 @@ function Registry() {
                       {!ty.active && <span className="pill p-warn">{t("inactive")}</span>}
                     </h4>
                     <div className="chips">
-                      {grid ? Array.from({ length: ty.max_number }, (_, i) => i + 1).map((n) => {
+                      {grid ? [...Array.from({ length: ty.max_number }, (_, i) => i + 1), ...units.map((u) => u.number).filter((n) => n > ty.max_number)].map((n) => {
                         const u = byKey.get(`${ty.code}-${n}`);
                         if (!u && !ty.active) return null;
                         return (
                           <button key={n} type="button" className={`chip num ${u && !u.active ? "c-warn" : ""}`} aria-pressed={!!u} style={{ minWidth: 52 }}
                             aria-label={`${ty.code}-${n} ${u ? t("registered") : t("notRegistered")}`} disabled={m.create.isPending || (!u && !canRegister)}
-                            onClick={() => (u ? setOpen(u) : add(ty.code, n))}>{n}</button>
+                            onClick={() => (u ? setOpen(u) : setReg({ ty, number: n, choose: false }))}>{n}</button>
                         );
                       }) : units.map((u) => <button key={u.id} type="button" className={`chip num ${u.active ? "" : "c-warn"}`} aria-pressed onClick={() => setOpen(u)}>{u.label}{u.name ? ` · ${u.name}` : ""}</button>)}
                       {!grid && ty.active && next && (
-                        <button type="button" className="chip" disabled={m.create.isPending || !canRegister} onClick={() => add(ty.code, next)} data-testid={`reg-add-${ty.code}`}>
+                        <button type="button" className="chip" disabled={m.create.isPending || !canRegister} onClick={() => setReg({ ty, number: next, choose: true })} data-testid={`reg-add-${ty.code}`}>
                           <Icon name="plus" size={14} /> {ty.code === "AC" ? t("addAc") : t("u_addUnit")}</button>
                       )}
                     </div>
@@ -135,34 +137,65 @@ function Registry() {
             </div>
           ))}
         </div>
-      )}
+      )}</Loaded>
+      {reg && <RegisterUnit ty={reg.ty} number={reg.number} choose={reg.choose} store={cur} taken={(n) => byKey.has(`${reg.ty.code}-${n}`)} onClose={() => setReg(null)} />}
       {open && <AssetForm a={open} onClose={() => setOpen(null)} />}
     </>
   );
 }
 
+/** Confirms a new unit before it is registered; types with many numbers also choose the number written on the unit. */
+function RegisterUnit({ ty, number, choose, store, taken, onClose }: { ty: CatalogNode; number: number; choose: boolean; store: { name: string; store_code: string }; taken: (n: number) => boolean; onClose: () => void }) {
+  const { t, nf } = useI18n(); const m = useAssetMutations(); const typeName = useTypeName(); const toast = useToast(); const toastErr = useErrorToast();
+  const [v, setV] = useState(String(number));
+  const n = Number(v); const inRange = /^\d+$/.test(v) && n >= 1 && n <= ty.max_number; const used = inRange && taken(n);
+  const range = `${t("reg_numberHint")} ${nf(ty.max_number)}`;
+  async function save() {
+    if (!inRange || used || m.create.isPending) return;
+    try { await m.create.mutateAsync([{ store_code: store.store_code, type_code: ty.code, number: n }]); toast(t("saved"), "ok"); onClose(); } catch (e) { toastErr(e); }
+  }
+  return (
+    <Modal title={t("reg_confirmTitle")} onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>{t("cancel")}</button>
+        <button className="btn pri" disabled={!inRange || used || m.create.isPending} onClick={save} data-testid="reg-confirm">{t("reg_do")}</button></>}>
+      <div style={{ display: "grid", gap: 10 }}>
+        <p style={{ margin: 0 }} data-testid="reg-what"><b>{typeName(ty.code)}{inRange && <> <bdi>{unitCode(ty.code, n)}</bdi></>}</b> — {store.name} <bdi className="code num">{store.store_code}</bdi></p>
+        {choose && <Field label={t("reg_number")} hint={range} error={used ? t("reg_taken") : v && !inRange ? range : undefined}>
+          <input className="input num" type="number" inputMode="numeric" min={1} max={ty.max_number} value={v} onChange={(e) => setV(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(); } }} data-testid="reg-number" />
+        </Field>}
+        <p className="code" style={{ margin: 0 }}>{t("reg_confirmHint")}</p>
+      </div>
+    </Modal>
+  );
+}
+
 function AssetForm({ a, onClose }: { a: Asset; onClose: () => void }) {
   const { staff } = useAuth(); const isAdmin = staff?.role === "admin";
-  const { t } = useI18n(); const stores = useStores(); const m = useAssetMutations(); const typeName = useTypeName();
+  // the database refuses the whole save when it holds a change the person may not make (_asset_perm_guard)
+  const can = useCan(); const canEdit = isAdmin || can("equipment.edit"); const canActivate = isAdmin || can("equipment.activate");
+  const { t, lang } = useI18n(); const stores = useStores(); const m = useAssetMutations(); const typeName = useTypeName();
   const toast = useToast(); const toastErr = useErrorToast(); const { ask, node } = useConfirm();
   // after migration 37 a branch change is a logged move (unit page); the database refuses a direct one
   const moves = useAssetTransfers(a.id); const logged = moves.data?.available !== false;
   const [f, setF] = useState({ store_code: a.store_code, active: a.active, notes: a.notes ?? "", name: a.name ?? "", brand: a.brand ?? "", model: a.model ?? "",
     serial_no: a.serial_no ?? "", install_date: a.install_date ?? "", specs: Object.entries(a.specs ?? {}) as [string, string][] });
   async function save() {
-    const specs = Object.fromEntries(f.specs.map(([k, v]) => [k.trim(), v.trim()]).filter(([k]) => k));
+    const { specs, problem } = specsOf(f.specs);
+    if (canEdit && problem) { toast(t(problem === "dup" ? "reg_specDup" : "reg_specNoName"), "bad"); return; }
     // the unit-data fields (migration 31) are sent only when changed, so ordinary edits work on any database version
     const extra: Record<string, unknown> = {};
     const put = (k: "name" | "brand" | "model" | "serial_no" | "install_date", v: string) => { const nv = v.trim() || null; if (nv !== (a[k] ?? null)) extra[k] = nv; };
-    put("name", f.name); put("brand", f.brand); put("model", f.model); put("serial_no", f.serial_no); put("install_date", f.install_date);
-    if (JSON.stringify(specs) !== JSON.stringify(a.specs ?? {})) extra.specs = specs;
+    if (canEdit) { put("name", f.name); put("brand", f.brand); put("model", f.model); put("serial_no", f.serial_no); put("install_date", f.install_date); }
+    if (canEdit && JSON.stringify(specs) !== JSON.stringify(a.specs ?? {})) extra.specs = specs;
     try {
-      await m.update.mutateAsync({ id: a.id, ...(!logged && f.store_code !== a.store_code ? { store_code: f.store_code } : {}), active: f.active, notes: f.notes.trim() || null, ...extra });
+      await m.update.mutateAsync({ id: a.id, ...(canEdit && !logged && f.store_code !== a.store_code ? { store_code: f.store_code } : {}),
+        ...(canActivate ? { active: f.active } : {}), ...(canEdit ? { notes: f.notes.trim() || null } : {}), ...extra });
       toast(t("saved"), "ok"); onClose();
     } catch (e) { toastErr(e); }
   }
   async function remove() {
-    if (!(await ask(`${t("deleteConfirm")} ${a.label}؟`, true))) return;
+    if (!(await ask(`${t("deleteConfirm")} ${a.label}${qm(lang)}`, true))) return;
     try { await m.remove.mutateAsync(a.id); toast(t("deleted"), "ok"); onClose(); } catch (e) { toastErr(e); }
   }
   const setSpec = (i: number, k: 0 | 1, v: string) => setF({ ...f, specs: f.specs.map((s, j) => (j === i ? (k === 0 ? [v, s[1]] : [s[0], v]) : s)) as [string, string][] });
@@ -171,8 +204,10 @@ function AssetForm({ a, onClose }: { a: Asset; onClose: () => void }) {
       footer={<>
         {isAdmin && <button className="btn danger" style={{ marginInlineEnd: "auto" }} onClick={remove}>{t("delete")}</button>}
         <button className="btn" onClick={onClose}>{t("cancel")}</button>
-        <button className="btn pri" disabled={m.update.isPending} onClick={save} data-testid="asset-save">{t("save")}</button></>}>
+        {(canEdit || canActivate) && <button className="btn pri" disabled={m.update.isPending} onClick={save} data-testid="asset-save">{t("save")}</button>}</>}>
       <div style={{ display: "grid", gap: 12 }}>
+        {!canEdit && <div className="banner info" style={{ margin: 0 }} data-testid="asset-perm-note">{t(canActivate ? "reg_activeOnly" : "reg_viewOnly")}</div>}
+        <fieldset className="plain" disabled={!canEdit} style={{ display: "grid", gap: 12 }}>
         <Field label={t("u_name")} hint={t("u_nameHint")}><input className="input" maxLength={120} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} data-testid="asset-name" /></Field>
         <div className="g3">
           <Field label={t("u_brand")}><input className="input" maxLength={80} value={f.brand} onChange={(e) => setF({ ...f, brand: e.target.value })} data-testid="asset-brand" /></Field>
@@ -202,7 +237,9 @@ function AssetForm({ a, onClose }: { a: Asset; onClose: () => void }) {
           </Field>
         )}
         <Field label={t("notes")}><textarea className="input" maxLength={500} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
-        <label className="check"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} />{t("active")}</label>
+        </fieldset>
+        <label className="check"><input type="checkbox" checked={f.active} disabled={!canActivate} onChange={(e) => setF({ ...f, active: e.target.checked })} data-testid="asset-active" />{t("active")}</label>
+        {canEdit && !canActivate && <p className="code" style={{ margin: 0 }}>{t("reg_noActivate")}</p>}
         <p className="code" style={{ margin: 0 }}>{t("assetHistoryKept")}</p>
         <Link className="btn" to={`/asset/${a.id}`} style={{ justifySelf: "start" }} data-testid="asset-history-link"><Icon name="timeline" size={16} />{t("unitHistory")}</Link>
       </div>
@@ -214,12 +251,19 @@ function AssetForm({ a, onClose }: { a: Asset; onClose: () => void }) {
 function ZoneTechs() {
   const { t, lang, nf } = useI18n();
   const zones = useZones(); const staff = useStaff(); const zt = useZoneTechs(); const m = useZoneTechMutations(); const depts = useDepartments();
-  const toastErr = useErrorToast(); const toast = useToast();
+  const toastErr = useErrorToast(); const toast = useToast(); const { ask, node } = useConfirm();
   if (zones.isLoading || staff.isLoading || zt.isLoading || depts.isLoading) return <Loading />;
-  if (zones.error || zt.error) return <ErrorBox error={zones.error ?? zt.error} />;
+  const failed = [zones, staff, zt, depts].find((x) => x.error);
+  if (failed) return <ErrorBox error={failed.error} onRetry={() => [zones, staff, zt, depts].filter((x) => x.error).forEach((x) => void x.refetch())} />;
   if (!zones.data?.length) return <Empty />;
   const name = (id: string) => staff.data?.find((s) => s.id === id)?.full_name ?? "—";
+  const off = (id: string) => staff.data?.find((s) => s.id === id)?.active === false;
   async function run(p: Promise<unknown>) { try { await p; toast(t("saved"), "ok"); } catch (e) { toastErr(e); } }
+  async function removeTech(zoneId: string, dep: Department, staffId: string) {
+    const z = zones.data?.find((x) => x.id === zoneId); const ar = lang === "ar";
+    const text = t("zt_removeQ").replace("{who}", () => name(staffId)).replace("{dept}", () => (ar ? dep.name_ar : dep.name_en)).replace("{zone}", () => (ar ? z?.name_ar : z?.name_en) ?? "");
+    if (await ask(text, true)) await run(m.remove.mutateAsync({ zone_id: zoneId, staff_id: staffId, discipline: dep.code }));
+  }
   // departments that use zone technicians (Settings → Departments); a department keeps its group while it has assignments
   const groups = (depts.data ?? []).filter((x) => x.zone_techs || (zt.data ?? []).some((a) => a.discipline === x.code));
   const Group = ({ zoneId, dep }: { zoneId: string; dep: Department }) => {
@@ -230,7 +274,7 @@ function ZoneTechs() {
     // the department's built-in technician role, or (department without one) staff whose access the admin sets
     const role = dep.builtin_role ?? "custom";
     const options = (staff.data ?? []).filter((s) => s.active && s.role === role && !cur.some((c) => c.staff_id === s.id));
-    const full = lim !== null && cur.length >= lim;
+    const full = lim !== null && cur.filter((c) => !off(c.staff_id)).length >= lim;   // a deactivated person takes no place
     const title = d === "refrigeration" ? t("refrigerationTechs") : d === "ac" ? t("acTechs") : `${t("zoneTechsOf")} ${lang === "ar" ? dep.name_ar : dep.name_en}`;
     return (
       <div style={{ marginTop: 8 }} data-testid={`zt-${d}`}>
@@ -238,9 +282,9 @@ function ZoneTechs() {
         <div className="chips">
           {cur.length === 0 && <span className="pill p-warn">{t("noTechs")}</span>}
           {cur.map((c) => (
-            <span key={c.staff_id} className="pill p-info" style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>{name(c.staff_id)}
+            <span key={c.staff_id} className="pill p-info" style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>{name(c.staff_id)}{off(c.staff_id) && ` (${t("inactive")})`}
               <button className="iconbtn" style={{ width: 34, height: 34 }} aria-label={`${t("removeTech")} ${name(c.staff_id)}`}
-                onClick={() => run(m.remove.mutateAsync({ zone_id: zoneId, staff_id: c.staff_id, discipline: d }))}><Icon name="x" size={14} /></button>
+                onClick={() => removeTech(zoneId, dep, c.staff_id)}><Icon name="x" size={14} /></button>
             </span>
           ))}
         </div>
@@ -256,6 +300,7 @@ function ZoneTechs() {
   };
   return (
     <div className="storelist">
+      {node}
       {zones.data.filter((z) => z.active).map((z) => (
         <article key={z.id} className="sc" data-testid={`zone-${z.code}`}>
           <h3 style={{ margin: 0 }}>{lang === "ar" ? z.name_ar : z.name_en} <span className="code">{z.code}</span></h3>
@@ -270,8 +315,8 @@ function ZoneTechs() {
 function Plans() {
   const { t } = useI18n(); const cat = useCatalog();
   const plans = usePlans();
-  if (plans.isLoading) return <Loading />;
-  if (plans.error) return <ErrorBox error={plans.error} />;
+  if (plans.isLoading || cat.isLoading) return <Loading />;
+  if (plans.error || cat.error) return <ErrorBox error={plans.error ?? cat.error} onRetry={() => { plans.refetch(); cat.refetch(); }} />;
   return (
     <div className="grid" style={{ maxWidth: 640 }} data-testid="plans">
       <div className="banner info" style={{ margin: 0 }}>{t("plansMoved")}
@@ -282,7 +327,7 @@ function Plans() {
           <div key={ty} className="rowitem" data-testid={`plan-${ty}`}>
             <span><b><TypeName code={ty} /></b> <span className="code">{ty === "FRESH" ? "Fresh" : ty}</span></span>
             <span className="muted num">{p ? `${p.interval_value ?? p.interval_days} ${t(`unit_${p.interval_unit ?? "day"}` as TKey)}` : t("noPlanSet")}
-              {p && <span className={`pill ${p.approved ? "p-ok" : "p-warn"}`} style={{ marginInlineStart: 6 }}>{t(p.approved ? "planApproved" : "planNeedsApproval")}</span>}</span>
+              {p && !p.active ? <span className="pill p-warn" style={{ marginInlineStart: 6 }}>{t("inactive")}</span> : p && <span className={`pill ${p.approved ? "p-ok" : "p-warn"}`} style={{ marginInlineStart: 6 }}>{t(p.approved ? "planApproved" : "planNeedsApproval")}</span>}</span>
           </div>
         );
       })}

@@ -5,7 +5,7 @@ import { membershipOverlaps, useTeamMembers, useTeams } from "../../lib/teams";
 import { useZones } from "../../lib/api";
 import { Shell } from "../../components/Shell";
 import { Crumbs } from "../../components/Crumbs";
-import { Empty, ErrorBox, Loading } from "../../components/ui";
+import { Empty, Loaded } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { useTechPerformance } from "../../lib/maint";
 import { addDays, cairoToday, weekStartOf } from "../../lib/week";
@@ -49,14 +49,14 @@ export default function Performance() {
   const perf = useTechPerformance(from, to, disc);
   const set = (ch: Record<string, string | null>) => { const n = new URLSearchParams(sp); for (const [k, v] of Object.entries(ch)) { if (v) n.set(k, v); else n.delete(k); } setSp(n, { replace: true }); };
   const title = t("techPerformance");
-  const home = useAuth().staff?.role === "maintenance_manager" ? "/m" : "/admin";   // a manager's report is limited to their scope by the database
+  const role = useAuth().staff?.role; const home = role === "admin" ? "/admin" : "/m";   // a manager's report is limited to their scope by the database
   const groups = SECTIONS.filter((d) => !disc || d === disc)
     .map((d) => ({ d, rows: (perf.data?.techs ?? []).filter((r) => r.discipline === d && (!zoneCode || r.zones.includes(zoneCode)) && inTeam(r.staff_id)) }))
     .filter((g) => g.rows.length);
 
   return (
     <Shell title={title}>
-      <Crumbs items={[{ to: home, label: t(home === "/m" ? "managerHome" : "dashboard") }, { label: title }]} />
+      <Crumbs items={[{ to: home, label: t(role === "admin" ? "dashboard" : role === "maintenance_manager" ? "managerHome" : "ac_myWork") }, { label: title }]} />
       <p className="muted" style={{ marginTop: 0 }}>{t("perfHint")}</p>
       <FilterBar sources={["assets"]} store={false} testId="perf-filter" />
       <div className="card glass" style={{ padding: 12, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
@@ -68,9 +68,8 @@ export default function Performance() {
         </div>
         {preset === "custom" ? (
           <span style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-            <input type="date" className="input" style={{ width: "auto" }} aria-label={t("weekFrom")} value={from} max={to} onChange={(e) => e.target.value && set({ from: e.target.value })} data-testid="perf-from" />
-            <span>→</span>
-            <input type="date" className="input" style={{ width: "auto" }} aria-label={t("weekTo")} value={to} min={from} onChange={(e) => e.target.value && set({ to: e.target.value })} data-testid="perf-to" />
+            <label style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>{t("mnt_dateFrom")}<input type="date" className="input" style={{ width: "auto" }} value={from} max={to} onChange={(e) => e.target.value && set({ from: e.target.value })} data-testid="perf-from" /></label>
+            <label style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>{t("mnt_dateTo")}<input type="date" className="input" style={{ width: "auto" }} value={to} min={from} onChange={(e) => e.target.value && set({ to: e.target.value })} data-testid="perf-to" /></label>
           </span>
         ) : <b className="num" data-testid="perf-range">{from} → {to}</b>}
         {(teams.data ?? []).length > 0 && (
@@ -80,8 +79,7 @@ export default function Performance() {
           </select>
         )}
       </div>
-      {perf.isLoading ? <Loading /> : perf.error ? <ErrorBox error={perf.error} onRetry={() => perf.refetch()} />
-        : groups.length === 0 ? <Empty /> : groups.map((g) => (
+      <Loaded of={[perf]}>{() => groups.length === 0 ? <Empty /> : groups.map((g) => (
           <section key={g.d} style={{ marginBottom: 16 }} data-testid={`perf-${g.d}`}>
             <h3 style={{ margin: "0 0 8px", display: "flex", gap: 8, alignItems: "center" }}>
               <Icon name={units.find((u) => u.code === g.d)?.icon ?? "wrench"} size={18} />{g.d === "refrigeration" || g.d === "ac" ? t(`disc_${g.d}` as TKey) : (() => { const u = units.find((x) => x.code === g.d); return u ? (lang === "ar" ? u.name_ar : u.name_en) : g.d; })()}
@@ -89,7 +87,7 @@ export default function Performance() {
             </h3>
             <div className="grid g2">{g.rows.map((r) => <TechCard key={r.staff_id} r={r} from={from} to={to} />)}</div>
           </section>
-        ))}
+        ))}</Loaded>
     </Shell>
   );
 }

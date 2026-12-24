@@ -51,6 +51,11 @@ export const arPolicies = {
   secNotify: "الإشعارات", notifyManagers: "مديرو الصيانة يوصلهم كل عطل جديد في نطاقهم", notifyBmAudit: "مدير الفرع يوصله العطل اللي اتكشف في فحص",
   resetSection: "رجّع القسم ده للافتراضي", plansMoved: "فترات الصيانة اتنقلت لصفحة (إعدادات الصيانة والمرافق).", openMaintSettings: "افتح إعدادات الصيانة",
   pendingCloses: "طلبات إغلاق مستنية", managerHome: "متابعة الصيانة",
+  pol_unit: "وحدة الفترة", pol_outOfRange: "القيمة برّه الحدود المسموحة.", pol_h_insert: "إضافة", pol_h_update: "تعديل", pol_h_delete: "حذف",
+  pol_ovCurrent: "المعدة دي لها فترة خاصة:", pol_ovReplace: "الفترة الخاصة الحالية هتتغيّر:", pol_storeOffHint: "الإيقاف بيشيل الفرع من الشغل اليومي والمتابعة. معداته وتاريخه بيفضلوا محفوظين، وتقدر تفعّله تاني في أي وقت.",
+  pol_deptOff: "إيقاف قسم", pol_deptOffEffect: "القسم هيختفي من الفلاتر والقوايم عند كل المستخدمين لحد ما تشغّله تاني. البيانات مش هتتمسح.", pol_sortHint: "الرقم الأصغر يظهر الأول.",
+  cat_offType: "توقف «{name}»؟ مش هينفع تسجّل وحدات جديدة من النوع ده. الوحدات المسجّلة هتفضل زي ما هي.",
+  cat_offGroup: "توقف التصنيف «{name}»؟ ده بيوقف التصنيف نفسه بس.", cat_offBelow: "اللي تحته هيفضل شغّال ومتاح للتسجيل. لو عايز توقفه، اوقف كل واحد لوحده:",
 };
 export const enPolicies: typeof arPolicies = {
   cat_tab: "Equipment catalog", cat_hint: "Each department has a tree: category / system → sub-category → equipment type. Any type added here appears in unit registration, faults, audits and maintenance plans with no code change. Built-in ones cannot be deleted; anything in use is switched off instead.",
@@ -98,4 +103,9 @@ export const enPolicies: typeof arPolicies = {
   secNotify: "Notifications", notifyManagers: "Maintenance managers get every new fault in their scope", notifyBmAudit: "The branch manager gets faults found in audits",
   resetSection: "Restore this section's defaults", plansMoved: "Maintenance intervals moved to “Maintenance & Facilities Settings”.", openMaintSettings: "Open maintenance settings",
   pendingCloses: "Closing requests waiting", managerHome: "Maintenance overview",
+  pol_unit: "Interval unit", pol_outOfRange: "The value is outside the allowed range.", pol_h_insert: "Added", pol_h_update: "Changed", pol_h_delete: "Deleted",
+  pol_ovCurrent: "This unit has its own interval:", pol_ovReplace: "its current own interval will change:", pol_storeOffHint: "Deactivating takes the branch out of daily work and follow-up. Its units and history are kept, and you can activate it again at any time.",
+  pol_deptOff: "Switch off the department", pol_deptOffEffect: "It disappears from everyone's filters and lists until you switch it on again. No data is deleted.", pol_sortHint: "The smallest number comes first.",
+  cat_offType: "Switch off “{name}”? No new units of this type can be registered. Registered units stay as they are.",
+  cat_offGroup: "Switch off the category “{name}”? This switches off the category only.", cat_offBelow: "What is under it stays on and can still be registered. To stop it, switch off each one:",
 };

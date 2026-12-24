@@ -7,7 +7,9 @@ import { useInvalidate, useSettings, useStaff, useStores, useZones } from "../..
 import { supabase } from "../../lib/supabase";
 import { useAssets, usePlans, useZoneTechs } from "../../lib/maint";
 import { useResetSettings } from "../../lib/audits";
-import { UNIT_MAX, nextWeekday, useManagerScopes, usePlanHistory, usePlanOverrides, usePolicyMutations, useStoreImpact, validInterval, weekdayOf, type PlanInput } from "../../lib/policies";
+import { UNIT_MAX, nextWeekday, useManagerScopes, useMyPlanTypes, usePlanHistory, usePlanOverrides, usePolicyMutations, useStoreImpact, validInterval, weekdayOf, type PlanInput } from "../../lib/policies";
+import { useSettingsDraft } from "../../lib/settingsDraft";
+import { qm } from "../../lib/fill";
 import { useI18n, type TKey } from "../../lib/i18n";
 import { type AssetType, type DueBasis, type IntervalUnit, type ManagerScope, type MaintenancePlan, type Store } from "../../lib/types";
 import { AuditSettingsCard } from "./Settings";
@@ -87,26 +89,23 @@ function SettingsSection({ title, keys, children, extra, testId }: { title: stri
   extra?: ReactNode; testId?: string }) {
   const { t } = useI18n(); const settings = useSettings(); const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast();
   const reset = useResetSettings(); const { ask, node } = useConfirm();
-  const [f, setF] = useState<Vals>({}); const [busy, setBusy] = useState(false);
-  useEffect(() => { if (settings.data) setF(settings.data); }, [settings.data]);
-  const dirty = keys.some((k) => f[k] !== settings.data?.[k]);
+  const { f, set, changed, save: saveDraft, clear } = useSettingsDraft(keys); const [busy, setBusy] = useState(false);
+  const dirty = changed.length > 0;
   async function save() {
     setBusy(true);
-    const { error } = await supabase.from("app_settings").upsert(keys.filter((k) => f[k] !== undefined).map((k) => ({ key: k, value: f[k] })));
+    try { await saveDraft(); await inv("settings"); toast(t("saved"), "ok"); } catch (e) { toastErr(e); }
     setBusy(false);
-    if (error) return toastErr(error);
-    await inv("settings"); toast(t("saved"), "ok");
   }
   async function restore() {
-    if (!(await ask(`${t("resetSection")} ${title}`, true))) return;
-    try { await reset.mutateAsync(keys); toast(t("saved"), "ok"); } catch (e) { toastErr(e); }
+    if (!(await ask(`${t("resetSectionAsk")} ${title}`, true))) return;
+    try { await reset.mutateAsync(keys); clear(); toast(t("saved"), "ok"); } catch (e) { toastErr(e); }
   }
   return (
     <section className="card glass" data-testid={testId}>
       <h3 className="ttl">{title}</h3>
-      {settings.isLoading ? <Loading /> : settings.error ? <ErrorBox error={settings.error} /> : (
+      {settings.isLoading ? <Loading /> : settings.error ? <ErrorBox error={settings.error} onRetry={() => settings.refetch()} /> : (
         <div style={{ display: "grid", gap: 10 }}>
-          {children(f, (k, v) => setF({ ...f, [k]: v }))}
+          {children(f, set)}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
             <button className="btn" disabled={busy || reset.isPending} onClick={restore}>{t("resetSection")}</button>
             <button className="btn pri" disabled={busy || !dirty} onClick={save} data-testid={testId ? `${testId}-save` : undefined}>{t("save")}</button>
@@ -121,20 +120,25 @@ function SettingsSection({ title, keys, children, extra, testId }: { title: stri
 
 /* ── plans per unit type ── */
 export function PlansCard() {
-  const { t, lang } = useI18n(); const plans = usePlans(); const cat = useCatalog(); const depts = useDepartments();
-  if (plans.isLoading) return <section className="card glass"><Loading /></section>;
-  if (plans.error) return <section className="card glass"><ErrorBox error={plans.error} onRetry={() => plans.refetch()} /></section>;
-  const list = plans.data ?? [];
+  const { t, lang } = useI18n(); const plans = usePlans(); const cat = useCatalog(); const depts = useDepartments(); const mine = useMyPlanTypes();
+  if (plans.isLoading || mine.isLoading) return <section className="card glass"><Loading /></section>;
+  if (plans.error || mine.error) return <section className="card glass"><ErrorBox error={plans.error ?? mine.error} onRetry={() => { plans.refetch(); mine.refetch(); }} /></section>;
+  const regErr = (cat.data ? null : cat.error) ?? (depts.data ? null : depts.error);
+  if (regErr) return <section className="card glass"><ErrorBox error={regErr} onRetry={() => { cat.refetch(); depts.refetch(); }} /></section>;
+  // only the types this person may change: the database refuses the others
+  const may = (code: string) => !mine.data || mine.data.includes(code);
+  const list = (plans.data ?? []).filter((p) => may(p.type_code));
   const unapproved = list.some((p) => p.active && !p.approved);
   // every equipment type in the catalog, per department; a type without a plan shows "no plan" and can get one here
   const groups = (depts.data ?? []).filter((d) => d.active && d.source === "assets").map((d) => ({
-    d, types: catalogTree(cat.data ?? [], d.code).map((x) => x.node).filter((n) => n.kind === "type" && (n.active || list.some((p) => p.type_code === n.code))),
+    d, types: catalogTree(cat.data ?? [], d.code).map((x) => x.node).filter((n) => n.kind === "type" && may(n.code) && (n.active || list.some((p) => p.type_code === n.code))),
   })).filter((g) => g.types.length);
   return (
     <section className="card glass" data-testid="sec-plans">
       <h3 className="ttl">{t("secPlans")}</h3>
       {unapproved && <div className="banner warn" data-testid="plans-unapproved">{t("plansReviewBanner")}</div>}
       <p className="code" style={{ marginTop: 0 }}>{t("plan_futureHint")}</p>
+      {!groups.length && <Empty />}
       <div style={{ display: "grid", gap: 14 }}>
         {groups.map(({ d, types }) => (
           <div key={d.code} style={{ display: "grid", gap: 10 }} data-testid={`plans-dept-${d.code}`}>
@@ -148,7 +152,7 @@ export function PlansCard() {
 }
 
 function PlanRow({ type, plan }: { type: AssetType; plan?: MaintenancePlan }) {
-  const { t, df } = useI18n(); const { savePlan, deletePlan } = usePolicyMutations(); const toast = useToast(); const toastErr = useErrorToast();
+  const { t, df, lang } = useI18n(); const { savePlan, deletePlan } = usePolicyMutations(); const toast = useToast(); const toastErr = useErrorToast();
   const { ask, node: confirmNode } = useConfirm(); const typeName = useTypeName(); const [showHist, setShowHist] = useState(false);
   const hist = usePlanHistory(type, showHist); const staff = useStaff();
   const init = (): PlanInput => ({ type_code: type, interval_value: plan?.interval_value ?? plan?.interval_days ?? 0, interval_unit: plan?.interval_unit ?? "day",
@@ -162,7 +166,7 @@ function PlanRow({ type, plan }: { type: AssetType; plan?: MaintenancePlan }) {
     try { await savePlan.mutateAsync(f); toast(t("saved"), "ok"); } catch (e) { toastErr(e); }
   }
   async function del() {
-    if (!(await ask(`${t("plan_deleteConfirm")} ${typeName(type)}؟`, true))) return;
+    if (!(await ask(`${t("plan_deleteConfirm")} ${typeName(type)}${qm(lang)}`, true))) return;
     try { await deletePlan.mutateAsync(type); toast(t("deleted"), "ok"); } catch (e) { toastErr(e); }
   }
   const wd = weekdayOf(f.anchor_date);
@@ -175,12 +179,12 @@ function PlanRow({ type, plan }: { type: AssetType; plan?: MaintenancePlan }) {
           : <span className="pill p-warn" data-testid={`plan-${type}-needs`}>{t("planNeedsApproval")}</span>}
       </div>
       <div className="grid g4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
-        <Field label={t("intervalValue")} hint={`1 – ${UNIT_MAX[f.interval_unit]}`} error={!ok && f.interval_value ? t("required") : undefined}>
+        <Field label={t("intervalValue")} hint={`1 – ${UNIT_MAX[f.interval_unit]}`} error={!ok && f.interval_value ? t("pol_outOfRange") : undefined}>
           <input className="input num" type="number" min={1} max={UNIT_MAX[f.interval_unit]} value={f.interval_value || ""} aria-label={`${t("intervalValue")} ${type}`}
             onChange={(e) => setF({ ...f, interval_value: Math.trunc(Number(e.target.value)) })} />
         </Field>
-        <Field label="&nbsp;">
-          <select className="input" value={f.interval_unit} onChange={(e) => setF({ ...f, interval_unit: e.target.value as IntervalUnit })} aria-label={`unit ${type}`}>
+        <Field label={t("pol_unit")}>
+          <select className="input" value={f.interval_unit} onChange={(e) => setF({ ...f, interval_unit: e.target.value as IntervalUnit })} aria-label={`${t("pol_unit")} ${type}`}>
             {UNITS.map((u) => <option key={u} value={u}>{t(`unit_${u}` as TKey)}</option>)}
           </select>
         </Field>
@@ -225,10 +229,10 @@ function PlanRow({ type, plan }: { type: AssetType; plan?: MaintenancePlan }) {
       </div>
       {showHist && (
         <div className="rowlist" data-testid={`plan-${type}-hist`}>
-          {hist.isLoading ? <Loading /> : !hist.data?.length ? <span className="muted">{t("plan_noHistory")}</span> : hist.data.map((h) => (
+          {hist.isLoading ? <Loading /> : hist.error ? <ErrorBox error={hist.error} onRetry={() => hist.refetch()} /> : !hist.data?.length ? <span className="muted">{t("plan_noHistory")}</span> : hist.data.map((h) => (
             <div key={h.id} className="rowitem" style={{ padding: "6px 10px", alignItems: "flex-start" }}>
-              <span style={{ minWidth: 0 }}><b>{h.action}</b> · {df(h.at)} · {staff.data?.find((s) => s.id === h.actor_staff)?.full_name ?? "—"}
-                <br /><span className="code" style={{ wordBreak: "break-word" }}>{planChange(h.detail)}</span></span>
+              <span style={{ minWidth: 0 }}><b>{["insert", "update", "delete"].includes(h.action) ? t(`pol_h_${h.action}` as TKey) : h.action}</b> · {df(h.at)} · {h.actor_name ?? staff.data?.find((s) => s.id === h.actor_staff)?.full_name ?? "—"}
+                <br /><span className="code" style={{ wordBreak: "break-word" }}>{planChange(h.detail, t, lang === "ar" ? "←" : "→")}</span></span>
             </div>
           ))}
         </div>
@@ -238,24 +242,30 @@ function PlanRow({ type, plan }: { type: AssetType; plan?: MaintenancePlan }) {
   );
 }
 
-/** "interval_value: 1 → 2 · interval_unit: day → week" from an audit row's detail. */
-function planChange(d: Record<string, unknown> | null) {
+/** "Interval: 1 → 2 · Interval unit: day → week" from an audit row's detail. */
+const PLAN_FIELDS: Record<string, [TKey, string?]> = { interval_value: ["intervalValue"], interval_unit: ["pol_unit", "unit_"], approved: ["planApproved"], active: ["planActive"],
+  due_basis: ["dueBasis", "basis_"], anchor_date: ["anchorDate"], change_effect: ["changeEffect", "effect_"] };
+function planChange(d: Record<string, unknown> | null, t: (k: TKey) => string, arrow: string) {
   if (!d) return "";
-  const keys = ["interval_value", "interval_unit", "approved", "active", "due_basis", "anchor_date", "change_effect"];
-  return Object.entries(d).filter(([k]) => keys.includes(k)).map(([k, v]) => {
-    const x = v as { from?: unknown; to?: unknown } | unknown;
-    return x && typeof x === "object" && "to" in (x as object) ? `${k}: ${String((x as { from: unknown }).from)} → ${String((x as { to: unknown }).to)}` : `${k}: ${String(v)}`;
+  return Object.entries(PLAN_FIELDS).filter(([k]) => k in d).map(([k, [label, prefix]]) => {
+    const show = (v: unknown) => (v == null ? "—" : typeof v === "boolean" ? t(v ? "yes" : "no") : prefix ? t(`${prefix}${String(v)}` as TKey) : String(v));
+    const x = d[k] as { from: unknown; to: unknown } | null;
+    return `${t(label)}: ${x && typeof x === "object" && "to" in x ? `${show(x.from)} ${arrow} ${show(x.to)}` : show(x)}`;
   }).join(" · ");
 }
 
 /* ── own interval for one unit ── */
 function OverridesCard() {
-  const { t } = useI18n(); const ov = usePlanOverrides(); const assets = useAssets(null); const stores = useStores();
+  const { t, lang } = useI18n(); const ov = usePlanOverrides(); const assets = useAssets(null); const stores = useStores();
   const { saveOverride } = usePolicyMutations(); const toast = useToast(); const toastErr = useErrorToast();
   const [store, setStore] = useState(""); const [asset, setAsset] = useState(""); const [v, setV] = useState(0); const [u, setU] = useState<IntervalUnit>("month"); const [reason, setReason] = useState("");
   const byId = useMemo(() => new Map((assets.data ?? []).map((a) => [a.id, a])), [assets.data]);
+  const { ask, node } = useConfirm();
+  const cur = (ov.data ?? []).find((o) => o.asset_id === asset);
+  const every = (n: number, x: IntervalUnit) => `${n} ${t(`unit_${x}` as TKey)}`;
   async function add() {
     if (!asset || !validInterval(v, u)) return toastErr(new Error("INVALID_SETTING"));
+    if (cur && !(await ask(`${byId.get(asset)?.label ?? ""}: ${t("pol_ovReplace")} ${every(cur.interval_value, cur.interval_unit)} ${lang === "ar" ? "←" : "→"} ${every(v, u)}`, true))) return;
     try { await saveOverride.mutateAsync({ asset_id: asset, interval_value: v, interval_unit: u, active: true, reason: reason.trim() || null }); toast(t("saved"), "ok"); setAsset(""); setReason(""); }
     catch (e) { toastErr(e); }
   }
@@ -263,7 +273,7 @@ function OverridesCard() {
     <section className="card glass" data-testid="sec-overrides">
       <h3 className="ttl">{t("overrides")}</h3>
       <p className="code" style={{ marginTop: -6 }}>{t("overridesHint")}</p>
-      {ov.isLoading || assets.isLoading ? <Loading /> : ov.error ? <ErrorBox error={ov.error} /> : (
+      {ov.isLoading || assets.isLoading ? <Loading /> : ov.error || assets.error ? <ErrorBox error={ov.error ?? assets.error} onRetry={() => { void ov.refetch(); void assets.refetch(); }} /> : (
         <>
           {(ov.data ?? []).length > 0 && (
             <div className="rowlist" style={{ marginBottom: 10 }}>
@@ -293,15 +303,17 @@ function OverridesCard() {
                 {(assets.data ?? []).filter((a) => a.store_code === store && a.active).map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
               </select>
             </Field>
-            <Field label={t("intervalValue")}><input className="input num" type="number" min={1} max={UNIT_MAX[u]} value={v || ""} onChange={(e) => setV(Math.trunc(Number(e.target.value)))} /></Field>
-            <Field label="&nbsp;"><select className="input" value={u} onChange={(e) => setU(e.target.value as IntervalUnit)}>{UNITS.map((x) => <option key={x} value={x}>{t(`unit_${x}` as TKey)}</option>)}</select></Field>
+            <Field label={t("intervalValue")} hint={`1 – ${UNIT_MAX[u]}`} error={v && !validInterval(v, u) ? t("pol_outOfRange") : undefined}><input className="input num" type="number" min={1} max={UNIT_MAX[u]} value={v || ""} onChange={(e) => setV(Math.trunc(Number(e.target.value)))} /></Field>
+            <Field label={t("pol_unit")}><select className="input" value={u} onChange={(e) => setU(e.target.value as IntervalUnit)}>{UNITS.map((x) => <option key={x} value={x}>{t(`unit_${x}` as TKey)}</option>)}</select></Field>
           </div>
+          {cur && <div className="banner info" style={{ margin: "8px 0" }} data-testid="override-current">{t("pol_ovCurrent")} {every(cur.interval_value, cur.interval_unit)}{cur.active ? "" : ` (${t("inactive")})`}</div>}
           <Field label={`${t("reasonLbl")} (${t("optional")})`}><input className="input" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
           <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
             <button className="btn pri" disabled={!asset || !validInterval(v, u) || saveOverride.isPending} onClick={add}><Icon name="plus" size={16} />{t("addOverride")}</button>
           </div>
         </>
       )}
+      {node}
     </section>
   );
 }
@@ -355,7 +367,7 @@ export function StoreActiveDialog({ store, active, onClose }: { store: Pick<Stor
             <span className="pill p-none num">{nf(i.inspections)} {t("impactInspections")}</span>
           </div>
         )}
-        <p className="code" style={{ margin: 0 }}>{t("secStoresHint")}</p>
+        <p className="code" style={{ margin: 0 }}>{t(active ? "secStoresHint" : "pol_storeOffHint")}</p>
         <Field label={t("reasonLbl")} error={tried && !reason.trim() ? t("reasonRequired") : undefined}>
           <textarea className="input" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} data-testid="store-active-reason" />
         </Field>
@@ -364,10 +376,26 @@ export function StoreActiveDialog({ store, active, onClose }: { store: Pick<Stor
   );
 }
 
+/** none / allow / deny for one row. Outside the editor, so the pressed button is the same element after saving and keeps the keyboard focus. */
+function ScopeRule({ label, cur, onSet }: { label: string; cur: "allow" | "deny" | null; onSet: (e: "allow" | "deny" | null) => void }) {
+  const { t } = useI18n();
+  return (
+    <div className="rowitem" style={{ padding: "6px 10px" }}>
+      <span>{label}</span>
+      <span className="chips" role="radiogroup" aria-label={label}>
+        {([null, "allow", "deny"] as const).map((e) => (
+          <button key={e ?? "none"} type="button" role="radio" aria-checked={cur === e} aria-pressed={cur === e} className={`chip ${e === "deny" ? "c-bad" : e === "allow" ? "c-ok" : ""}`}
+            onClick={() => onSet(e)}>{e ? t(e) : t("none")}</button>
+        ))}
+      </span>
+    </div>
+  );
+}
+
 /* ── scope of each maintenance manager (sections, zones, branches; deny wins) ── */
 function ManagerScopeEditor() {
   const { t, lang } = useI18n(); const staff = useStaff(); const zones = useZones(); const stores = useStores(); const scopes = useManagerScopes();
-  const { addScope, removeScope } = usePolicyMutations(); const toastErr = useErrorToast(); const depts = useDepartments(); const zt = useZoneTechs();
+  const { addScope, removeScope } = usePolicyMutations(); const toast = useToast(); const toastErr = useErrorToast(); const depts = useDepartments(); const zt = useZoneTechs();
   const managers = (staff.data ?? []).filter((s) => s.role === "maintenance_manager");
   // technicians: the built-in technician roles of the departments, or anyone assigned to a zone as a technician
   const techRoles = new Set((depts.data ?? []).map((d) => d.builtin_role).filter(Boolean) as string[]);
@@ -380,23 +408,21 @@ function ManagerScopeEditor() {
     try {
       if (!effect) { if (r) await removeScope.mutateAsync(r.id); }
       else await addScope.mutateAsync({ staff_id: who, kind, value, effect });
+      toast(t("saved"), "ok");
     } catch (e) { toastErr(e); }
   };
-  const Tri = ({ kind, value, label }: { kind: ManagerScope["kind"]; value: string; label: string }) => {
-    const cur = rule(kind, value)?.effect ?? null;
-    return (
-      <div className="rowitem" style={{ padding: "6px 10px" }}>
-        <span>{label}</span>
-        <span className="chips" role="radiogroup" aria-label={label}>
-          {([null, "allow", "deny"] as const).map((e) => (
-            <button key={e ?? "none"} type="button" role="radio" aria-checked={cur === e} aria-pressed={cur === e} className={`chip ${e === "deny" ? "c-bad" : e === "allow" ? "c-ok" : ""}`}
-              onClick={() => setRule(kind, value, e)}>{e ? t(e) : t("none")}</button>
-          ))}
-        </span>
-      </div>
-    );
+  const row = (kind: ManagerScope["kind"], value: string, label: string) =>
+    <ScopeRule key={`${kind}:${value}`} label={label} cur={rule(kind, value)?.effect ?? null} onSet={(e) => setRule(kind, value, e)} />;
+  // the departments the technician works in: where they are assigned, or the one their built-in role belongs to
+  const techDept = (s: { id: string; role: string }) => {
+    const codes = new Set((zt.data ?? []).filter((x) => x.staff_id === s.id).map((x) => x.discipline as string));
+    const mineDepts = (depts.data ?? []).filter((d) => (codes.size ? codes.has(d.code) : d.builtin_role === s.role));
+    return mineDepts.map((d) => (lang === "ar" ? d.name_ar : d.name_en)).join(lang === "ar" ? "، " : ", ") || t(`role_${s.role}` as TKey);
   };
-  if (staff.isLoading || scopes.isLoading) return <Loading />;
+  const need = [staff, scopes, zones, stores, depts, zt];
+  const failed = need.find((x) => x.error);
+  if (failed) return <ErrorBox error={failed.error} onRetry={() => need.forEach((x) => { if (x.error) void x.refetch(); })} />;
+  if (need.some((x) => x.isLoading)) return <Loading />;
   return (
     <div style={{ display: "grid", gap: 10, marginTop: 14 }} data-testid="scope-editor">
       {managers.length === 0 ? <Empty text={t("noManagers")} /> : (
@@ -411,27 +437,26 @@ function ManagerScopeEditor() {
             <>
               <div className="q" style={{ margin: 0 }}>{t("scopeDisciplines")}</div>
               <div className="rowlist">
-                {unitDepts(depts.data).map((d) => <Tri key={d.code} kind="discipline" value={d.code} label={lang === "ar" ? d.name_ar : d.name_en} />)}
+                {unitDepts(depts.data).map((d) => row("discipline", d.code, lang === "ar" ? d.name_ar : d.name_en))}
               </div>
               <div className="q" style={{ margin: 0 }}>{t("scopeZones")}</div>
               <div className="rowlist">
-                <Tri kind="zone" value="*" label={t("allZones")} />
-                {(zones.data ?? []).map((z) => <Tri key={z.id} kind="zone" value={z.id} label={`${lang === "ar" ? z.name_ar : z.name_en} (${z.code})`} />)}
+                {row("zone", "*", t("allZones"))}
+                {(zones.data ?? []).map((z) => row("zone", z.id, `${lang === "ar" ? z.name_ar : z.name_en} (${z.code})`))}
               </div>
               <div className="q" style={{ margin: 0 }}>{t("scopeStores")}</div>
               <div className="rowlist">
-                {mine.filter((x) => x.kind === "store").map((x) => <Tri key={x.id} kind="store" value={x.value} label={`${stores.data?.find((s) => s.store_code === x.value)?.name ?? x.value} (${x.value})`} />)}
+                {mine.filter((x) => x.kind === "store").map((x) => row("store", x.value, `${stores.data?.find((s) => s.store_code === x.value)?.name ?? x.value} (${x.value})`))}
               </div>
               <div className="q" style={{ margin: 0 }}>{t("scopeTechs")}</div>
               <p className="code" style={{ margin: 0 }}>{t("scopeTechsHint")}</p>
               <div className="rowlist" data-testid="scope-techs">
-                {techs.length === 0 ? <Empty text={t("noScopeTechs")} /> : techs.map((s) => <Tri key={s.id} kind="tech" value={s.id}
-                  label={`${s.full_name} · ${s.role === "ac_tech" ? t("acEquipment") : t("fridgeEquipment")}${s.active ? "" : ` (${t("inactive")})`}`} />)}
+                {techs.length === 0 ? <Empty text={t("noScopeTechs")} /> : techs.map((s) => row("tech", s.id, `${s.full_name} · ${techDept(s)}${s.active ? "" : ` (${t("inactive")})`}`))}
               </div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <select className="input" style={{ flex: 1, minWidth: 180 }} value={storePick} onChange={(e) => setStorePick(e.target.value)} aria-label={t("addStoreRule")}>
                   <option value="">—</option>
-                  {(stores.data ?? []).map((s) => <option key={s.store_code} value={s.store_code}>{s.name} ({s.store_code})</option>)}
+                  {(stores.data ?? []).filter((s) => !rule("store", s.store_code)).map((s) => <option key={s.store_code} value={s.store_code}>{s.name} ({s.store_code})</option>)}
                 </select>
                 <button className="btn" disabled={!storePick} onClick={() => { setRule("store", storePick, "allow"); setStorePick(""); }}>{t("addStoreRule")}</button>
               </div>
@@ -451,12 +476,16 @@ function DepartmentsCard() {
   const codeOk = /^[a-z][a-z0-9_]{1,29}$/.test(nf.code);
   const run = async (p: PromiseLike<{ error: unknown }>) => { const { error } = await p; if (error) { toastErr(error); return false; } await inv("departments"); toast(t("saved"), "ok"); return true; };
   const add = async () => { if (await run(supabase.from("departments").insert({ ...nf, sort: 100 }))) setNf({ code: "", name_ar: "", name_en: "" }); };
-  const remove = async (x: Department) => { if (await ask(`${t("deleteConfirm")} ${lang === "ar" ? x.name_ar : x.name_en}؟`, true)) await run(supabase.from("departments").delete().eq("code", x.code)); };
+  const remove = async (x: Department) => { if (await ask(`${t("deleteConfirm")} ${lang === "ar" ? x.name_ar : x.name_en}${qm(lang)}`, true)) await run(supabase.from("departments").delete().eq("code", x.code)); };
+  const setActive = async (x: Department, on: boolean) => {
+    if (!on && !(await ask(`${t("pol_deptOff")} ${lang === "ar" ? x.name_ar : x.name_en}${qm(lang)} ${t("pol_deptOffEffect")}`, true))) return;
+    await run(supabase.from("departments").update({ active: on }).eq("code", x.code));
+  };
   return (
     <section className="card glass" data-testid="sec-departments">
       <h3 className="ttl">{t("departments")}</h3>
       <p className="code" style={{ marginTop: 0 }}>{t("departmentsHint")}</p>
-      {d.isLoading ? <Loading /> : d.error ? <ErrorBox error={d.error} /> : (
+      {d.isLoading ? <Loading /> : d.error ? <ErrorBox error={d.error} onRetry={() => d.refetch()} /> : (
         <div className="rowlist">
           {(d.data ?? []).map((x) => (
             <div key={x.code} className="rowitem dept-row" data-testid={`dept-${x.code}`}>
@@ -466,7 +495,7 @@ function DepartmentsCard() {
                 <span className="code">{x.code} · {t(`src_${x.source}` as TKey)}</span>
               </span>
               <span className="dept-acts">
-                <label className="check" style={{ margin: 0 }}><input type="checkbox" checked={x.active} onChange={(e) => run(supabase.from("departments").update({ active: e.target.checked }).eq("code", x.code))} aria-label={`${t("active")}: ${x.code}`} />{t("active")}</label>
+                <label className="check" style={{ margin: 0 }}><input type="checkbox" checked={x.active} onChange={(e) => setActive(x, e.target.checked)} aria-label={`${t("active")}: ${x.code}`} />{t("active")}</label>
                 {x.source !== "fire" && <button className="btn sm" onClick={() => setOpen(open === x.code ? null : x.code)} aria-expanded={open === x.code} data-testid={`dept-settings-${x.code}`}>
                   <Icon name="settings" size={14} />{t(open === x.code ? "dept_close" : "dept_open")}</button>}
                 {!x.builtin && <button className="iconbtn" onClick={() => remove(x)} aria-label={`${t("delete")}: ${x.code}`}><Icon name="x" size={14} /></button>}
@@ -478,8 +507,8 @@ function DepartmentsCard() {
       )}
       <div className="g3" style={{ marginTop: 10 }}>
         <Field label={t("deptCode")} error={nf.code && !codeOk ? "a-z, 0-9, _" : undefined}><input className="input" dir="ltr" value={nf.code} onChange={(e) => setNf({ ...nf, code: e.target.value.trim().toLowerCase() })} data-testid="dept-code" /></Field>
-        <Field label={t("deptNameAr")}><input className="input" value={nf.name_ar} onChange={(e) => setNf({ ...nf, name_ar: e.target.value })} data-testid="dept-ar" /></Field>
-        <Field label={t("deptNameEn")}><input className="input" dir="ltr" value={nf.name_en} onChange={(e) => setNf({ ...nf, name_en: e.target.value })} data-testid="dept-en" /></Field>
+        <Field label={t("deptNameAr")}><input className="input" maxLength={60} value={nf.name_ar} onChange={(e) => setNf({ ...nf, name_ar: e.target.value })} data-testid="dept-ar" /></Field>
+        <Field label={t("deptNameEn")}><input className="input" dir="ltr" maxLength={60} value={nf.name_en} onChange={(e) => setNf({ ...nf, name_en: e.target.value })} data-testid="dept-en" /></Field>
       </div>
       <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
         <button className="btn pri" disabled={!codeOk || !nf.name_ar.trim() || !nf.name_en.trim()} onClick={add} data-testid="dept-add"><Icon name="plus" size={16} />{t("deptAdd")}</button>
@@ -489,9 +518,14 @@ function DepartmentsCard() {
   );
 }
 
-/** The behaviour settings of one department (migration 34): admin only (RLS); the database checks every value again. */
+const DEPT_ICONS = ["fridge", "ac", "bolt", "flame", "wrench", "settings", "equipment", "stores", "camera", "bell", "cloud", "key", "qr", "sun", "inspections", "issues"];
+/** The name, icon, order and behaviour settings of one department (behaviour: migration 34): admin only (RLS); the database checks every value again. */
 function DeptSettings({ d, onSaved }: { d: Department; onSaved: () => void }) {
-  const { t } = useI18n(); const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast();
+  const { t, nf } = useI18n(); const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast();
+  const [b, setB] = useState({ name_ar: d.name_ar, name_en: d.name_en, icon: d.icon, sort: String(d.sort) });
+  const basics = { name_ar: b.name_ar.trim(), name_en: b.name_en.trim(), icon: b.icon, sort: Number(b.sort) };
+  const sortOk = b.sort.trim() !== "" && Number.isInteger(basics.sort) && basics.sort >= 0 && basics.sort <= 9999;
+  const basicsOk = !!basics.name_ar && !!basics.name_en && sortOk;
   const [f, setF] = useState({ unit_check: d.unit_check, weekly_target: d.weekly_target, fault_prefix: d.fault_prefix ?? "", zone_techs: d.zone_techs,
     zone_tech_limit: d.zone_tech_limit == null ? "" : String(d.zone_tech_limit), notify_name_ar: d.notify_name_ar ?? "" });
   const [busy, setBusy] = useState(false);
@@ -502,7 +536,8 @@ function DeptSettings({ d, onSaved }: { d: Department; onSaved: () => void }) {
   const units = d.source === "assets";
   const save = async () => {
     setBusy(true);
-    const { error } = await supabase.from("departments").update({
+    const renamed = Object.fromEntries(Object.entries(basics).filter(([k, v]) => v !== d[k as keyof typeof basics]));
+    const { error } = await supabase.from("departments").update(!d.configurable ? renamed : { ...renamed,
       unit_check: f.unit_check, weekly_target: f.weekly_target, fault_prefix: f.fault_prefix || null, zone_techs: f.zone_techs,
       zone_tech_limit: lim, notify_name_ar: f.notify_name_ar.trim() || null,
     }).eq("code", d.code);
@@ -510,9 +545,31 @@ function DeptSettings({ d, onSaved }: { d: Department; onSaved: () => void }) {
     if (error) { toastErr(error); return; }
     await inv("departments", "maint-due", "maint-dashboard", "weekly", "zone-techs"); toast(t("saved"), "ok"); onSaved();
   };
-  if (!d.configurable) return <p className="code dept-form" style={{ margin: "6px 0 0" }} data-testid={`dept-form-${d.code}`}>{t("dept_needsMigration")}</p>;
+  const about = (
+    <>
+      <div className="g3">
+        <Field label={t("deptNameAr")} error={basics.name_ar ? undefined : t("required")}><input className="input" maxLength={60} value={b.name_ar} onChange={(e) => setB({ ...b, name_ar: e.target.value })} data-testid="dept-edit-ar" /></Field>
+        <Field label={t("deptNameEn")} error={basics.name_en ? undefined : t("required")}><input className="input" dir="ltr" maxLength={60} value={b.name_en} onChange={(e) => setB({ ...b, name_en: e.target.value })} data-testid="dept-edit-en" /></Field>
+        <Field label={t("cat_sort")} hint={t("pol_sortHint")} error={sortOk ? undefined : "0–9999"}><input className="input num" type="number" min={0} max={9999} value={b.sort} onChange={(e) => setB({ ...b, sort: e.target.value })} data-testid="dept-edit-sort" /></Field>
+      </div>
+      <div className="q" style={{ margin: 0 }}>{t("icon")}</div>
+      <div className="chips" role="radiogroup" aria-label={t("icon")} data-testid="dept-edit-icon">
+        {[...new Set([d.icon, ...DEPT_ICONS])].map((x, i) => (
+          <button key={x} type="button" role="radio" className="chip" aria-checked={b.icon === x} aria-pressed={b.icon === x} aria-label={`${t("icon")} ${nf(i + 1)}`} onClick={() => setB({ ...b, icon: x })}><Icon name={x} size={18} /></button>
+        ))}
+      </div>
+    </>
+  );
+  if (!d.configurable) return (
+    <div className="dept-form" data-testid={`dept-form-${d.code}`}>
+      {about}
+      <p className="code" style={{ margin: 0 }}>{t("dept_needsMigration")}</p>
+      <div style={{ display: "flex", justifyContent: "flex-end" }}><button className="btn pri" disabled={busy || !basicsOk} onClick={save} data-testid="dept-basics-save"><Icon name="check" size={16} />{t("save")}</button></div>
+    </div>
+  );
   return (
     <div className="dept-form" data-testid={`dept-form-${d.code}`}>
+      {about}
       <p className="code" style={{ margin: 0 }}>{t("dept_settingsHint")}</p>
       <div className="g2">
         <Field label={t("dept_unitCheck")} hint={t("dept_unitCheckHint")}>
@@ -537,7 +594,7 @@ function DeptSettings({ d, onSaved }: { d: Department; onSaved: () => void }) {
       </label>
       <div className="code">{t("dept_builtinRole")}: {d.builtin_role ? t(`role_${d.builtin_role}` as TKey) : t("dept_noBuiltinRole")}</div>
       <div style={{ display: "flex", justifyContent: "flex-end" }}>
-        <button className="btn pri" disabled={busy || !prefixOk || !limitOk || !nameOk} onClick={save} data-testid="dept-save"><Icon name="check" size={16} />{t("save")}</button>
+        <button className="btn pri" disabled={busy || !basicsOk || !prefixOk || !limitOk || !nameOk} onClick={save} data-testid="dept-save"><Icon name="check" size={16} />{t("save")}</button>
       </div>
     </div>
   );

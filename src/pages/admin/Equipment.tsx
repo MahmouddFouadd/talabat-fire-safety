@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Shell } from "../../components/Shell";
@@ -8,19 +8,25 @@ import { rpc, useInvalidate, useStoreEquipment, useStoreItems, useStores, useZon
 import { errorCode } from "../../lib/errors";
 import { BUILT, applyQty, badQty, changesOf, readQty, rebase, savedQty, setQty, type QtyEdits } from "../../lib/quantities";
 import { useI18n } from "../../lib/i18n";
+import { useAuth } from "../../lib/auth";
+import { fill } from "../../lib/fill";
 
 /* One grid for every store × every equipment type.
    Built-in quantities live in store_equipment, custom ones in store_items (0 = not at this store).
    The grid opens only when every list has loaded, and only edited cells are saved (see lib/quantities). */
 type Moved = ReturnType<typeof rebase>["moved"];
+/** Unsaved edits of the person who left the screen (link, back button, session end): they find them here when they return.
+    Kept in memory only, with the numbers they saw, so an old edit is still checked by the server. */
+let kept: { who: string; edits: QtyEdits } | null = null;
 
 export default function Equipment() {
   const { t, nf, df, lang } = useI18n();
   const [sp] = useSearchParams();
   const stores = useStores(); const eq = useStoreEquipment(); const items = useStoreItems(); const zones = useZones(); const { types, name, query: typesQ } = useEq();
   const qc = useQueryClient(); const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast(); const confirm = useConfirm();
-  const [q, setQ] = useState(""); const [zone, setZone] = useState(""); const [missing, setMissing] = useState(sp.get("missing") === "1");
-  const [edits, setEdits] = useState<QtyEdits>({}); const [busy, setBusy] = useState(false); const [moved, setMoved] = useState<Moved>([]);
+  const [q, setQ] = useState(""); const [zone, setZone] = useState(sp.get("zone") ?? ""); const [missing, setMissing] = useState(sp.get("missing") === "1");
+  const who = useAuth().staff?.id ?? ""; const [restored, setRestored] = useState(() => kept?.who === who);
+  const [edits, setEdits] = useState<QtyEdits>(() => (kept?.who === who ? kept.edits : {})); const [busy, setBusy] = useState(false); const [moved, setMoved] = useState<Moved>([]);
   const custom = types.filter((x) => (x.kind === "count" || x.kind === "check") && x.active);
   const cols = [...BUILT.map(([code]) => ({ code: code as string, icon: code as string, check: false })), ...custom.map((c) => ({ code: c.code, icon: c.icon ?? "box", check: c.kind === "check" }))];
   const [bulk, setBulk] = useState({ code: "", qty: 1 });
@@ -38,6 +44,21 @@ export default function Equipment() {
   const hasInvalid = changes.some((c) => badQty(c.to));
   const setVal = (store: string, type: string, v: number) => setEdits((e) => setQty(e, saved, store, type, v));
 
+  const hidden = [...dirty].filter((c) => !rows.some((s) => s.store_code === c));
+
+  const leave = useRef(() => {});
+  leave.current = () => { kept = Object.keys(edits).length ? { who, edits } : null; if (dirtyCount && !busy) toast(fill(t("org_eqLeft"), { n: nf(dirtyCount) })); };
+  useEffect(() => () => leave.current(), []);
+  // closing or reloading the page loses them: the browser asks first
+  useEffect(() => {
+    if (!dirtyCount) return;
+    const stop = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener("beforeunload", stop); return () => window.removeEventListener("beforeunload", stop);
+  }, [dirtyCount]);
+  async function undo() {
+    if (await confirm.ask(fill(t("org_eqUndoConfirm"), { n: nf(dirtyCount) }), true)) { setEdits({}); setMoved([]); setRestored(false); }
+  }
+
   function applyBulk() {
     if (!ready || !bulk.code || badQty(bulk.qty)) return;
     setEdits((e) => rows.reduce((n, s) => setQty(n, saved, s.store_code, bulk.code, bulk.qty), e));
@@ -52,7 +73,7 @@ export default function Equipment() {
       await rpc("save_store_quantities", { p_changes: changes });
       const now = applyQty(eq.data ?? [], items.data ?? [], changes);
       qc.setQueryData(["store-equipment"], now.eq); qc.setQueryData(["store-items"], now.items);
-      setEdits({}); setMoved([]);
+      setEdits({}); setMoved([]); setRestored(false); kept = null;
       toast(`${t("saved")} (${nf(dirtyCount)})`, "ok");
       void inv("store-equipment", "store-items", "store-status", "dashboard");
     } catch (e) {
@@ -66,10 +87,11 @@ export default function Equipment() {
   }
 
   return (
-    <Shell title={t("equipment")} actions={<button className="btn pri" disabled={!ready || !dirtyCount || hasInvalid || busy} onClick={saveAll}>{t("save")}{dirtyCount ? ` (${nf(dirtyCount)})` : ""}</button>}>
+    <Shell title={t("equipment")} actions={<>{dirtyCount > 0 && <button className="btn" disabled={busy} onClick={undo} data-testid="eq-undo">{t("org_eqUndo")}</button>}<button className="btn pri" disabled={!ready || !dirtyCount || hasInvalid || busy} onClick={saveAll}>{t("save")}{dirtyCount ? ` (${nf(dirtyCount)})` : ""}</button></>}>
       {confirm.node}
       <p className="muted" style={{ marginTop: -8 }}>{t("eqHint")}</p>
       {moved.length > 0 && <div className="banner warn" role="alert" data-testid="qty-moved"><span>{t("qtyMoved")} {moved.map((m) => `${m.store_code} ${name(m.type_code)}: ${nf(m.was ?? 0)} ← ${nf(m.from ?? 0)}`).join("، ")}</span></div>}
+      {restored && dirtyCount > 0 && <div className="banner warn" role="status" data-testid="eq-restored"><span>{t("org_eqRestored")}</span></div>}
       <div className="filters">
         <input className="input" placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("search")} />
         <select className="input" value={zone} onChange={(e) => setZone(e.target.value)} aria-label={t("zone")}>
@@ -78,6 +100,8 @@ export default function Equipment() {
         </select>
         <label className="check"><input type="checkbox" checked={missing} onChange={(e) => setMissing(e.target.checked)} />{t("missingBaseOnly")}</label>
       </div>
+      {hidden.length > 0 && <div className="banner warn" data-testid="eq-hidden"><span>{t("org_eqHidden")} {hidden.join("، ")}</span>
+        <button className="btn" onClick={() => { setQ(""); setZone(""); setMissing(false); }}>{t("org_eqShow")}</button></div>}
       <fieldset className="plain" disabled={busy}>
       <div className="card glass bulkbar">
         <select className="input" value={bulk.code} onChange={(e) => setBulk({ ...bulk, code: e.target.value })} aria-label={t("bulkType")}>
@@ -89,7 +113,7 @@ export default function Equipment() {
       <Loaded of={need}>{() => rows.length === 0 ? <Empty /> : (
         <div className="card glass" style={{ padding: "6px 16px" }}>
           <div className="tw">
-            <table className="t sticky1" style={{ minWidth: 300 + cols.length * 96 }}>
+            <table className="t sticky1 fit" style={{ minWidth: 210 + cols.length * 78 }}>
               <thead><tr><th>{t("store")}</th>{cols.map((c) => <th key={c.code} title={name(c.code)} style={{ textAlign: "center" }}><span className="th-eq"><EqIcon code={c.code} icon={c.icon} size={18} /><span>{name(c.code)}</span></span></th>)}<th>{t("date")}</th></tr></thead>
               <tbody>
                 {rows.map((s) => {
@@ -101,7 +125,7 @@ export default function Equipment() {
                         <td key={c.code} style={{ textAlign: "center" }}>
                           {c.check
                             ? <input type="checkbox" style={{ width: 22, height: 22, accentColor: "var(--ember)" }} checked={v > 0} onChange={(e) => setVal(s.store_code, c.code, e.target.checked ? 1 : 0)} aria-label={`${s.store_code} ${name(c.code)}`} />
-                            : <input className="input num" style={{ width: 76, minHeight: 40, textAlign: "center", borderColor: badQty(v) ? "var(--alarm)" : undefined }}
+                            : <input className="input num qty" style={{ minHeight: 40, textAlign: "center", borderColor: badQty(v) ? "var(--alarm)" : undefined }}
                                 type="number" inputMode="numeric" min={0} max={9999} value={Number.isNaN(v) ? "" : v}
                                 aria-label={`${s.store_code} ${name(c.code)}`} onChange={(e) => setVal(s.store_code, c.code, readQty(e.target.value))} />}
                         </td>

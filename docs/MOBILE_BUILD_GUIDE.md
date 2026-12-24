@@ -11,7 +11,7 @@ This repository builds a Capacitor 6 Android application with:
 - Android Gradle Plugin: 8.10.1
 - Gradle wrapper: 8.11.1
 - CI Java: 17
-- Release version format: a tag such as `v1.2.0`
+- Release version format: a tag such as `v1.2.0`, equal to the version in `package.json`
 
 The web application is bundled inside the APK. Opening the app does not require a network connection, although sign-in and synchronization do. The manifest keeps backups and cleartext traffic disabled and declares only the `INTERNET` permission.
 
@@ -21,7 +21,7 @@ The Android workflows are intentionally separate:
 
 1. **Android PR validation** (`android-pr.yml`) runs for relevant pull requests. It runs `npm ci`, lint, typecheck, unit tests, the production build, Capacitor synchronization, a debug APK build, package/version verification, and an emulator smoke test. It has read-only repository permissions and never reads release signing secrets.
 2. **Android main testing build** (`android-main.yml`) runs for relevant pushes to `main`. It produces an installable debug APK, records the commit SHA and build metadata, writes `SHA256SUMS`, and uploads an Actions artifact. It is not a GitHub Release.
-3. **Android official release** (`android-release.yml`) runs only for `v*` tags and rejects tags that do not exactly match `vMAJOR.MINOR.PATCH`. It is the only workflow with `contents: write`, and it publishes only after signing, package/version, APK/AAB integrity, and certificate checks succeed.
+3. **Android official release** (`android-release.yml`) runs only for `v*` tags and rejects tags that do not exactly match `vMAJOR.MINOR.PATCH`, differ from the version in `package.json`, or point at a commit that is not on `main`. It is the only workflow with `contents: write`, and it publishes only after signing, package/version, APK/AAB integrity, and certificate checks succeed.
 
 Debug builds and official release assets are never mixed. Emulator tests are reported by the PR workflow; a successful Gradle compilation alone is not a device-test result.
 
@@ -83,8 +83,9 @@ Back up the original keystore and both passwords in a protected password-managem
    ```bash
    git checkout main
    git pull --ff-only origin main
-   git tag v1.0.0
-   git push origin v1.0.0
+   v="v$(jq -r .version package.json)"   # the tag must equal the package.json version
+   git tag "$v"
+   git push origin "$v"
    ```
 
 5. Monitor **Actions → Android official release**. It must validate the tag, source commit, signing key, APK, AAB, package ID, version, and certificate before publishing.
@@ -126,7 +127,7 @@ The verifier checks that files are non-empty, the APK package/version are exact,
 ## Identify official versus test builds
 
 - Official builds have a semantic version tag such as `v1.0.0`, a release build type, and are attached to a GitHub Release. Their `build-info.json` contains the source tag and signing certificate fingerprint.
-- Main testing builds have version names such as `0.0.0-main.123`, are debug-signed, and exist only as Actions artifacts.
+- Main testing builds have version names such as `1.30.0-main.123` (the `package.json` version and the run number), are debug-signed, and exist only as Actions artifacts.
 - Pull-request and local builds use `0.0.0-pr.*`, `0.0.0-smoke.*`, or `0.0.0-local` version names and are never official releases.
 
 ## Maintenance

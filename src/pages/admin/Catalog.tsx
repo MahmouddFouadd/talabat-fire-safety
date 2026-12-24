@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { ErrorBox, Field, Loading, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
+import { qm } from "../../lib/fill";
 import { useI18n } from "../../lib/i18n";
 import { useDepartments } from "../../lib/filters";
-import { catalogTree, useCatalog, useCatalogMutations, type CatalogNode } from "../../lib/catalog";
+import { activeBelow, catalogTree, useCatalog, useCatalogMutations, type CatalogNode } from "../../lib/catalog";
 
 const CODE = /^[A-Z]{2,10}$/;
 
@@ -20,14 +21,19 @@ export function CatalogEditor() {
   const [edit, setEdit] = useState<CatalogNode | "new-group" | "new-type" | null>(null);
   const { update, remove } = useCatalogMutations(); const toast = useToast(); const toastErr = useErrorToast(); const { ask, node: confirmNode } = useConfirm();
   if (cat.isLoading || depts.isLoading) return <Loading />;
-  if (cat.error) return <ErrorBox error={cat.error} />;
+  if (cat.error || depts.error) return <ErrorBox error={cat.error ?? depts.error} onRetry={() => { cat.refetch(); depts.refetch(); }} />;
   const tree = catalogTree(cat.data ?? [], cur);
   const nm = (n: CatalogNode) => (lang === "ar" ? n.name_ar : n.name_en);
   async function toggle(n: CatalogNode) {
+    if (n.active) {
+      const below = n.kind === "group" ? activeBelow(cat.data ?? [], n.code) : [];
+      const text = t(n.kind === "group" ? "cat_offGroup" : "cat_offType").replace("{name}", nm(n));
+      if (!(await ask(below.length ? `${text} ${t("cat_offBelow")} ${below.map(nm).join(lang === "ar" ? "، " : ", ")}.` : text, true))) return;
+    }
     try { await update.mutateAsync({ code: n.code, active: !n.active }); toast(t("saved"), "ok"); } catch (e) { toastErr(e); }
   }
   async function del(n: CatalogNode) {
-    if (!(await ask(`${t("deleteConfirm")} ${nm(n)}؟`, true))) return;
+    if (!(await ask(`${t("deleteConfirm")} ${nm(n)}${qm(lang)}`, true))) return;
     try { await remove.mutateAsync(n.code); toast(t("deleted"), "ok"); } catch (e) { toastErr(e); }
   }
   return (
@@ -57,11 +63,11 @@ export function CatalogEditor() {
                   {n.builtin && <span className="pill p-none">{t("builtinDept")}</span>}
                   {!n.active && <span className="pill p-warn">{t("inactive")}</span>}
                 </span>
-                <span style={{ display: "flex", gap: 6 }}>
-                  <button className="iconbtn" onClick={() => setEdit(n)} aria-label={`${t("edit")}: ${nm(n)}`} data-testid={`cat-edit-${n.code}`}><Icon name="settings" size={16} /></button>
-                  <button className="iconbtn" onClick={() => toggle(n)} aria-label={`${n.active ? t("deactivate") : t("activate")}: ${nm(n)}`} data-testid={`cat-toggle-${n.code}`}>
-                    <Icon name={n.active ? "x" : "check"} size={16} /></button>
-                  {!n.builtin && <button className="iconbtn" onClick={() => del(n)} aria-label={`${t("delete")}: ${nm(n)}`} data-testid={`cat-del-${n.code}`}><Icon name="issues" size={16} /></button>}
+                <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  <button className="btn sm" onClick={() => setEdit(n)} aria-label={`${t("edit")}: ${nm(n)}`} data-testid={`cat-edit-${n.code}`}><Icon name="settings" size={14} />{t("edit")}</button>
+                  <button className="btn sm" onClick={() => toggle(n)} aria-label={`${n.active ? t("deactivate") : t("activate")}: ${nm(n)}`} data-testid={`cat-toggle-${n.code}`}>
+                    <Icon name={n.active ? "x" : "check"} size={14} />{n.active ? t("deactivate") : t("activate")}</button>
+                  {!n.builtin && <button className="btn sm danger" onClick={() => del(n)} aria-label={`${t("delete")}: ${nm(n)}`} data-testid={`cat-del-${n.code}`}><Icon name="trash" size={14} />{t("delete")}</button>}
                 </span>
               </div>
             ))}
@@ -97,8 +103,8 @@ function NodeForm({ dept, node, kind, all, onClose }: { dept: string; node: Cata
           <input className="input" dir="ltr" value={f.code} disabled={!!node} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 10) })} data-testid="cat-code" />
         </Field>
         <div className="g3">
-          <Field label={t("deptNameAr")}><input className="input" value={f.name_ar} onChange={(e) => setF({ ...f, name_ar: e.target.value })} data-testid="cat-ar" /></Field>
-          <Field label={t("deptNameEn")}><input className="input" dir="ltr" value={f.name_en} onChange={(e) => setF({ ...f, name_en: e.target.value })} data-testid="cat-en" /></Field>
+          <Field label={t("deptNameAr")}><input className="input" maxLength={80} value={f.name_ar} onChange={(e) => setF({ ...f, name_ar: e.target.value })} data-testid="cat-ar" /></Field>
+          <Field label={t("deptNameEn")}><input className="input" dir="ltr" maxLength={80} value={f.name_en} onChange={(e) => setF({ ...f, name_en: e.target.value })} data-testid="cat-en" /></Field>
         </div>
         <Field label={t("cat_parent")}>
           <select className="input" value={f.parent_code} onChange={(e) => setF({ ...f, parent_code: e.target.value })} data-testid="cat-parent">

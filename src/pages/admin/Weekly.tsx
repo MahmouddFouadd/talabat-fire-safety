@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Loading } from "../../components/ui";
 import { Icon } from "../../components/icons";
+import { useSettings } from "../../lib/api";
 import { useCaptureWeeks, useWeekly } from "../../lib/maint";
 import { addDays, cairoToday, weekStartOf } from "../../lib/week";
 import { useI18n, type TKey } from "../../lib/i18n";
@@ -23,7 +24,7 @@ export function Progress({ r, mine }: { r: WeekRow; mine?: boolean }) {
       <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p ?? 0} aria-label={`${r.staff_name} ${p ?? 0}%`}>
         <i style={{ width: `${p ?? 0}%` }} className={p === null ? "" : p >= 100 ? "b-ok" : p >= 50 ? "b-warn" : "b-bad"} />
       </div>
-      {r.discipline !== "fire" && (mine || r.by_me !== r.done) && <span className="code num">{t("byMe")}: {nf(r.by_me)}</span>}
+      {(r.by_me !== r.done || (mine && r.discipline !== "fire")) && <span className="code num">{t("byMe")}: {nf(r.by_me)}</span>}
     </div>
   );
 }
@@ -34,7 +35,7 @@ export default function Weekly() {
   const [params, setParams] = useSearchParams();
   const week = params.get("week");
   const w = useWeekly(week);
-  const capture = useCaptureWeeks();
+  const capture = useCaptureWeeks(); const settings = useSettings();
   useEffect(() => { capture.mutate(); }, []);   // archive any finished week once per visit
   const depts = useDepartments();
   // fire safety, then the departments in the weekly achievement (Settings → Departments), then any other department found in the week's rows (archive)
@@ -44,7 +45,8 @@ export default function Weekly() {
     return o;
   }, [depts.data, w.data]);
   const dept = (c: string) => depts.data?.find((x) => x.code === c);
-  const label = (c: string, short: boolean) => { const x = dept(c); return c === "fire" || !x ? t(`${short ? "tab" : "disc"}_${c}` as TKey) : lang === "ar" ? x.name_ar : x.name_en; };
+  // one name per department everywhere: the one in Settings → Departments
+  const label = (c: string) => { const x = dept(c); return !x ? t(`disc_${c}` as TKey) : lang === "ar" ? x.name_ar : x.name_en; };
   const disc = ORDER.includes(params.get("disc") ?? "") ? params.get("disc") : null;
   const groups = useMemo(() => ORDER.filter((d) => !disc || d === disc).map((d) => ({ d, rows: (w.data?.rows ?? []).filter((r) => r.discipline === d) })).filter((g) => g.rows.length), [w.data, disc, ORDER]);
   const title = t("weeklyAchievement");
@@ -70,22 +72,22 @@ export default function Weekly() {
       </div>
       <div className="segpills" role="group" aria-label={t("dashSection")} style={{ marginBottom: 12 }} data-testid="weekly-sections">
         {([null, ...ORDER] as (string | null)[]).map((x) => (
-          <button key={x ?? "all"} aria-pressed={disc === x} onClick={() => setDisc(x)} data-testid={`wsec-${x ?? "all"}`}>{x ? label(x, true) : t("tab_all")}</button>
+          <button key={x ?? "all"} aria-pressed={disc === x} onClick={() => setDisc(x)} data-testid={`wsec-${x ?? "all"}`}>{x ? label(x) : t("tab_all")}</button>
         ))}
       </div>
       {d.rows.some((r) => r.late) && <div className="banner warn">{t("lateCapture")}</div>}
       {groups.length === 0 ? <Empty /> : groups.map((g) => (
         <section key={g.d} className="card glass" style={{ padding: 14, marginBottom: 12 }} data-testid={`weekly-${g.d}`}>
           <h3 style={{ margin: "0 0 10px", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <Icon name={g.d === "fire" ? "flame" : dept(g.d)?.icon ?? "wrench"} size={18} />{label(g.d, false)}
+            <Icon name={g.d === "fire" ? "flame" : dept(g.d)?.icon ?? "wrench"} size={18} />{label(g.d)}
             {g.d !== "fire" && dept(g.d)?.builtin_role && <Link className="btn" style={{ marginInlineStart: "auto", fontSize: 13 }} to={`/admin/performance?disc=${g.d}`} data-testid={`perf-link-${g.d}`}>{t("techPerformance")}</Link>}
-            {g.d === "fire" && /* fire stores belong to one technician each; zone units are shared, so no sum there */
+            {g.d === "fire" && settings.data?.tech_store_scope !== "zone" && /* branches belong to one technician each, unless a technician covers the whole zone; zone units are shared: no sum there */
               <span className="code num">{nf(g.rows.reduce((n, r) => n + Math.min(r.done, r.total), 0))}/{nf(g.rows.reduce((n, r) => n + r.total, 0))}</span>}
           </h3>
           <div className="rowlist">
             {g.rows.map((r) => (
               <Link key={r.staff_id} className="rowitem" style={{ gridTemplateColumns: "minmax(0,1fr)" }}
-                to={g.d === "fire" ? `/admin/inspections?tech=${r.staff_id}&from=${d.week_start}&to=${d.week_end}` : `/admin/assets?tab=techs`}>
+                to={g.d === "fire" ? `/admin/inspections?tech=${r.staff_id}&from=${d.week_start}&to=${d.week_end}` : dept(g.d)?.builtin_role ? `/admin/performance?disc=${g.d}${d.current ? "&p=week" : `&from=${d.week_start}&to=${d.week_end}`}` : `/admin/assets?tab=techs`}>
                 <span><b>{r.staff_name}</b> <span className="code">{r.zones.join(" · ")}</span></span>
                 <Progress r={r} />
               </Link>

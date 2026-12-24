@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
-import { Empty, ErrorBox, Field, Loading } from "../../components/ui";
+import { Empty, Field, Loaded } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { useI18n } from "../../lib/i18n";
 import { useCatalog } from "../../lib/catalog";
@@ -24,10 +24,22 @@ export default function EquipmentSearch() {
   const catalog = useCatalog(); const dinfo = useDeptInfo(); const when = useWhen();
   // typing is applied to the URL (and the server) after a short pause
   const [store, setStore] = useState(sp.get("store") ?? ""); const [q, setQ] = useState(sp.get("q") ?? "");
+  // the address as it is when the pause ends: a type or department chosen meanwhile must stay
+  const latest = useRef({ sp, setSp }); latest.current = { sp, setSp };
+  const urlStore = sp.get("store") ?? ""; const urlQ = sp.get("q") ?? "";
+  const applied = useRef({ store: urlStore, q: urlQ });   // what the boxes and the address last agreed on
+  // the address changed by something else (a link, back): the boxes follow it
   useEffect(() => {
+    if (applied.current.store === urlStore && applied.current.q === urlQ) return;
+    applied.current = { store: urlStore, q: urlQ }; setStore(urlStore); setQ(urlQ);
+  }, [urlStore, urlQ]);
+  useEffect(() => {
+    const want = { store: store.trim(), q: q.trim() };
+    if (want.store === applied.current.store && want.q === applied.current.q) return;   // nothing typed
     const h = setTimeout(() => {
-      const n = new URLSearchParams(sp);
-      for (const [k, v] of [["store", store.trim()], ["q", q.trim()]] as const) { if (v) n.set(k, v); else n.delete(k); }
+      const { sp, setSp } = latest.current;
+      const n = new URLSearchParams(sp); applied.current = want;
+      for (const k of ["store", "q"] as const) { if (want[k]) n.set(k, want[k]); else n.delete(k); }
       if (n.toString() !== sp.toString()) setSp(n, { replace: true });
     }, 350);
     return () => clearTimeout(h);
@@ -85,8 +97,8 @@ export default function EquipmentSearch() {
         </section>
 
         {!asked ? <Empty text={t("es_start")} />
-          : s.isLoading ? <Loading />
-          : s.error ? (isMissing(s.error) ? <div className="banner info" role="status">{t("es_notReady")}</div> : <ErrorBox error={s.error} onRetry={() => s.refetch()} />)
+          : s.error && isMissing(s.error) ? <div className="banner info" role="status">{t("es_notReady")}</div>
+          : !s.data ? <Loaded of={[s]}>{() => null}</Loaded>
           : rows.length === 0 ? <Empty text={t("es_none")} />
           : (
             <section style={{ display: "grid", gap: 8 }} aria-live="polite">
