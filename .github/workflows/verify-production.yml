@@ -36,4 +36,6 @@ jobs:
             echo "try $i: not ready (script: ${js:-none}, missing asset: $code)"; sleep 15
           done
           [ "$ok" = 1 ] || { echo "::error::Production smoke check failed"; exit 1; }
-          v=$(curl -sf "$URL/version.json"); echo "### Production OK: $v" >> "$GITHUB_STEP_SUMMARY"
+          v=$(curl -sf "$URL/version.json")
+          [ "$(echo "$v" | jq -r .database)" = production ] || { echo "::error::The live site was built without the production database: $v"; exit 1; }
+          echo "### Production OK: $v" >> "$GITHUB_STEP_SUMMARY"

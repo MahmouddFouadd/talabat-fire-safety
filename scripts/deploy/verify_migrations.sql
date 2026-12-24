@@ -55,6 +55,16 @@ select
     and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'inspections' and column_name = 'performed_at')
     and position('offline_seconds' in (select prosrc from pg_proc where oid = to_regprocedure('public._submit_inspection_impl(jsonb)'))) > 0
     and not has_function_privilege('authenticated', 'public._submit_inspection_impl(jsonb)', 'execute') end as m39_objects,
+  -- 40 safe quantities: functions for signed-in users only, guard on
+  case when exists (select 1 from applied where version = '20261224000040') then
+    coalesce(has_function_privilege('authenticated', to_regprocedure('public.save_store_quantities(jsonb)'), 'execute')
+    and has_function_privilege('authenticated', to_regprocedure('public.admin_save_store(jsonb,boolean,jsonb)'), 'execute'), false)
+    and exists (select 1 from pg_trigger where tgname = 'trg_quantity_wipe_guard' and tgrelid = 'public.store_equipment'::regclass and tgenabled <> 'D') end as m40_objects,
+  -- past damage of the bug fixed by 40 (information only): branches where one save by the app turned a quantity into 0 that is still 0
+  (select coalesce(string_agg(distinct a.entity_id || ' ' || k.key || ' ' || (k.value->>'from') || '→0 (' || a.at::date || ')', ', '), 'none')
+     from public.audit_logs a cross join lateral jsonb_each(a.detail) k join public.store_equipment se on se.store_code = a.entity_id
+    where a.entity = 'store_equipment' and a.action = 'update' and k.key in ('p6_qty', 'co2_qty', 'fs_qty', 'hc_total') and jsonb_typeof(k.value) = 'object'
+      and k.value->>'to' = '0' and (k.value->>'from')::int > 0 and (to_jsonb(se)->>k.key)::int = 0)                      as quantities_zeroed_in_the_past,
   -- nobody gained access: the new permissions are granted to no role and no user
   (select count(*) from public.role_permissions where permission in ('team.manage', 'labels.print', 'labels.templates') and effect = 'allow')
   + (select count(*) from public.staff_permissions where permission in ('team.manage', 'labels.print', 'labels.templates') and effect = 'allow') as new_perm_grants,
@@ -64,5 +74,5 @@ select
      and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%'))           as definer_without_search_path,
   (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace
      and p.proname in ('save_team', 'add_team_member', 'remove_team_member', 'save_label_template', 'archive_label_template', 'set_label_default', 'label_data', 'transfer_asset',
-                       'search_equipment', 'asset_overview', 'asset_timeline', 'team_people', 'my_fire_issues', 'work_on_issue')
+                       'search_equipment', 'asset_overview', 'asset_timeline', 'team_people', 'my_fire_issues', 'work_on_issue', 'save_store_quantities', 'admin_save_store')
      and has_function_privilege('anon', p.oid, 'execute'))                                    as anon_new_rpcs;

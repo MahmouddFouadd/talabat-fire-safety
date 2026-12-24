@@ -3,6 +3,7 @@ import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { usePublicSettings } from "../lib/api";
 import { Tools } from "../components/Shell";
+import { IS_ISOLATED } from "../lib/config";
 
 export const LOGO = "./brand/talabat-mart.png";
 
@@ -114,6 +115,7 @@ export default function Login() {
       <form className="box" onSubmit={submit} noValidate>
         <h2>{t("signIn")}</h2>
         <p className="sub">{msg}</p>
+        {IS_ISOLATED && <div className="banner warn" data-testid="preview-isolated">{t("previewIsolated")}</div>}
         {(idleExpired || sessionExpired) && <div className="banner info">{t(sessionExpired ? "sessionExpired" : "sessionEnded")}</div>}
         <div className="lseg" role="tablist" aria-label={t("signIn")}>
           <button type="button" role="tab" aria-selected={mode === "password"} onClick={() => switchMode("password")}>{t("byPassword")}</button>

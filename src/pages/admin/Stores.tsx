@@ -2,12 +2,14 @@ import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { z } from "zod";
 import { Shell } from "../../components/Shell";
-import { Empty, ErrorBox, Field, Loading, Modal, StatusPill, useConfirm, useErrorToast, useToast } from "../../components/ui";
+import { Empty, ErrorBox, Field, Loaded, Loading, Modal, StatusPill, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { rpc, useInvalidate, useSaveStore, useStaff, useStoreEquipment, useStoreStatus, useStores, useZones, logEvent } from "../../lib/api";
 import { useI18n, type TKey } from "../../lib/i18n";
 import { toCsv, download } from "../../lib/csv";
+import { errorCode } from "../../lib/errors";
 import { Icon } from "../../components/icons";
 import type { Store, StoreStatus } from "../../lib/types";
+import { BUILT, badQty, changesOf, readQty, rebase, savedQty, setQty, type QtyEdits } from "../../lib/quantities";
 import { StoreActiveDialog } from "./MaintenanceSettings";
 
 const schema = z.object({
@@ -17,7 +19,6 @@ const schema = z.object({
   assigned_tech_id: z.string().uuid().nullable(),
   notes: z.string().max(500).nullable(),
 });
-const qty = z.number().int().min(0).max(9999);
 
 export default function Stores() {
   const { t, nf, df, lang } = useI18n();
@@ -90,15 +91,15 @@ export default function Stores() {
           </div>
         </div>
       )}
-      {edit && <StoreForm store={edit === "new" ? null : edit} base={edit === "new" ? undefined : eq.data?.find((e) => e.store_code === edit.store_code)} onClose={() => setEdit(null)} />}
+      {edit && <StoreForm store={edit === "new" ? null : edit} eq={eq} onClose={() => setEdit(null)} />}
       {node}
       {activeFor && <StoreActiveDialog store={activeFor} active={!activeFor.active} onClose={() => setActiveFor(null)} />}
     </Shell>
   );
 }
 
-function StoreForm({ store, base, onClose }: { store: Store | null; base?: { p6_qty: number; co2_qty: number; fs_qty: number; hc_total: number }; onClose: () => void }) {
-    const { t, lang } = useI18n();
+function StoreForm({ store, eq, onClose }: { store: Store | null; eq: ReturnType<typeof useStoreEquipment>; onClose: () => void }) {
+    const { t, nf, lang } = useI18n();
     const inv = useInvalidate(); const [delStep, setDelStep] = useState<null | { inspections: number; issues: number }>(null); const [typed, setTyped] = useState("");
     async function del(force: boolean) {
       if (!store) return;
@@ -111,8 +112,12 @@ function StoreForm({ store, base, onClose }: { store: Store | null; base?: { p6_
     const status = useStoreStatus(); const zones = useZones(); const staff = useStaff();
     const save = useSaveStore(); const toastErr = useErrorToast(); const toast = useToast(); const confirmBox = useConfirm();
     const [f, setF] = useState({ store_code: store?.store_code ?? "", name: store?.name ?? "", zone_id: store?.zone_id ?? "", assigned_tech_id: store?.assigned_tech_id ?? "", notes: store?.notes ?? "", flagged: store?.flagged ?? false });
-    const [b, setB] = useState({ p6_qty: base?.p6_qty ?? 0, co2_qty: base?.co2_qty ?? 0, fs_qty: base?.fs_qty ?? 0, hc_total: base?.hc_total ?? 0 });
-    const [setBase, setSetBase] = useState(!!base || !store);
+    // quantities: only what is typed here is sent. While they have not loaded the boxes are not shown and nothing about them is saved.
+    const base = store ? eq.data?.find((e) => e.store_code === store.store_code) : undefined;
+    const saved = savedQty(base ? [base] : [], []); const KEY = "_";
+    const [edits, setEdits] = useState<QtyEdits>({}); const [addBase, setAddBase] = useState(false); const [moved, setMoved] = useState<ReturnType<typeof rebase>["moved"]>([]);
+    const showQty = !store || !!base || addBase; const row = edits[KEY] ?? {};
+    const qtyVal = (k: string) => row[k]?.to ?? saved(store?.store_code ?? "", k) ?? 0;
     const [errs, setErrs] = useState<Record<string, string>>({});
     const techs = (staff.data ?? []).filter((s) => s.active && s.role === "technician");
 
@@ -121,11 +126,23 @@ function StoreForm({ store, base, onClose }: { store: Store | null; base?: { p6_
       const e: Record<string, string> = {};
       if (!parsed.success) parsed.error.issues.forEach((i) => (e[String(i.path[0])] = t(i.path[0] === "store_code" && f.store_code.trim() ? "codeFormat" : "required")));
       if (!store && status.data?.some((s) => s.store_code.toLowerCase() === f.store_code.trim().toLowerCase())) e.store_code = "23505";
-      if (setBase) Object.entries(b).forEach(([k, v]) => { if (!qty.safeParse(v).success) e[k] = "0–9999"; });
+      if (showQty) BUILT.forEach(([k]) => { if (badQty(qtyVal(k))) e[k] = "0–9999"; });
       setErrs(e);
       if (Object.keys(e).length || !parsed.success) return;
-      save.mutate({ isNew: !store, store: { ...parsed.data, flagged: f.flagged, ...(store ? {} : { active: true }) }, base: setBase ? { store_code: parsed.data.store_code, ...b } : null },
-        { onSuccess: () => { toast(t("saved"), "ok"); onClose(); }, onError: toastErr });
+      const code = parsed.data.store_code;
+      // a first registration states all four quantities; after that only the changed ones
+      const changes = !showQty ? [] : store && base ? changesOf(edits).map((c) => ({ ...c, store_code: code }))
+        : BUILT.map(([k]) => ({ store_code: code, type_code: k as string, from: null, to: qtyVal(k) }));
+      save.mutate({ isNew: !store, store: { ...parsed.data, flagged: f.flagged }, changes }, {
+        onSuccess: () => { toast(t("saved"), "ok"); onClose(); },
+        // someone else changed a quantity: keep what was typed, on top of the numbers saved now, and show both
+        onError: async (err) => {
+          toastErr(err);
+          if (errorCode(err) !== "QTY_CHANGED") return;
+          const r = await eq.refetch(); if (!r.isSuccess) return;
+          const now = savedQty(r.data, []); const x = rebase(edits, (_s, k) => now(code, k)); setEdits(x.edits); setMoved(x.moved);
+        },
+      });
     }
     return (
       <Modal title={store ? `${t("editStore")} — ${store.store_code}` : t("addStore")} onClose={onClose} wide
@@ -133,6 +150,7 @@ function StoreForm({ store, base, onClose }: { store: Store | null; base?: { p6_
           {store && <button className="btn danger" style={{ marginInlineEnd: "auto" }} onClick={async () => { if (await confirmBox.ask(`${t("deleteConfirm")} ${store.name} (${store.store_code})؟`, true)) del(false); }}>{t("delete")}</button>}
           <button className="btn" onClick={onClose}>{t("cancel")}</button><button className="btn pri" disabled={save.isPending} onClick={submit}>{t("save")}</button></>}>
         {confirmBox.node}
+        <fieldset className="plain" disabled={save.isPending}>
         {delStep && store && (
           <div className="banner bad" style={{ flexDirection: "column", alignItems: "stretch" }}>
             <span>{t("deleteForce")} ({delStep.inspections} / {delStep.issues})</span>
@@ -159,16 +177,21 @@ function StoreForm({ store, base, onClose }: { store: Store | null; base?: { p6_
         <div style={{ marginTop: 14 }}><Field label={t("notes")}><textarea className="input" maxLength={500} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field></div>
         <label className="check"><input type="checkbox" checked={f.flagged} onChange={(e) => setF({ ...f, flagged: e.target.checked })} />{t("flagged")}</label>
         <h4 style={{ margin: "14px 0 8px" }}>{t("baseQty")}</h4>
-        {store && !base && <label className="check"><input type="checkbox" checked={setBase} onChange={(e) => setSetBase(e.target.checked)} />{t("noBase")} — {t("add")}</label>}
-        {setBase && (
-          <div className="grid g4">
-            {(["p6_qty", "co2_qty", "fs_qty", "hc_total"] as const).map((k) => (
-              <Field key={k} label={t(`eq_${k.split("_")[0]}` as TKey)} error={errs[k]}>
-                <input className="input num" type="number" inputMode="numeric" min={0} max={9999} value={b[k]} onChange={(e) => setB({ ...b, [k]: Math.trunc(Number(e.target.value)) })} />
-              </Field>
-            ))}
-          </div>
-        )}
+        {moved.length > 0 && <div className="banner warn" role="alert" data-testid="qty-moved"><span>{t("qtyMoved")} {moved.map((m) => `${t(`eq_${m.type_code}` as TKey)}: ${nf(m.was ?? 0)} ← ${nf(m.from ?? 0)}`).join("، ")}</span></div>}
+        <Loaded of={store ? [eq] : []}>{() => <>
+          {store && !base && <label className="check"><input type="checkbox" checked={addBase} onChange={(e) => setAddBase(e.target.checked)} />{t("noBase")} — {t("add")}</label>}
+          {showQty && (
+            <div className="grid g4">
+              {BUILT.map(([k]) => (
+                <Field key={k} label={t(`eq_${k}` as TKey)} error={errs[k]}>
+                  <input className="input num" type="number" inputMode="numeric" min={0} max={9999} value={Number.isNaN(qtyVal(k)) ? "" : qtyVal(k)}
+                    onChange={(e) => setEdits(setQty(edits, () => saved(store?.store_code ?? "", k), KEY, k, readQty(e.target.value)))} />
+                </Field>
+              ))}
+            </div>
+          )}
+        </>}</Loaded>
+        </fieldset>
       </Modal>
     );
   }

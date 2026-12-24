@@ -193,13 +193,15 @@ export const writes: { table: string; method: string; body: unknown; query: stri
 /** storage object paths uploaded / removed in the bucket */
 export const uploads: string[] = [];
 export const removed: string[] = [];
+/** the only database address in a test build: it does not exist, so even an unmocked request reaches nobody (src/lib/buildTarget.ts) */
+export const DB = /(isolated\.invalid|\.supabase\.co)\//;
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
 
 export async function mockSupabase(page: Page, who: keyof typeof USERS) {
   const uid = USERS[who];
   electrical = who === "el" || pendingElectrical; pendingElectrical = false;
   deptSettings = pendingDeptSettings; pendingDeptSettings = false;
-  await page.route(/supabase\.co\//, async (route: Route) => {
+  await page.route(DB, async (route: Route) => {
     const req = route.request(); const url = new URL(req.url());
     const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
       route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*", ...headers }, body: JSON.stringify(body) });
@@ -235,6 +237,7 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
       const fn = url.pathname.split("/").pop()!;
       try { rpcCalls.push({ fn, body: JSON.parse(req.postData() ?? "{}") }); } catch { /* not JSON */ }
       if (fn === "submit_inspection") return json({ id: "11111111-1111-1111-1111-111111111111", code: "INS-TEST-0001", overall: "warn", issues: [{ equipment: "p6", priority: "medium" }], replayed: false });
+      if (["save_store_quantities", "admin_save_store"].includes(fn)) return json(fn === "save_store_quantities" ? 1 : null);   // tests/sql/99u checks the real functions
       if (fn === "update_issue" || fn === "update_fault") return json(null, 204);
       // migration 39 (tests/sql/99t checks the real functions)
       if (["team_people", "my_fire_issues", "work_on_issue"].includes(fn) && missingRpc.has(fn)) return json({ code: "PGRST202", message: `Could not find the function public.${fn}` }, 404);

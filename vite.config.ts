@@ -1,8 +1,10 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import { execSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { buildTarget } from "./src/lib/buildTarget";
 
 // Build identity: lets anyone check which commit is live (GET /version.json) and shows it in the app.
 const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
@@ -11,13 +13,25 @@ const commit = (() => {
   if (env) return env;
   try { return execSync("git rev-parse HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { return "unknown"; }
 })();
-const BUILD = { version: pkg.version, commit, built_at: new Date().toISOString() };
+// Which database this build uses: production only from the main branch (see src/lib/buildTarget.ts)
+const TARGET = buildTarget({ ...loadEnv("", process.cwd(), "VITE_"), ...process.env });
+console.log(`database: ${TARGET.env}`);
+const BUILD = { version: pkg.version, commit, built_at: new Date().toISOString(), database: TARGET.env };
+
+/** "https://*.supabase.co" in index.html and _headers stands for the database of this build */
+const cspFor = (text: string) => {
+  if (!text.includes("https://*.supabase.co")) throw new Error("Content-Security-Policy: no database placeholder found");
+  return text.replaceAll("wss://*.supabase.co", TARGET.url.replace(/^http/, "ws")).replaceAll("https://*.supabase.co", TARGET.url);
+};
 
 export default defineConfig({
   base: "./",
-  define: { __APP_BUILD__: JSON.stringify(BUILD) },
+  define: { __APP_BUILD__: JSON.stringify(BUILD), __APP_TARGET__: JSON.stringify(TARGET) },
   plugins: [
     react(),
+    // the browser itself refuses every other database: the page may only talk to the one this build is for
+    { name: "database-csp", transformIndexHtml: { order: "pre", handler: (html: string) => cspFor(html) },
+      writeBundle(o: { dir?: string }) { const f = join(o.dir ?? "dist", "_headers"); writeFileSync(f, cspFor(readFileSync(f, "utf8"))); } },
     { name: "build-version", generateBundle() { this.emitFile({ type: "asset", fileName: "version.json", source: JSON.stringify(BUILD) }); } },
     VitePWA({
       registerType: "prompt",
@@ -38,7 +52,7 @@ export default defineConfig({
         // /u/<unit id> (printed QR labels) must reach the server, which redirects to the unit page; the saved index.html there is a blank page
         navigateFallbackDenylist: [/^\/u(\/|$)/],
         // never cache API / auth responses
-        runtimeCaching: [{ urlPattern: ({ url }) => url.hostname.endsWith("supabase.co"), handler: "NetworkOnly" }]
+        runtimeCaching: [{ urlPattern: ({ url }) => /\.supabase\.co$|\.invalid$/.test(url.hostname), handler: "NetworkOnly" }]
       }
     })
   ],

@@ -1954,6 +1954,8 @@
 
 ## SET-063 — عنوان خادم البيانات
 
+> **تغيّر في 1.29.0:** القيمة دي للتجربة بس. الإنتاج بيتحدد من فرع `main` على Cloudflare أو `APP_ENV=production` (`src/lib/buildTarget.ts`)، ومن غيرها النسخة بتشتغل من غير قاعدة بيانات.
+
 | البند | القيمة |
 |---|---|
 | الاسم التقني | VITE_SUPABASE_URL |
@@ -1981,6 +1983,8 @@
 | الشرح | Complete-Application-Manual ش921، Settings-Configuration-Guide ش203، Master-Application-Manual ش926 |
 
 ## SET-064 — المفتاح العام
+
+> **تغيّر في 1.29.0:** القيمة دي للتجربة بس. الإنتاج بيتحدد من فرع `main` على Cloudflare أو `APP_ENV=production` (`src/lib/buildTarget.ts`)، ومن غيرها النسخة بتشتغل من غير قاعدة بيانات.
 
 | البند | القيمة |
 |---|---|
@@ -2236,6 +2240,8 @@
 
 ## SET-073 — عنوان خادم Supabase
 
+> **تغيّر في 1.29.0:** القيمة دي للتجربة بس. الإنتاج بيتحدد من فرع `main` على Cloudflare أو `APP_ENV=production` (`src/lib/buildTarget.ts`)، ومن غيرها النسخة بتشتغل من غير قاعدة بيانات.
+
 | البند | القيمة |
 |---|---|
 | الاسم التقني | VITE_SUPABASE_URL |
@@ -2264,6 +2270,8 @@
 | الشرح | Settings-Configuration-Guide ش214، Master-Application-Manual ش937 |
 
 ## SET-074 — المفتاح العام لـ Supabase
+
+> **تغيّر في 1.29.0:** القيمة دي للتجربة بس. الإنتاج بيتحدد من فرع `main` على Cloudflare أو `APP_ENV=production` (`src/lib/buildTarget.ts`)، ومن غيرها النسخة بتشتغل من غير قاعدة بيانات.
 
 | البند | القيمة |
 |---|---|

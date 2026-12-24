@@ -95,7 +95,7 @@ export default function Settings() {
 
 /* Equipment types: rename / switch off built-ins, add custom types, delete unused custom types. */
 function EquipmentTypesCard() {
-  const { t, lang } = useI18n(); const types = useEquipmentTypes(); const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast(); const { ask, node } = useConfirm();
+  const { t, nf, lang } = useI18n(); const types = useEquipmentTypes(); const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast(); const { ask, node } = useConfirm();
   const [eq, setEq] = useState<EquipmentType[]>([]); const [busy, setBusy] = useState(false); const [adding, setAdding] = useState(false);
   useEffect(() => { if (types.data) setEq(types.data); }, [types.data]);
   const upd = (i: number, patch: Partial<EquipmentType>) => setEq(eq.map((y, j) => (j === i ? { ...y, ...patch } : y)));
@@ -111,8 +111,12 @@ function EquipmentTypesCard() {
     setBusy(false); await inv("equipment-types"); toast(t("saved"), "ok");
   }
   async function remove(e: EquipmentType) {
-    if (!(await ask(`${t("deleteConfirm")} ${lang === "ar" ? e.name_ar : e.name_en}؟`, true))) return;
-    try { await rpc("admin_delete_equipment_type", { p_code: e.code }); await inv("equipment-types", "store-items"); toast(t("deleted"), "ok"); } catch (err) { toastErr(err); }
+    try {
+      // deleting a type also deletes the quantities registered for it: say how many, from the database and not from memory
+      const { count, error } = await supabase.from("store_items").select("*", { count: "exact", head: true }).eq("type_code", e.code).gt("qty", 0);
+      if (error || count == null) throw error ?? new Error("Failed to fetch");
+      if (!(await ask(`${t("deleteConfirm")} ${lang === "ar" ? e.name_ar : e.name_en}؟${count ? ` ${t("typeQtyLost")} ${nf(count)}` : ""}`, true))) return;
+      await rpc("admin_delete_equipment_type", { p_code: e.code }); await inv("equipment-types", "store-items"); toast(t("deleted"), "ok"); } catch (err) { toastErr(err); }
   }
 
   return (

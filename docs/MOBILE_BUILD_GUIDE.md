@@ -34,7 +34,7 @@ npm ci
 npm run lint
 npm run typecheck
 npm test
-npm run build
+npm run build                        # تجربة: من غير قاعدة بيانات. للاستخدام الفعلي: APP_ENV=production npm run build
 npx cap sync android
 scripts/android/normalize-gradle-toolchain.sh
 chmod +x android/gradlew

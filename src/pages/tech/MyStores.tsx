@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
-import { Empty, ErrorBox, Loading, StatusPill, useToast } from "../../components/ui";
+import { Empty, Loaded, StatusPill, useToast } from "../../components/ui";
 import { useInvalidate, useStoreEquipment, useStoreItems, useStoreStatus } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
@@ -94,8 +94,9 @@ export default function MyStores() {
           <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>{label} <b className="num">{nf(n)}</b></button>
         ))}
       </div>
-      {st.isLoading ? <Loading /> : st.error ? <ErrorBox error={st.error} onRetry={() => st.refetch()} /> : mine.length === 0 ? <Empty /> : (
+      {!st.data ? <Loaded of={[st]}>{() => null}</Loaded> : mine.length === 0 ? <Empty /> : (
         <div className="storelist">
+          {!eq.data && <div style={{ gridColumn: "1 / -1" }}><Loaded of={[eq]}>{() => null}</Loaded></div>}
           {mine.filter((s) => filter === "all" || (filter === "todo" ? ["overdue", "never", "pending"].includes(s.status) : s.status === filter)).map((s) => {
             const b = eq.data?.find((e) => e.store_code === s.store_code);
             const done = s.status === "ok" || s.status === "issues";
@@ -109,7 +110,7 @@ export default function MyStores() {
                 {b ? <div className="eq num">{([["p6", b.p6_qty], ["co2", b.co2_qty], ["fs", b.fs_qty], ["hc", b.hc_total]] as const).map(([c, q]) => <span key={c} title={t(`eq_${c}`)}><EqIcon code={c} size={16} />{nf(q)}</span>)}
                   {(sItems.data ?? []).filter((i) => i.store_code === s.store_code && i.qty > 0 && eqm.types.some((x) => x.code === i.type_code && x.active)).map((i) => (
                     <span key={i.type_code} title={eqm.name(i.type_code)}><EqIcon code={i.type_code} icon={eqm.icon(i.type_code)} size={16} />{eqm.types.find((x) => x.code === i.type_code)?.kind === "check" ? "✓" : nf(i.qty)}</span>))}</div>
-                  : <div className="code" style={{ color: "var(--alarm)" }}>{t("noBaseTech")}</div>}
+                  : eq.data ? <div className="code" style={{ color: "var(--alarm)" }}>{t("noBaseTech")}</div> : null}
                 {s.open_issues > 0 && <div className="code">{t("openIssues")}: {nf(s.open_issues)}</div>}
                 <button className={`btn lg ${done || queued ? "" : "pri"}`} disabled={done || queued || !b} onClick={() => nav(`/tech/inspect/${encodeURIComponent(s.store_code)}`)}>
                   {queued ? t("pendingSync") : done ? t("doneWeek") : draftStores.has(s.store_code) ? t("continueDraft") : t("startInspection")}

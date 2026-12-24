@@ -10,7 +10,7 @@
 
 **الطريقة (أ) — SQL Editor (الأسهل أول مرة):**
 1. Supabase ← SQL Editor ← New query.
-2. الصق محتوى `supabase/setup_all.sql` كله، ودوس Run. الملف آمن لو اتشغّل أكتر من مرة.
+2. الصق محتوى `supabase/setup_all.sql` كله، ودوس Run. الملف لمشروع **جديد وفاضي بس**: لو المشروع شغال عليه التطبيق، الملف بيقف برسالة `SETUP_REFUSED` ومش بيغيّر حاجة. لتحديث مشروع شغال استخدم الطريقة (ب).
 3. Edge Function `admin-users` محتاجة الطريقة (ب)، أو Supabase CLI من لابتوب.
 
 **الطريقة (ب) — GitHub Action (بتعمل الاتنين):**
@@ -43,6 +43,9 @@
 - **الطريقة (ب):** ضيف `CLOUDFLARE_API_TOKEN` و`CLOUDFLARE_ACCOUNT_ID` كـ Secrets، والـ workflow هيرفع تلقائياً مع كل push.
 - بعد ما الموقع يشتغل، ضيف رابطه في Supabase ← Edge Functions ← admin-users ← Secrets:
   - `ALLOWED_ORIGINS=https://talabat-fire-safety.pages.dev,https://localhost`
+
+### نسخ المعاينة
+كل Pull Request بيطلع له رابط معاينة على Cloudflare. النسخة دي **مش متصلة ببيانات الشغل**، وصفحة الدخول بتقول كده. لو محتاج تدخل وتجرّب عليها، اعمل مشروع Supabase منفصل للتجارب، وحط `VITE_SUPABASE_URL` و`VITE_SUPABASE_ANON_KEY` بتوعه في متغيّرات البناء على Cloudflare. مشروع الإنتاج مرفوض فيها حتى لو اتكتب بالغلط، وفرع `main` بيستخدم الإنتاج دايمًا.
 
 ## 5) تطبيق الأندرويد
 - Actions ← **Android APK** ← Run workflow. بعد حوالي 8 دقايق نزّل الـ Artifact، وجواه `FireSafety-…-debug.apk`.

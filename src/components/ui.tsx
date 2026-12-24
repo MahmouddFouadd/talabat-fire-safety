@@ -139,6 +139,15 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
   const { t, lang } = useI18n();
   return <div className="banner bad" role="alert"><span>{errorText(error, lang)}</span>{onRetry && <button className="btn" onClick={onRetry}>{t("retry")}</button>}</div>;
 }
+/** Shows the children only when every list has really loaded. A failed or paused (no internet) load is an error with a
+ *  retry button — never an empty or zero value that looks real. */
+export function Loaded({ of, children }: { of: { data: unknown; error: unknown; fetchStatus: string; refetch: () => unknown }[]; children: () => ReactNode }) {
+  const missing = of.filter((x) => x.data === undefined);
+  if (!missing.length) return <>{children()}</>;
+  const failed = missing.find((x) => x.error); const paused = missing.some((x) => x.fetchStatus === "paused");
+  if (failed || paused) return <ErrorBox error={failed?.error ?? new Error("Failed to fetch")} onRetry={() => missing.forEach((x) => void x.refetch())} />;
+  return <Loading />;
+}
 export function Empty({ text }: { text?: string }) { const { t } = useI18n(); return <div className="empty">{text ?? t("empty")}</div>; }
 
 export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: ReactNode }) {
