@@ -6,7 +6,7 @@ import { Icon } from "../../components/icons";
 import { QuickEquipmentSearch } from "../../components/QuickEquipmentSearch";
 import { useSettings, useStores, useZones } from "../../lib/api";
 import { useChecklistAudits } from "../../lib/audits";
-import { useMyTeam } from "../../lib/policies";
+import { useManagerScopes, useMyTeam } from "../../lib/policies";
 import { useAuth } from "../../lib/auth";
 import { useAssets, useDue, useFaults, useWeekly, useZoneTechs } from "../../lib/maint";
 import { repeatFaults } from "../../lib/rules";
@@ -37,7 +37,7 @@ function FaultKpis({ manager }: { manager: boolean }) {
       <div className="grid g4">
         <Kpi dot="bad" label={t("is_open")} value={open} onClick={() => nav("/faults?status=open")} />
         <Kpi dot="info" label={t("is_in_progress")} value={prog} onClick={() => nav("/faults?status=in_progress")} />
-        <Kpi dot="ok" label={t("resolved30")} value={resolved} onClick={() => nav(`/faults?status=resolved&from=${cairoDaysAgo(30)}`)} />
+        <Kpi dot="ok" label={t("resolved30")} value={resolved} onClick={() => nav(`/faults?status=resolved&rfrom=${cairoDaysAgo(30)}`)} />
         <Kpi dot="warn" label={t("repeatFaults")} value={repeat} hint={t("repeatHint")} onClick={() => nav("/faults?repeat=1")} />
       </div>
       {manager && latest.length > 0 && (
@@ -122,7 +122,7 @@ function CustomHome() {
 
 /** Maintenance manager: what needs a decision now, inside their scope (RLS returns only that scope). */
 function ManagerHome() {
-  const { t, nf } = useI18n(); const nav = useNavigate();
+  const { t, nf } = useI18n(); const nav = useNavigate(); const scopes = useManagerScopes();
   const faults = useFaults({ status: "active" }); const due = useDue(null); const audits = useChecklistAudits({ status: "submitted" }); const team = useMyTeam();
   const settings = useSettings();
   if (faults.isLoading || due.isLoading) return <Shell title={t("managerHome")}><Loading /></Shell>;
@@ -132,6 +132,7 @@ function ManagerHome() {
   const n = (st: string) => f.filter((x) => x.status === st).length;
   return (
     <Shell title={t("managerHome")}>
+      {scopes.data && !scopes.data.some((x) => x.effect === "allow") && <div className="banner warn" role="status" data-testid="mm-no-scope">{t("mmNoScope")}</div>}
       <QuickEquipmentSearch />
       <div className="grid g4" data-testid="manager-kpis">
         <Kpi dot="info" label={t("pendingCloses")} value={n("pending_close")} onClick={() => nav("/faults?status=pending_close")} />

@@ -3,7 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
 import { ErrorBox, Loading } from "../../components/ui";
 import { useEquipmentTypes, useInvalidate, useSettings, useStoreEquipment, useStoreItems, useStoreStatus } from "../../lib/api";
-import { useAuth } from "../../lib/auth";
+import { latinDigits, useAuth } from "../../lib/auth";
 import { useI18n, type TKey } from "../../lib/i18n";
 import { drafts, enqueue, submitPayload, type InspectionPayload, type SubmitResult } from "../../lib/offline";
 import { errorCode, errorText } from "../../lib/errors";
@@ -156,7 +156,7 @@ export default function Inspect() {
     return (
       <Shell title={store.name}>
         <div className="panel glass" style={{ textAlign: "center", padding: "32px 16px" }}>
-          <div style={{ width: 76, height: 76, margin: "0 auto 14px", borderRadius: "50%", display: "grid", placeItems: "center", background: result === "queued" ? "var(--caution)" : "var(--safe)", color: "#fff", fontSize: 34 }}>{result === "queued" ? "⏳" : "✓"}</div>
+          <div style={{ width: 76, height: 76, margin: "0 auto 14px", borderRadius: "50%", display: "grid", placeItems: "center", background: result === "queued" ? "var(--caution-fill)" : "var(--safe-fill)", color: "#fff", fontSize: 34 }}>{result === "queued" ? "⏳" : "✓"}</div>
           <h2>{result === "queued" ? t("pendingSync") : t("submitted")}</h2>
           <p className="muted2">{result === "queued" ? t("queued") : `${t("inspectionCode")}: ${result.code}`}</p>
           {result !== "queued" && (result.issues.length
@@ -171,7 +171,7 @@ export default function Inspect() {
   const Stepper = ({ k, f, max }: { k: "p6" | "co2" | "fs"; f: "good" | "dmg" | "miss"; max: number }) => (
     <div className="stepper">
       <button type="button" aria-label="−" onClick={() => upd({ [k]: { ...p[k], [f]: Math.max(0, p[k][f] - 1) } } as Partial<InspectionPayload>)}>−</button>
-      <input className="num" inputMode="numeric" aria-label={t(f)} value={p[k][f]} onChange={(e) => { const v = Math.min(max, Math.max(0, Math.trunc(Number(e.target.value.replace(/[^\d]/g, "")) || 0))); upd({ [k]: { ...p[k], [f]: v } } as Partial<InspectionPayload>); }} />
+      <input className="num" inputMode="numeric" aria-label={t(f)} value={p[k][f]} onChange={(e) => { const v = Math.min(max, Math.max(0, Math.trunc(Number(latinDigits(e.target.value).replace(/[^\d]/g, "")) || 0))); upd({ [k]: { ...p[k], [f]: v } } as Partial<InspectionPayload>); }} />
       <button type="button" aria-label="+" onClick={() => upd({ [k]: { ...p[k], [f]: Math.min(max, p[k][f] + 1) } } as Partial<InspectionPayload>)}>+</button>
     </div>
   );
@@ -189,7 +189,7 @@ export default function Inspect() {
   const Remarks = ({ k }: { k: EqCode }) => (
     <>
       <div className="q">{t("remarks")}{requireRemarks && hasIssue(k) ? " *" : ""}</div>
-      <textarea className="input" maxLength={1000} value={p[k].rmk ?? ""} onChange={(e) => upd({ [k]: { ...p[k], rmk: e.target.value } } as Partial<InspectionPayload>)} />
+      <textarea className="input" maxLength={1000} aria-label={t("remarks")} value={p[k].rmk ?? ""} onChange={(e) => upd({ [k]: { ...p[k], rmk: e.target.value } } as Partial<InspectionPayload>)} />
     </>
   );
 
@@ -212,7 +212,7 @@ export default function Inspect() {
       <div className="counter"><label><i className="dot d-ok" />{t("hcOk")}</label>
         <div className="stepper">
           <button type="button" aria-label="−" onClick={() => upd({ hc: { ...p.hc, ok: Math.max(0, p.hc.ok - 1) } })}>−</button>
-          <input className="num" inputMode="numeric" aria-label={t("hcOk")} value={p.hc.ok} onChange={(e) => upd({ hc: { ...p.hc, ok: Math.min(base.hc_total, Math.max(0, Math.trunc(Number(e.target.value.replace(/[^\d]/g, "")) || 0))) } })} />
+          <input className="num" inputMode="numeric" aria-label={t("hcOk")} value={p.hc.ok} onChange={(e) => upd({ hc: { ...p.hc, ok: Math.min(base.hc_total, Math.max(0, Math.trunc(Number(latinDigits(e.target.value).replace(/[^\d]/g, "")) || 0))) } })} />
           <button type="button" aria-label="+" onClick={() => upd({ hc: { ...p.hc, ok: Math.min(base.hc_total, p.hc.ok + 1) } })}>+</button>
         </div>
       </div>
@@ -249,7 +249,7 @@ export default function Inspect() {
         <div className="counter" key={f}><label><i className={`dot ${f === "good" ? "d-ok" : f === "dmg" ? "d-warn" : "d-bad"}`} />{t(f)}</label>
           <div className="stepper">
             <button type="button" aria-label="−" onClick={() => setItem(cur, { [f]: Math.max(0, (v[f] ?? 0) - 1) })}>−</button>
-            <input className="num" inputMode="numeric" aria-label={t(f)} value={v[f] ?? 0} onChange={(e) => setItem(cur, { [f]: Math.min(cu.qty, Math.max(0, Math.trunc(Number(e.target.value.replace(/[^\d]/g, "")) || 0))) })} />
+            <input className="num" inputMode="numeric" aria-label={t(f)} value={v[f] ?? 0} onChange={(e) => setItem(cur, { [f]: Math.min(cu.qty, Math.max(0, Math.trunc(Number(latinDigits(e.target.value).replace(/[^\d]/g, "")) || 0))) })} />
             <button type="button" aria-label="+" onClick={() => setItem(cur, { [f]: Math.min(cu.qty, (v[f] ?? 0) + 1) })}>+</button>
           </div>
         </div>
@@ -266,7 +266,7 @@ export default function Inspect() {
     </>);
     body = (<>{body}
       <div className="q">{t("remarks")}{requireRemarks && hasIssue(cur) ? " *" : ""}</div>
-      <textarea className="input" maxLength={1000} value={v.rmk ?? ""} onChange={(e) => setItem(cur, { rmk: e.target.value })} />
+      <textarea className="input" maxLength={1000} aria-label={t("remarks")} value={v.rmk ?? ""} onChange={(e) => setItem(cur, { rmk: e.target.value })} />
     </>);
   } else if (cur === "fp") {
     body = (<>
@@ -292,9 +292,9 @@ export default function Inspect() {
       <div className="q" style={{ marginTop: 18 }}>{issues.length ? t("willOpen") : t("noIssuesFound")}</div>
       {issues.map((s) => <div key={s} className="banner warn" style={{ marginBottom: 6 }}>{typeName(s)}</div>)}
       <div className="q">{t("generalRemarks")}</div>
-      <textarea className="input" maxLength={2000} value={p.general_remarks ?? ""} onChange={(e) => upd({ general_remarks: e.target.value })} />
+      <textarea className="input" maxLength={2000} aria-label={t("generalRemarks")} value={p.general_remarks ?? ""} onChange={(e) => upd({ general_remarks: e.target.value })} />
       {doneThisWeek && (isAdmin
-        ? <><div className="q">{t("overrideReason")}</div><input className="input" maxLength={300} value={p.override_reason ?? ""} onChange={(e) => upd({ override_reason: e.target.value })} /></>
+        ? <><div className="q">{t("overrideReason")}</div><input className="input" maxLength={300} aria-label={t("overrideReason")} value={p.override_reason ?? ""} onChange={(e) => upd({ override_reason: e.target.value })} /></>
         : <div className="banner bad" style={{ marginTop: 12 }}>{t("duplicateWeek")}</div>)}
     </>);
   }

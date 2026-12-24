@@ -47,6 +47,14 @@ select
     has_function_privilege('authenticated', 'public.search_equipment(jsonb)', 'execute')
     and has_function_privilege('authenticated', 'public.asset_overview(uuid)', 'execute')
     and has_function_privilege('authenticated', 'public.asset_timeline(jsonb)', 'execute') end as m38_granted,
+  -- 39 teams screen names, offline inspection day, assignee works on fire issues: functions, column, never anon
+  case when exists (select 1 from applied where version = '20261224000039') then
+    to_regprocedure('public.team_people()') is not null
+    and to_regprocedure('public.my_fire_issues()') is not null
+    and to_regprocedure('public.work_on_issue(uuid, public.issue_status, text)') is not null
+    and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'inspections' and column_name = 'performed_at')
+    and position('offline_seconds' in (select prosrc from pg_proc where oid = to_regprocedure('public._submit_inspection_impl(jsonb)'))) > 0
+    and not has_function_privilege('authenticated', 'public._submit_inspection_impl(jsonb)', 'execute') end as m39_objects,
   -- nobody gained access: the new permissions are granted to no role and no user
   (select count(*) from public.role_permissions where permission in ('team.manage', 'labels.print', 'labels.templates') and effect = 'allow')
   + (select count(*) from public.staff_permissions where permission in ('team.manage', 'labels.print', 'labels.templates') and effect = 'allow') as new_perm_grants,
@@ -56,5 +64,5 @@ select
      and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%'))           as definer_without_search_path,
   (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace
      and p.proname in ('save_team', 'add_team_member', 'remove_team_member', 'save_label_template', 'archive_label_template', 'set_label_default', 'label_data', 'transfer_asset',
-                       'search_equipment', 'asset_overview', 'asset_timeline')
+                       'search_equipment', 'asset_overview', 'asset_timeline', 'team_people', 'my_fire_issues', 'work_on_issue')
      and has_function_privilege('anon', p.oid, 'execute'))                                    as anon_new_rpcs;

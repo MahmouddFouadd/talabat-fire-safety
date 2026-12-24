@@ -46,7 +46,7 @@ export default function NotificationMonitor() {
       {all.isLoading ? <Loading /> : all.error ? <ErrorBox error={all.error} /> : !all.data?.length ? <Empty text={t("noNotifications")} /> : (
         <div className="rowlist" data-testid="notif-all">
           {all.data.map((n) => (
-            <Link key={n.id} to={n.issue_id ? issueLink(n.store_code, true) : n.fault_id ? `/faults/${n.fault_id}` : n.asset_id ? `/asset/${n.asset_id}` : "#"} className="rowitem">
+            <Link key={n.id} to={n.issue_id ? issueLink(n.store_code, true) : n.audit_id ? `/audits/${n.audit_id}` : n.fault_id ? `/faults/${n.fault_id}` : n.asset_id ? `/asset/${n.asset_id}` : "#"} className="rowitem">
               <span style={{ minWidth: 0 }}><b>{n.title}</b><br /><span className="code">{when(n.created_at)} · {ov.data?.find((r) => r.recipient_id === n.recipient_id)?.recipient_name ?? ""}</span></span>
               <span className={`pill ${n.read_at ? "p-ok" : "p-warn"}`}>{n.read_at ? t("read") : t("unread")}</span>
             </Link>

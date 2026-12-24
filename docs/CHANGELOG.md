@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 1.28.0 — 2026-12-24 (fixes from the full audit; migration 39)
+- QR labels: `/u/<unit id>` showed a blank page on any browser that had opened the app before (its service worker answered with the saved app page). The service worker now leaves `/u/` to the server, and the Worker rescues devices that still have the old version (their first request for `/u/assets/index-*.js` gets a small script that opens the unit page). QR format and printed labels unchanged.
+- Teams (migration 39, `team_people`): team managers and leads see names instead of ids and can pick exactly the people `add_team_member` accepts.
+- Fire inspections done offline keep the day and week they were done (up to 7 days; `performed_at` stores the real time). Older apps behave as before. A late inspection also counts in an already archived week.
+- Fire issues (migration 39, `my_fire_issues`, `work_on_issue`): the assigned person has a "My issues" screen — start, comment, finish with a note. Assigning, closing, reopening and deleting stay with the admin.
+- Contrast: surfaces with white text use `#C94700` instead of `#FF5A00` (4.79:1, was 3.13:1); status and department colours with white text are 4.5:1 or more in light and dark. The brand orange stays for the logo, lines, charts and focus.
+- Offline sign-out, previous user's data after sign-out, opening the app offline, Arabic digits, duplicate reports after a lost connection, repair photos on the fault page, buttons the server refuses, and the in-app backup's missing tables. Full list: `docs/user-guides/fixes-1.28.0/README.md` and `docs/user-guides/reference/KNOWN_ISSUES_REGISTER.md`.
+- Operations: the daily backup never overwrites history when the `backups` branch cannot be read; deleting a user no longer clears their branches when the deletion fails (`admin-users`).
+- Tests: SQL 99t + rollback rehearsal for 39; E2E for each fix and for the contrast; unit tests for the QR rescue and the waiting time. Reference documents in `docs/user-guides/reference`.
+
 ## Unreleased — equipment search box on the dashboards (app only; no database change)
 - One search box at the top of the admin dashboard and of every maintenance role's home (branch manager, refrigeration / AC technician, maintenance manager, a custom role with equipment access): type a branch code ("DS5"), a unit's name / number ("RE-3"), both in either order ("DS5 RE-3"), or a branch name; optional type filter. The first 5 matches show at once with their state; a tap opens the unit's complete history; Enter or "All results" continues on the full search page with the same search.
 - Uses the migration 38 search (`search_equipment`), so each user only finds what the database lets them see. Unit tests for how the text is read; E2E for admin, branch manager (scope), refrigeration technician, maintenance manager.

@@ -9,6 +9,7 @@ import { Icon } from "../../components/icons";
 import { PhotoPicker, PhotoStrip } from "../../components/Photos";
 import { useSettings, useStores } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
+import { useCan, useMyAccess } from "../../lib/access";
 import { useAssets } from "../../lib/maint";
 import { discardPhotos, newId, uploadPhotos } from "../../lib/photos";
 import { errorCode } from "../../lib/errors";
@@ -32,7 +33,7 @@ export const canAudit = (role: Role | undefined) => role === "admin" || role ===
 /** Audits the user may see (RLS): technician → their zones and their own; branch manager → their branch; admin → all.
     ?status= filters; admins land on "waiting for review" from the dashboard / notifications. */
 export default function AuditList() {
-  const { t, nf } = useI18n(); const { staff } = useAuth(); const when = useWhen(); const nav = useNavigate();
+  const { t, nf } = useI18n(); const { staff } = useAuth(); const can = useCan(); const when = useWhen(); const nav = useNavigate();
   const [sp, setSp] = useSearchParams();
   const status = (sp.get("status") as AuditStatus | null) || null;
   const [qtext, setQ] = useState("");
@@ -49,7 +50,7 @@ export default function AuditList() {
   const setStatus = (s: AuditStatus | null) => { const n = new URLSearchParams(sp); if (s) n.set("status", s); else n.delete("status"); setSp(n, { replace: true }); };
   const title = staff?.role === "branch_manager" ? t("branchAudits") : t("checklistAudits");
   return (
-    <Shell title={title} actions={canAudit(staff?.role) ? <Link className="btn pri" to="/audits/new" data-testid="new-audit"><Icon name="plus" size={16} />{t("newAudit")}</Link> : undefined}>
+    <Shell title={title} actions={canAudit(staff?.role) || can("audits.perform") ? <Link className="btn pri" to="/audits/new" data-testid="new-audit"><Icon name="plus" size={16} />{t("newAudit")}</Link> : undefined}>
       {staff?.role !== "branch_manager" && <FilterBar sources={["assets"]} testId="audits-filter" />}
       {all.isLoading ? <Loading /> : all.error ? <ErrorBox error={all.error} onRetry={() => all.refetch()} /> : (
         <>
@@ -91,7 +92,7 @@ export default function AuditList() {
 
 /* ═════════ new audit: branch → unit → template, then the checklist ═════════ */
 export function AuditNew() {
-  const { t, lang } = useI18n(); const { staff } = useAuth();
+  const { t, lang } = useI18n(); const { staff } = useAuth(); const can = useCan();
   const [sp, setSp] = useSearchParams();
   const stores = useStores(); const assets = useAssets(null); const tpls = useAuditTemplates();
   const dinfo = useDeptInfo(); const category = dinfo.ofRole(staff?.role);   // a built-in technician works on their department
@@ -103,7 +104,7 @@ export function AuditNew() {
   const asset = units.find((a) => a.id === assetId) ?? null;
   const set = (k: string, v: string | null) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); if (k === "asset") n.delete("template"); setSp(n, { replace: true }); };
 
-  if (!canAudit(staff?.role)) return <Shell title={t("newAudit")}><ErrorBox error={new Error("NOT_AUTHORIZED")} /></Shell>;
+  if (!canAudit(staff?.role) && !can("audits.perform")) return <Shell title={t("newAudit")}><ErrorBox error={new Error("NOT_AUTHORIZED")} /></Shell>;
   if (stores.isLoading || assets.isLoading || tpls.isLoading) return <Shell title={t("newAudit")}><Loading /></Shell>;
   const err = stores.error ?? assets.error ?? tpls.error;
   if (err) return <Shell title={t("newAudit")}><ErrorBox error={err} /></Shell>;
@@ -325,10 +326,12 @@ function AuditEditor({ items, asset, templateId, relatedFault, audit }: {
 export function AuditPage() {
   const { id } = useParams();
   const { t, lang } = useI18n(); const { staff } = useAuth(); const when = useWhen();
-  const d = useChecklistAudit(id); const stores = useStores();
+  const d = useChecklistAudit(id); const stores = useStores(); const settings = useSettings(); const can = useCan(); const access = useMyAccess();
   if (d.isLoading) return <Shell title={t("checklistAudits")}><Loading /></Shell>;
   if (d.error || !d.data) return <Shell title={t("checklistAudits")}><ErrorBox error={d.error ?? new Error("AUDIT_NOT_FOUND")} onRetry={() => d.refetch()} /></Shell>;
   const { audit: a, events } = d.data;
+  // same rule as the server: the admin, the manager when Settings allow it, or a role given audits.approve
+  const mayReview = staff?.role === "admin" || (staff?.role === "maintenance_manager" ? settings.data?.mm_can_review_audits !== false || (can("audits.approve") && access.data?.dynamic === true) : can("audits.approve"));
   const storeName = stores.data?.find((s) => s.store_code === a.store_code)?.name;
   const title = `${lang === "ar" ? a.template_name_ar : a.template_name_en} — ${a.asset_label}`;
   const editable = (a.status === "draft" || a.status === "returned") && a.performed_by === staff?.id;
@@ -349,7 +352,7 @@ export function AuditPage() {
     <Shell title={title}>
       {head}
       {editable ? <AuditEditor items={a.items} asset={{ id: a.asset_id, store_code: a.store_code }} audit={a} /> : <AuditView a={a} />}
-      {(staff?.role === "admin" || staff?.role === "maintenance_manager") && a.status === "submitted" && a.performed_by !== staff?.id && <ReviewBox a={a} />}
+      {mayReview && a.status === "submitted" && (a.performed_by !== staff?.id || settings.data?.audit_self_review === true) && <ReviewBox a={a} />}
       <section className="card glass" style={{ padding: 16, marginTop: 12 }}>
         <h3 style={{ marginTop: 0 }}>{t("auditHistory")}</h3>
         <ol className="tl" data-testid="audit-events">

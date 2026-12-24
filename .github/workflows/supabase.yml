@@ -88,9 +88,9 @@ jobs:
           r=$(q "select (select count(*) from public.zones) zones, (select count(*) from public.staff) staff, (select count(*) from public.stores) stores, (select count(*) from public.store_equipment) store_equipment, (select count(*) from public.equipment_types) equipment_types, (select count(*) from public.staff where role='admin' and auth_user_id is not null) admins_linked, (select bool_and(relrowsecurity) from pg_class where relnamespace='public'::regnamespace and relkind='r') rls_on_all_tables")
           echo "$r" | jq .
           { echo "| check | value | expected |"; echo "|---|---|---|";
-            echo "$r" | jq -r '.[0] | "| zones | \(.zones) | ≥1 |\n| staff | \(.staff) | ≥1 |\n| stores | \(.stores) | ≥66 (pilot) |\n| store_equipment | \(.store_equipment) | ≥54 (pilot) |\n| equipment_types | \(.equipment_types) | 6 |\n| admins linked | \(.admins_linked) | ≥1 |\n| RLS on all tables | \(.rls_on_all_tables) | true |"'; } >> "$GITHUB_STEP_SUMMARY"
+            echo "$r" | jq -r '.[0] | "| zones | \(.zones) | ≥1 |\n| staff | \(.staff) | ≥1 |\n| stores | \(.stores) | ≥66 (pilot) |\n| store_equipment | \(.store_equipment) | ≥54 (pilot) |\n| equipment_types | \(.equipment_types) | ≥6 |\n| admins linked | \(.admins_linked) | ≥1 |\n| RLS on all tables | \(.rls_on_all_tables) | true |"'; } >> "$GITHUB_STEP_SUMMARY"
           # counts grow as admins add data; only security-critical facts fail the run
-          echo "$r" | jq -e '.[0] | .rls_on_all_tables==true and .admins_linked>=1 and .equipment_types==6' > /dev/null
+          echo "$r" | jq -e '.[0] | .rls_on_all_tables==true and .admins_linked>=1 and .equipment_types>=6' > /dev/null
       - name: 7. Verify every migration in the repository is applied, and what it added (read-only)
         run: |
           q() { curl -s -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
@@ -106,6 +106,7 @@ jobs:
             and ((.m36_templates // 1) >= 1)
             and (.m37_objects != false) and (.m37_locked != false)
             and (.m38_objects != false) and (.m38_granted != false)
+            and (.m39_objects != false)
             and .new_perm_grants == 0 and .rls_on_all_tables == true
             and .definer_without_search_path == 0 and .anon_new_rpcs == 0' > /dev/null \
             || { echo "::error::post-migration checks failed (see the JSON above)"; exit 1; }

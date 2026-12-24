@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
@@ -9,11 +10,14 @@ interface AuthState {
   staff: Staff | null;
   loading: boolean;
   mustChangePassword: boolean;
+  /** signed in, but the user could not be loaded (no internet): offer a retry instead of the login screen */
+  startFailed: boolean;
+  retryStart: () => Promise<void>;
   idleExpired: boolean;
   /** true when the session could not be renewed (refresh token revoked/expired) and the user was signed out */
   sessionExpired: boolean;
-  signIn: (username: string, password: string) => Promise<"ok" | "bad" | "rate" | "nostaff" | `db:${string}`>;
-  signInWithPin: (identifier: string, pin: string) => Promise<"ok" | "bad" | "locked" | "nostaff" | "error">;
+  signIn: (username: string, password: string) => Promise<"ok" | "bad" | "rate" | "nostaff" | "network" | `db:${string}`>;
+  signInWithPin: (identifier: string, pin: string) => Promise<"ok" | "bad" | "locked" | "nostaff" | "network" | "error">;
   signOut: () => Promise<void>;
   changePassword: (pw: string) => Promise<boolean>;
 }
@@ -53,7 +57,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [idleExpired, setIdleExpired] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
-  const idleMinutes = useRef(480);
+  const [startFailed, setStartFailed] = useState(false);
+  const qc = useQueryClient();
+  // the last limit received from the server; the default only before the first answer ever
+  const idleMinutes = useRef(Number(localStorage.getItem("fs-idle-minutes")) || 480);
   const staffRef = useRef<Staff | null>(null);
   staffRef.current = staff;
 
@@ -61,12 +68,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let alive = true;
     supabase.rpc("public_settings").then(({ data }) => {
       const m = Number((data as Record<string, unknown> | null)?.session_idle_minutes);
-      if (m > 0) idleMinutes.current = m;
+      if (m > 0) { idleMinutes.current = m; localStorage.setItem("fs-idle-minutes", String(m)); }
     });
     supabase.auth.getSession().then(async ({ data }) => {
       if (!alive) return;
       setSession(data.session);
-      setStaff(data.session ? await loadStaff(data.session.user.id) : null);
+      const s = data.session ? await loadStaff(data.session.user.id) : null;
+      if (!alive) return;
+      setStaff(s); setStartFailed(!!data.session && !s && !!lastStaffError);
       setLoading(false);
     });
     // Never await Supabase calls inside this callback: supabase-js holds its auth lock while the
@@ -84,7 +93,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (event === "TOKEN_REFRESHED" && current?.auth_user_id === s.user.id) return;
       setTimeout(async () => {
         const next = await loadStaff(s.user.id);
-        if (next) setStaff(next);
+        if (next) { setStaff(next); setStartFailed(false); }
         else if (!lastStaffError) setStaff(null);          // row really missing / deactivated
         else if (staffRef.current?.auth_user_id !== s.user.id) setStaff(null); // different user, nothing to keep
         // otherwise: transient error → keep the current staff
@@ -100,7 +109,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Manual sign-out ends the session on every device (refresh tokens revoked server-side).
   const signOut = useCallback(async () => {
-    await supabase.auth.signOut({ scope: "global" });
+    const { error } = await supabase.auth.signOut({ scope: "global" });
+    // no answer from the server: the session must still leave this device
+    if (error) await supabase.auth.signOut({ scope: "local" });
     setStaff(null);
   }, []);
   // Idle timeout only closes this device, so a phone left idle does not log the user out of the office PC.
@@ -108,6 +119,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await supabase.auth.signOut({ scope: "local" });
     setStaff(null);
   }, []);
+
+  const retryStart = useCallback(async () => {
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) { setSession(null); setStartFailed(false); return; }
+    const s = await loadStaff(data.session.user.id);
+    if (s) setStaff(s);
+    setStartFailed(!s && !!lastStaffError);
+  }, []);
+  useEffect(() => {
+    if (!startFailed) return;
+    window.addEventListener("online", retryStart);
+    return () => window.removeEventListener("online", retryStart);
+  }, [startFailed, retryStart]);
+
+  // lists kept in memory belong to one user: drop them when somebody else signs in on this device
+  const staffId = staff?.id ?? null; const lastStaff = useRef(staffId);
+  useEffect(() => { if (lastStaff.current && lastStaff.current !== staffId) qc.clear(); lastStaff.current = staffId; }, [staffId, qc]);
 
   // idle timeout — tracked across reloads
   useEffect(() => {
@@ -119,20 +147,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let lastBump = 0;
     const bump = () => { const n = Date.now(); if (n - lastBump > 5_000) { lastBump = n; localStorage.setItem(KEY, String(n)); } };
     bump();
-    const events = ["pointerdown", "touchstart", "keydown", "input", "wheel", "scroll", "visibilitychange"];
+    const events = ["pointerdown", "touchstart", "keydown", "input", "wheel", "scroll"];
     events.forEach((e) => window.addEventListener(e, bump, { passive: true, capture: true }));
-    const iv = window.setInterval(() => {
+    const check = () => {
       const l = Number(localStorage.getItem(KEY) || Date.now());
       if (Date.now() - l > idleMinutes.current * 60_000) { setIdleExpired(true); signOutLocal(); }
-    }, 60_000);
-    return () => { events.forEach((e) => window.removeEventListener(e, bump, { capture: true })); window.clearInterval(iv); };
+    };
+    const iv = window.setInterval(check, 60_000);
+    document.addEventListener("visibilitychange", check);   // back to the app after a break: check, do not count it as activity
+    return () => { events.forEach((e) => window.removeEventListener(e, bump, { capture: true })); window.clearInterval(iv); document.removeEventListener("visibilitychange", check); };
   }, [session, signOutLocal]);
 
   const signIn: AuthState["signIn"] = async (username, password) => {
     setIdleExpired(false); setSessionExpired(false);
-    sessionStorage.setItem("fs-login-method", "password");
+    localStorage.setItem("fs-login-method", "password");
     const { data, error } = await supabase.auth.signInWithPassword({ email: await resolveEmail(username), password });
-    if (error) return error.status === 429 ? "rate" : "bad";
+    // no answer from the server (offline, blocked, 5xx) is not a wrong password
+    if (error) return error.status === 429 ? "rate" : !error.status || error.status >= 500 ? "network" : "bad";
     const s = await loadStaff(data.user.id);
     if (!s) { const e = lastStaffError; await supabase.auth.signOut(); return e ? `db:${e}` : "nostaff"; }
     setStaff(s);
@@ -144,13 +175,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIdleExpired(false); setSessionExpired(false);
     const { data, error } = await supabase.functions.invoke("pin-login", { body: { identifier: latinDigits(identifier).trim(), pin: latinDigits(pin) } });
     if (error) {
+      if (error.name === "FunctionsFetchError") return "network";
       let code = "";
       try { code = (await (error as { context?: Response }).context?.json())?.error ?? ""; } catch { /* ignore */ }
       return code === "LOCKED" ? "locked" : code === "BAD" ? "bad" : "error";
     }
     const tokens = data as { access_token?: string; refresh_token?: string };
     if (!tokens?.access_token || !tokens.refresh_token) return "error";
-    sessionStorage.setItem("fs-login-method", "pin");
+    localStorage.setItem("fs-login-method", "pin");
     const { data: sd, error: se } = await supabase.auth.setSession({ access_token: tokens.access_token, refresh_token: tokens.refresh_token });
     if (se || !sd.user) return "error";
     const s = await loadStaff(sd.user.id);
@@ -170,9 +202,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   // someone who signed in with a PIN is not forced to set a password (PIN-only use is allowed)
-  const mustChangePassword = !!session?.user.user_metadata?.must_change_password && sessionStorage.getItem("fs-login-method") !== "pin";
+  const mustChangePassword = !!session?.user.user_metadata?.must_change_password && localStorage.getItem("fs-login-method") !== "pin";
 
-  return <Ctx.Provider value={{ session, staff, loading, mustChangePassword, idleExpired, sessionExpired, signIn, signInWithPin, signOut, changePassword }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ session, staff, loading, mustChangePassword, startFailed, retryStart, idleExpired, sessionExpired, signIn, signInWithPin, signOut, changePassword }}>{children}</Ctx.Provider>;
 }
 
 export function useAuth() {

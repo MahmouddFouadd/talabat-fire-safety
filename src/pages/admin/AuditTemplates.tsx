@@ -4,6 +4,7 @@ import { useCatalog, useTypeName } from "../../lib/catalog";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Field, Loading, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
+import { latinDigits } from "../../lib/auth";
 import { useI18n, type TKey } from "../../lib/i18n";
 import { TEMPLATE_KINDS, useAuditTemplates, useTemplateMutations, type AnswerType, type AuditTemplate, type PhotoRule, type TemplateItem } from "../../lib/audits";
 import { type AssetCategory, type AssetType } from "../../lib/types";
@@ -58,6 +59,14 @@ export default function AuditTemplates() {
   );
 }
 
+/** Keeps what is typed ("-", "2.") on screen and reports the number, so -18 and 2.5 can be typed normally. */
+function DecimalInput({ value, onChange }: { value: number | null; onChange: (v: number | null) => void }) {
+  const [text, setText] = useState(value == null ? "" : String(value));
+  const parse = (v: string) => (v.trim() === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+  return <input className="input num" dir="ltr" inputMode="text" value={text} aria-invalid={text.trim() !== "" && parse(text) === null}
+    onChange={(e) => { const v = latinDigits(e.target.value).replace(/[^\d.-]/g, ""); setText(v); onChange(parse(v)); }} />;
+}
+
 function TemplateEditor({ tpl, onClose }: { tpl: AuditTemplate | null; onClose: () => void }) {
   const { t } = useI18n(); const { save } = useTemplateMutations(); const toast = useToast(); const toastErr = useErrorToast();
   const [f, setF] = useState({
@@ -87,7 +96,6 @@ function TemplateEditor({ tpl, onClose }: { tpl: AuditTemplate | null; onClose: 
       toast(t("saved"), "ok"); onClose();
     } catch (e) { toastErr(e); }
   }
-  const num = (v: string) => (v.trim() === "" || !Number.isFinite(Number(v)) ? null : Number(v));
   return (
     <Modal title={tpl ? t("editTemplate") : t("newTemplate")} onClose={onClose} wide
       footer={<><button className="btn" onClick={onClose}>{t("cancel")}</button><button className="btn pri" disabled={save.isPending} onClick={submit} data-testid="save-template">{t("save")}</button></>}>
@@ -150,8 +158,8 @@ function TemplateEditor({ tpl, onClose }: { tpl: AuditTemplate | null; onClose: 
               <>
                 <div className="grid g3">
                   <Field label={t("unitLbl")}><input className="input" dir="ltr" maxLength={20} value={x.unit ?? ""} onChange={(e) => upd(i, { unit: e.target.value || null })} /></Field>
-                  <Field label={t("minLbl")}><input className="input num" dir="ltr" inputMode="decimal" value={x.min_value ?? ""} onChange={(e) => upd(i, { min_value: num(e.target.value) })} /></Field>
-                  <Field label={t("maxLbl")}><input className="input num" dir="ltr" inputMode="decimal" value={x.max_value ?? ""} onChange={(e) => upd(i, { max_value: num(e.target.value) })} /></Field>
+                  <Field label={t("minLbl")}><DecimalInput value={x.min_value} onChange={(v) => upd(i, { min_value: v })} /></Field>
+                  <Field label={t("maxLbl")}><DecimalInput value={x.max_value} onChange={(v) => upd(i, { max_value: v })} /></Field>
                 </div>
                 <p className="code" style={{ margin: 0 }}>{t("rangeHint")}</p>
               </>

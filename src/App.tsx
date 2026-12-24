@@ -1,6 +1,7 @@
-import { lazy, Suspense, type ReactNode } from "react";
-import { HashRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
+import { Component, lazy, Suspense, useState, type ReactNode } from "react";
+import { HashRouter, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "./lib/auth";
+import { useI18n } from "./lib/i18n";
 import { Loading } from "./components/ui";
 import { MAINT_ROLES, type Role } from "./lib/types";
 import { BUILTIN_PERMS, useMyAccess } from "./lib/access";
@@ -44,6 +45,7 @@ const PlansPage = lazy(() => import("./pages/admin/MaintenanceSettings").then((m
 const Access = lazy(() => import("./pages/admin/Access"));
 const MyStores = lazy(() => import("./pages/tech/MyStores"));
 const Inspect = lazy(() => import("./pages/tech/Inspect"));
+const MyIssues = lazy(() => import("./pages/tech/MyIssues"));
 
 /** Start page of each role. */
 export function homeOf(role: Role | undefined) {
@@ -79,16 +81,54 @@ const FridgeFaults = ({ children }: { children: ReactNode }) => <Only roles={["a
 /** built-in maintenance roles (a "custom" user gets these screens through permissions) */
 const BUILTIN_MAINT = MAINT_ROLES.filter((r) => r !== "custom");
 
+/** a new form per branch: changing the address from one branch to another must not carry the first one's counts over */
+function InspectRoute() { const { code } = useParams(); return <Inspect key={code} />; }
+
+/** signed in but the server did not answer: say so and retry (also by itself when the internet is back) */
+function StartFailed() {
+  const { t } = useI18n(); const { retryStart, signOut } = useAuth(); const [busy, setBusy] = useState(false);
+  return (
+    <div className="center" role="alert" style={{ padding: 24, textAlign: "center" }} data-testid="start-failed">
+      <h1 style={{ fontSize: 20, margin: 0 }}>{t("startFailedTitle")}</h1>
+      <p className="muted" style={{ margin: 0, maxWidth: 420 }}>{t("startFailedText")}</p>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
+        <button className="btn pri" disabled={busy} onClick={async () => { setBusy(true); await retryStart(); setBusy(false); }}>{t("retry")}</button>
+        <button className="btn" onClick={signOut}>{t("signOut")}</button>
+      </div>
+    </div>
+  );
+}
+
+/** A page file that could not be downloaded (no internet, or a new version was published) used to leave a blank screen. */
+class PageBoundary extends Component<{ children: ReactNode; path: string }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidUpdate(prev: { path: string }) { if (this.state.failed && prev.path !== this.props.path) this.setState({ failed: false }); }
+  render() { return this.state.failed ? <PageFailed /> : this.props.children; }
+}
+const Pages = ({ children }: { children: ReactNode }) => <PageBoundary path={useLocation().pathname}>{children}</PageBoundary>;
+function PageFailed() {
+  const { t } = useI18n();
+  return (
+    <div className="center" role="alert" style={{ padding: 24, textAlign: "center" }} data-testid="page-failed">
+      <h1 style={{ fontSize: 20, margin: 0 }}>{t("pageFailedTitle")}</h1>
+      <p className="muted" style={{ margin: 0, maxWidth: 420 }}>{t("pageFailedText")}</p>
+      <button className="btn pri" onClick={() => location.reload()}>{t("retry")}</button>
+    </div>
+  );
+}
+
 export default function App() {
-  const { session, staff, loading, mustChangePassword } = useAuth();
+  const { session, staff, loading, mustChangePassword, startFailed } = useAuth();
   if (loading) return <Loading />;
+  if (startFailed && !staff) return <StartFailed />;
   if (!session || !staff) return <Login />;
   if (mustChangePassword) return <ChangePassword />;
   const home = homeOf(staff.role);
   return (
     // HashRouter works the same on static hosting, in the installed PWA and inside the Android app.
     <HashRouter>
-      <Suspense fallback={<Loading />}>
+      <Pages><Suspense fallback={<Loading />}>
         <Routes>
           <Route path="/admin" element={<AdminOnly><Dashboard /></AdminOnly>} />
           <Route path="/admin/stores" element={<AdminOnly><Stores /></AdminOnly>} />
@@ -114,7 +154,9 @@ export default function App() {
           <Route path="/admin/zone/:id" element={<AdminOnly><ZonePage /></AdminOnly>} />
           <Route path="/tech" element={<FireOnly><MyStores /></FireOnly>} />
           <Route path="/tech/history" element={<FireOnly><Inspections techMode /></FireOnly>} />
-          <Route path="/tech/inspect/:code" element={<FireOnly><Inspect /></FireOnly>} />
+          <Route path="/tech/inspect/:code" element={<FireOnly><InspectRoute /></FireOnly>} />
+          {/* fire issues the admin assigned to this person (any role can be the assignee); the database returns only their own */}
+          <Route path="/my-issues" element={<Only roles={["technician", ...MAINT_ROLES]}><MyIssues /></Only>} />
           <Route path="/m" element={<MaintOnly><MaintHome /></MaintOnly>} />
           <Route path="/faults" element={<FridgeFaults><Faults /></FridgeFaults>} />
           <Route path="/faults/new" element={<Only roles={["branch_manager"]} perm="faults.report"><ReportFault /></Only>} />
@@ -134,7 +176,7 @@ export default function App() {
           <Route path="/inbox" element={<Only roles={["admin", "technician", ...MAINT_ROLES]}><Inbox /></Only>} />
           <Route path="*" element={<Navigate to={home} replace />} />
         </Routes>
-      </Suspense>
+      </Suspense></Pages>
     </HashRouter>
   );
 }

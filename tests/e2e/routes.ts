@@ -9,7 +9,7 @@ export const ROUTES: [keyof typeof USERS, string][] = [
   ["admin", "/admin/access"], ["admin", "/plans"], ["admin", "/due"], ["admin", "/performance"],
   ["admin", "/asset/a0000004-0000-4000-8000-000000000000"], ["admin", "/service/a0000004-0000-4000-8000-000000000000"],
   ["admin", "/audits"], ["admin", "/audits/new"], ["admin", "/audits/ca000001-0000-4000-8000-000000000000"],
-  ["tech", "/tech"], ["tech", "/tech/history"], ["tech", "/tech/inspect/DS4"], ["tech", "/inbox"],
+  ["tech", "/tech"], ["tech", "/tech/history"], ["tech", "/tech/inspect/DS4"], ["tech", "/inbox"], ["tech", "/my-issues"],
   ["rf", "/m"], ["rf", "/faults"], ["rf", "/faults/f00000e1-0000-4000-8000-000000000000"], ["bm", "/faults/new"],
 ];
 /** the home and main screens of every other role, for the layout checks */

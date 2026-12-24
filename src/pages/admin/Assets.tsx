@@ -120,7 +120,7 @@ function Registry() {
                         if (!u && !ty.active) return null;
                         return (
                           <button key={n} type="button" className={`chip num ${u && !u.active ? "c-warn" : ""}`} aria-pressed={!!u} style={{ minWidth: 52 }}
-                            aria-label={`${ty.code}-${n} ${u ? t("registered") : t("notRegistered")}`} disabled={m.create.isPending}
+                            aria-label={`${ty.code}-${n} ${u ? t("registered") : t("notRegistered")}`} disabled={m.create.isPending || (!u && !canRegister)}
                             onClick={() => (u ? setOpen(u) : add(ty.code, n))}>{n}</button>
                         );
                       }) : units.map((u) => <button key={u.id} type="button" className={`chip num ${u.active ? "" : "c-warn"}`} aria-pressed onClick={() => setOpen(u)}>{u.label}{u.name ? ` · ${u.name}` : ""}</button>)}
@@ -239,7 +239,7 @@ function ZoneTechs() {
           {cur.length === 0 && <span className="pill p-warn">{t("noTechs")}</span>}
           {cur.map((c) => (
             <span key={c.staff_id} className="pill p-info" style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>{name(c.staff_id)}
-              <button className="iconbtn" style={{ width: 26, height: 26 }} aria-label={`${t("removeTech")} ${name(c.staff_id)}`}
+              <button className="iconbtn" style={{ width: 34, height: 34 }} aria-label={`${t("removeTech")} ${name(c.staff_id)}`}
                 onClick={() => run(m.remove.mutateAsync({ zone_id: zoneId, staff_id: c.staff_id, discipline: d }))}><Icon name="x" size={14} /></button>
             </span>
           ))}

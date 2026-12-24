@@ -9,6 +9,7 @@ import { useStores } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useAssets, useFaultMutations } from "../../lib/maint";
 import { discardPhotos, newId, uploadPhotos } from "../../lib/photos";
+import { errorCode } from "../../lib/errors";
 import { useI18n } from "../../lib/i18n";
 import { type AssetType } from "../../lib/types";
 import { useDeptInfo } from "../../lib/filters";
@@ -75,8 +76,8 @@ export default function ReportFault() {
       toast(`${t("faultSent")} · ${r.code}`, "ok");
       nav(`/faults/${r.id}`, { replace: true });
     } catch (e) {
-      await discardPhotos(paths);
-      clientId.current = newId();
+      // no answer: the server may have saved it — keep the id and the photos so a retry is recognised, not duplicated
+      if (errorCode(e) !== "NETWORK") { await discardPhotos(paths); clientId.current = newId(); }
       errToast(e);
     } finally { setBusy(null); }
   }

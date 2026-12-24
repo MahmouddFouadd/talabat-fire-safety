@@ -90,11 +90,11 @@ export default function Login() {
     try {
       if (mode === "pin") {
         const r = await signInWithPin(u, p);
-        if (r !== "ok") setErr(t(r === "locked" ? "pinLocked" : r === "bad" ? "pinBad" : r === "nostaff" ? "noStaff" : "errorGeneric"));
+        if (r !== "ok") setErr(t(r === "locked" ? "pinLocked" : r === "bad" ? "pinBad" : r === "nostaff" ? "noStaff" : r === "network" ? "loginNetwork" : "errorGeneric"));
       } else {
         const r = await signIn(u, p);
         if (r.startsWith("db:")) setErr(`${t("errorGeneric")} (${r.slice(3)})`);
-        else if (r !== "ok") setErr(t(r === "rate" ? "tooMany" : r === "nostaff" ? "noStaff" : "badLogin"));
+        else if (r !== "ok") setErr(t(r === "rate" ? "tooMany" : r === "nostaff" ? "noStaff" : r === "network" ? "loginNetwork" : "badLogin"));
       }
     } catch { setErr(t("errorGeneric")); }
     setBusy(false);

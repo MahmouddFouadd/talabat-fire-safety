@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain JS module of the Cloudflare Worker
-import worker, { resolveUnit } from "../../worker/index.js";
+import worker, { rescueScript, resolveUnit } from "../../worker/index.js";
 
 const ID = "a0000001-0000-4000-8000-000000000000";
 const HOST = "https://talabat-maintenan.mafsm1133.workers.dev";
@@ -32,6 +32,19 @@ describe("QR resolver /u/<unit id> (worker/index.js)", () => {
       expect(r.status, p).toBe(404);
       expect(r.headers.get("Location"), p).toBeNull();
     }
+  });
+  it("devices with the old saved app: its script address under /u/ answers with a script that opens the unit page", async () => {
+    const r = await run("/u/assets/index-DEvjPvjx.js");
+    expect(r.status).toBe(200);
+    expect(r.headers.get("Content-Type")).toContain("text/javascript");
+    expect(r.headers.get("Cache-Control")).toBe("no-store");
+    const opens = (script: string, pathname: string) => { let to = ""; new Function("location", script)({ pathname, replace: (x: string) => { to = x; } }); return to; };
+    const js = await r.text();
+    expect(opens(js, `/u/${ID}`)).toBe(`${HOST}/#/asset/${ID}`);
+    expect(opens(js, `/u/${ID.toUpperCase()}/`)).toBe(`${HOST}/#/asset/${ID}`);
+    for (const p of ["/u/123", "/u//evil.com", `/u/${ID}x`]) expect(opens(js, p), p).toBe(`${HOST}/`);      // never another site
+    expect(opens(rescueScript("https://maintenance.example.com"), `/u/${ID}`)).toBe(`https://maintenance.example.com/#/asset/${ID}`);
+    for (const p of ["/u/assets/vendor-B7WD19wb.js", "/u/assets/index-x.css", "/u/assets/index-a/b.js", "/u/registerSW.js"]) expect((await run(p)).status, p).toBe(404);
   });
   it("leaves every other path to the static site, as before", async () => {
     expect(await (await run("/")).text()).toBe("asset /");

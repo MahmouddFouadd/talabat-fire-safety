@@ -50,6 +50,8 @@ export const missingColumns: Record<string, string[]> = {};
 export const permsOverride: Partial<Record<keyof typeof USERS, string[]>> = {};
 /** tables answered slowly (ms), to test what the app does while data is still loading */
 export const slowTables: Record<string, number> = {};
+/** fire issues assigned to a user (my_fire_issues); work_on_issue changes them */
+export const myFireIssues: Partial<Record<keyof typeof USERS, Row[]>> = {};
 /** RPCs to answer as missing (PGRST202), to emulate a database where a migration is not applied yet */
 export const missingRpc = new Set<string>();
 /** tables that do not exist yet (a migration not applied): reads answer PGRST205 */
@@ -151,7 +153,9 @@ function applyFilters(rows: Record<string, unknown>[], params: URLSearchParams, 
         // "assigned to them only": a custom user sees the faults assigned to them
         && (table !== "asset_faults" || me.role !== "custom" || r.assigned_to === me.id));
     else if (!["zones", "departments", "asset_types", "permissions", "label_templates", "label_settings", "label_defaults", "label_type_defaults", "asset_transfers", "access_roles", "app_settings", "equipment_types", "notifications", "asset_fault_events", "asset_photos", "maintenance_plans", "dashboard_layouts",
-      "audit_templates", "checklist_audit_events"].includes(table)) out = [];
+      "audit_templates", "checklist_audit_events"].includes(table)
+      // a team manager reads the teams (teams_read / team_members_read)
+      && !(table.startsWith("team") && (permsOverride[(Object.keys(USERS) as (keyof typeof USERS)[]).find((k) => USERS[k] === uid)!] ?? []).includes("team.manage"))) out = [];
   }
   if (table === "notifications") {
     const me = (fx("staff") as Row[]).find((s) => s.auth_user_id === uid);
@@ -232,6 +236,29 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
       try { rpcCalls.push({ fn, body: JSON.parse(req.postData() ?? "{}") }); } catch { /* not JSON */ }
       if (fn === "submit_inspection") return json({ id: "11111111-1111-1111-1111-111111111111", code: "INS-TEST-0001", overall: "warn", issues: [{ equipment: "p6", priority: "medium" }], replayed: false });
       if (fn === "update_issue" || fn === "update_fault") return json(null, 204);
+      // migration 39 (tests/sql/99t checks the real functions)
+      if (["team_people", "my_fire_issues", "work_on_issue"].includes(fn) && missingRpc.has(fn)) return json({ code: "PGRST202", message: `Could not find the function public.${fn}` }, 404);
+      if (fn === "team_people") {
+        const me = me_(uid)!; const all = fx("staff") as Row[]; const tms = fx("team_members") as Row[]; const manage = me.role === "admin" || (permsOverride[who] ?? []).includes("team.manage");
+        const seen = new Set<string>(); const candidates: Record<string, string[]> = {};
+        for (const tm of fx("teams") as Row[]) {
+          tms.filter((x) => x.team_id === tm.id).forEach((x) => seen.add(String(x.staff_id)));
+          const cur = tms.filter((x) => x.team_id === tm.id && !x.left_at).map((x) => x.staff_id);
+          candidates[String(tm.id)] = manage ? all.filter((s) => s.active && s.role !== "admin" && s.id !== me.id && !cur.includes(s.id)).map((s) => String(s.id)) : [];
+          candidates[String(tm.id)].forEach((x) => seen.add(x));
+        }
+        return json({ candidates, people: Object.fromEntries(all.filter((s) => seen.has(String(s.id))).map((s) => [s.id, { name: s.full_name, role: s.role, active: s.active }])) });
+      }
+      if (fn === "my_fire_issues") return json(myFireIssues[who] ?? []);
+      if (fn === "work_on_issue") {
+        const b = rpcCalls[rpcCalls.length - 1].body as { p_issue: string; p_status: string; p_note: string | null };
+        const i = (myFireIssues[who] ?? []).find((x) => x.id === b.p_issue);
+        if (!i) return json({ code: "P0001", message: "ISSUE_NOT_FOUND" }, 400);
+        if (b.p_status === "resolved" && !b.p_note) return json({ code: "P0001", message: "RESOLUTION_NOTES_REQUIRED" }, 400);
+        (i.events as Row[]).push({ id: (i.events as Row[]).length + 1, from_status: i.status, to_status: b.p_status, note: b.p_note, at: "2026-12-20T10:00:00+00:00", by: "Ayman" });
+        i.status = b.p_status; if (b.p_status === "resolved") i.resolution_notes = b.p_note;
+        return json(null, 204);
+      }
       if (fn === "save_checklist_audit") {
         const p = (rpcCalls[rpcCalls.length - 1].body as { p: { submit?: boolean; create_fault?: boolean } }).p;
         // answers with the audit in the fixtures, so the app can open the saved audit

@@ -118,9 +118,9 @@ Deno.serve(async (req) => {
         const { count: admins } = await service.from("staff").select("id", { count: "exact", head: true }).eq("role", "admin").eq("active", true).neq("id", target.id);
         if ((admins ?? 0) === 0) return json({ error: "LAST_ADMIN" }, 400, origin);
       }
-      await service.from("stores").update({ assigned_tech_id: null }).eq("assigned_tech_id", target.id);
+      // the branches are released by the database itself (ON DELETE SET NULL), only when the delete succeeds
       const { error } = await service.from("staff").delete().eq("id", target.id);
-      if (error) return json({ error: "DELETE_FAILED" }, 400, origin);
+      if (error) return json({ error: error.code === "23503" ? "HAS_HISTORY" : "DELETE_FAILED" }, 400, origin);
       if (target.auth_user_id) { await endSessions(target.auth_user_id); await service.auth.admin.deleteUser(target.auth_user_id).catch(() => undefined); }
       await audit("delete_user", { name: target.full_name });
       return json({ ok: true }, 200, origin);

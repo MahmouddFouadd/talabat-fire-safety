@@ -7,26 +7,27 @@ import { useAuth } from "../../lib/auth";
 import { useCan } from "../../lib/access";
 import { unitDepts, useDepartments } from "../../lib/filters";
 import { useI18n } from "../../lib/i18n";
-import { useTeamMembers, useTeamMutations, useTeamSettings, useTeams, type Team } from "../../lib/teams";
+import { useTeamMembers, useTeamMutations, useTeamPeople, useTeamSettings, useTeams, type Team } from "../../lib/teams";
 
 /** Teams: a scope for faults ("team = X" in a role), never a permission. The admin and "team.manage" holders (in
     their departments / zones) manage teams; team leads manage plain members only when the admin switches it on.
     Every change needs a reason and is kept: people who leave stay in the history. The database checks everything. */
 export default function Teams() {
   const { t, lang, df } = useI18n(); const { staff: me } = useAuth(); const can = useCan();
-  const teams = useTeams(); const members = useTeamMembers(); const settings = useTeamSettings(); const depts = useDepartments(); const staff = useStaff();
+  const teams = useTeams(); const members = useTeamMembers(); const settings = useTeamSettings(); const depts = useDepartments(); const staff = useStaff(); const people = useTeamPeople();
   const m = useTeamMutations(); const toast = useToast(); const toastErr = useErrorToast();
   const isAdmin = me?.role === "admin"; const manager = isAdmin || can("team.manage");
   const [nf, setNf] = useState({ name: "", department: "", reason: "" });
   const [reason, setReason] = useState("");
-  const name = (id: string) => staff.data?.find((s) => s.id === id)?.full_name ?? id.slice(0, 8);
+  // the staff table is readable by the admin only: names and candidates come from team_people() for everybody else
+  const name = (id: string) => people.data?.people[id]?.name ?? staff.data?.find((s) => s.id === id)?.full_name ?? id.slice(0, 8);
   const deptName = (c: string) => { const d = depts.data?.find((x) => x.code === c); return d ? (lang === "ar" ? d.name_ar : d.name_en) : c; };
   const run = async (p: Promise<unknown>) => { try { await p; toast(t("saved"), "ok"); return true; } catch (e) { toastErr(e); return false; } };
   const needReason = reason.trim().length < 3;
   const leadOf = (team: Team) => (members.data ?? []).some((x) => x.team_id === team.id && x.staff_id === me?.id && !x.left_at && x.role === "lead");
   const title = t("tm_teams");
-  if (teams.isLoading || members.isLoading) return <Shell title={title}><Loading /></Shell>;
-  if (teams.error) return <Shell title={title}><ErrorBox error={teams.error} /></Shell>;
+  if (teams.isLoading || members.isLoading || people.isLoading) return <Shell title={title}><Loading /></Shell>;
+  if (teams.error || people.error) return <Shell title={title}><ErrorBox error={teams.error ?? people.error} /></Shell>;
   const list = teams.data ?? [];
   return (
     <Shell title={title}>
@@ -63,7 +64,9 @@ export default function Teams() {
         const past = (members.data ?? []).filter((x) => x.team_id === team.id && x.left_at);
         const lead = leadOf(team) && settings.data?.leads;
         const canEdit = manager || lead;
-        const candidates = (staff.data ?? []).filter((s) => s.active && !cur.some((c) => c.staff_id === s.id) && s.role !== "admin");
+        const candidates = people.data
+          ? (people.data.candidates[team.id] ?? []).map((id) => ({ id, full_name: name(id) }))
+          : (staff.data ?? []).filter((s) => s.active && !cur.some((c) => c.staff_id === s.id) && s.role !== "admin");
         return (
           <section key={team.id} className="card glass" style={{ padding: 14, marginBottom: 12, display: "grid", gap: 8 }} data-testid={`team-${team.name}`}>
             <h3 style={{ margin: 0, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -77,13 +80,14 @@ export default function Teams() {
                 <span key={x.id} className={`pill ${x.role === "lead" ? "p-ok" : "p-info"}`} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
                   {name(x.staff_id)}{x.role === "lead" ? ` · ${t("tm_lead")}` : ""}
                   {canEdit && !(lead && !manager && (x.role === "lead" || x.staff_id === me?.id)) && (
-                    <button className="iconbtn" style={{ width: 26, height: 26 }} disabled={needReason} aria-label={`${t("tm_remove")} ${name(x.staff_id)}`}
+                    <button className="iconbtn" style={{ width: 34, height: 34 }} disabled={needReason} aria-label={`${t("tm_remove")} ${name(x.staff_id)}`}
                       onClick={() => run(m.remove.mutateAsync({ team_id: team.id, staff_id: x.staff_id, reason: reason.trim() }))}><Icon name="x" size={14} /></button>
                   )}
                 </span>
               ))}
             </div>
-            {canEdit && team.active && (
+            {canEdit && team.active && people.data && candidates.length === 0 && <p className="code" style={{ margin: 0 }} data-testid={`tm-nobody-${team.name}`}>{t("tm_nobody")}</p>}
+            {canEdit && team.active && !(people.data && candidates.length === 0) && (
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                 <select className="input" style={{ maxWidth: 260 }} value="" disabled={needReason} aria-label={t("tm_add")} data-testid={`tm-add-${team.name}`}
                   onChange={(e) => { const [id, role] = e.target.value.split("|"); if (id) run(m.add.mutateAsync({ team_id: team.id, staff_id: id, role: role as "member" | "lead", reason: reason.trim() })); }}>
