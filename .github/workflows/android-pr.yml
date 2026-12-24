@@ -44,6 +44,7 @@ jobs:
           scripts/android/test-version-code.sh
           scripts/android/test-verify-artifacts.sh
           scripts/android/test-emulator-smoke.sh
+          scripts/android/test-update-test.sh
           scripts/android/test-gradle-retry.sh
 
       - name: Set up Node.js
