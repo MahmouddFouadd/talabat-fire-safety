@@ -65,6 +65,18 @@ select
      from public.audit_logs a cross join lateral jsonb_each(a.detail) k join public.store_equipment se on se.store_code = a.entity_id
     where a.entity = 'store_equipment' and a.action = 'update' and k.key in ('p6_qty', 'co2_qty', 'fs_qty', 'hc_total') and jsonb_typeof(k.value) = 'object'
       and k.value->>'to' = '0' and (k.value->>'from')::int > 0 and (to_jsonb(se)->>k.key)::int = 0)                      as quantities_zeroed_in_the_past,
+  -- their whole recorded history (information only; the person's role, never a name), and how many branches the same person saved in that hour
+  (select jsonb_agg(h order by h->>'at') from (
+     select jsonb_build_object('branch', a.entity_id, 'at', to_char(a.at at time zone 'Africa/Cairo', 'YYYY-MM-DD HH24:MI:SS'), 'action', a.action,
+              'by', coalesce((select role::text from public.staff where id = a.actor_staff), case when a.actor_auth is null then 'no account (SQL or import)' else 'unknown' end),
+              'change', (select jsonb_object_agg(k.key, k.value) from jsonb_each(a.detail) k where k.key in ('p6_qty', 'co2_qty', 'fs_qty', 'hc_total')),
+              'branches_saved_same_hour', (select count(distinct b.entity_id) from public.audit_logs b where b.entity = 'store_equipment'
+                 and b.actor_auth is not distinct from a.actor_auth and b.at between a.at - interval '1 hour' and a.at + interval '1 hour')) as h
+       from public.audit_logs a where a.entity = 'store_equipment' and a.entity_id in ('DS6', 'DS86B')) x)               as ds6_ds86b_history,
+  -- what the last inspections of those two branches counted on site
+  (select jsonb_agg(i order by i->>'on') from (
+     select jsonb_build_object('branch', store_code, 'on', inspection_date, 'row', (select jsonb_object_agg(k.key, k.value) from jsonb_each(to_jsonb(n)) k
+              where k.key ~ '^(fs|hc)_' and k.key !~ 'rmk')) as i from public.inspections n where store_code in ('DS6', 'DS86B')) y)    as ds6_ds86b_inspections,
   -- nobody gained access: the new permissions are granted to no role and no user
   (select count(*) from public.role_permissions where permission in ('team.manage', 'labels.print', 'labels.templates') and effect = 'allow')
   + (select count(*) from public.staff_permissions where permission in ('team.manage', 'labels.print', 'labels.templates') and effect = 'allow') as new_perm_grants,
