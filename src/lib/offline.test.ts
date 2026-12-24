@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+// the real client needs a browser (or Node 22+) WebSocket; this file tests the time arithmetic only
+vi.mock("./supabase", () => ({ supabase: {} }));
 import { waitedSeconds } from "./offline";
 describe("how long a queued inspection waited", () => {
   const now = Date.parse("2026-12-24T08:00:00Z");
