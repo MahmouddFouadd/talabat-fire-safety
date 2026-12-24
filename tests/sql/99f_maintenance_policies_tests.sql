@@ -281,10 +281,13 @@ select pg_temp.expect((select bool_and(e->>'discipline' = 'refrigeration') and c
   'manager sees the report for their own technicians only (refrigeration, zone A) — fewer than the admin');
 select pg_temp.expect((select count(*) = 0 from jsonb_array_elements(:'perf'::jsonb->'techs') e join public.staff s on s.id = (e->>'staff_id')::uuid
   where s.legacy_code in ('RF3', 'AC1')), 'technicians outside the scope (zone B, AC) are not in the manager''s report');
-select pg_temp.expect((select coalesce(sum((e->>'resolved')::int), 0) = (select count(distinct x.fault_id) from public.asset_fault_events x
+select pg_temp.expect((select coalesce(sum((e->>'resolved')::int), 0) = case when to_regprocedure('public.issue_assignees(uuid)') is null then (select count(distinct x.fault_id) from public.asset_fault_events x
     join public.asset_faults f on f.id = x.fault_id where x.kind = 'status' and x.to_status in ('resolved', 'pending_close') and f.store_code <> 'RA2'
     and x.at >= (public.cairo_today() - 30)::timestamp at time zone 'Africa/Cairo'
     and x.actor_id in (select (e2->>'staff_id')::uuid from jsonb_array_elements(:'perf'::jsonb->'techs') e2) and f.store_code in ('RA1'))
+    else (select count(*) from public.asset_faults f
+    where f.status = 'resolved' and f.resolved_at >= (public.cairo_today() - 30)::timestamp at time zone 'Africa/Cairo'
+    and f.resolved_by in (select (e2->>'staff_id')::uuid from jsonb_array_elements(:'perf'::jsonb->'techs') e2) and f.store_code in ('RA1')) end
   from jsonb_array_elements(:'perf'::jsonb->'techs') e), 'figures count only work on units in scope (denied branch RA2 excluded)');
 reset role;
 select pg_temp.as_user(:'RF1');

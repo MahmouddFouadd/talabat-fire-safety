@@ -15,10 +15,11 @@ begin
   raise exception 'TEST FAILED: % — statement succeeded', msg;
 end $$;
 reset role;
-select pg_temp.expect((select value from public.app_settings where key = 'app_name_ar') = '"إدارة الصيانة والسلامة"'::jsonb, 'Arabic default name is no longer fire-safety only');
-select pg_temp.expect((select value from public.app_settings where key = 'app_name_en') = '"Maintenance & Safety"'::jsonb, 'English default name is no longer fire-safety only');
+select pg_temp.expect((select value from public.app_settings where key = 'app_name_ar') = public.setting_defaults()->'app_name_ar' and (select value #>> '{}' from public.app_settings where key = 'app_name_ar') not like '%الحريق%', 'Arabic default name is no longer fire-safety only');
+select pg_temp.expect((select value from public.app_settings where key = 'app_name_en') = public.setting_defaults()->'app_name_en' and (select value #>> '{}' from public.app_settings where key = 'app_name_en') not like '%Fire%', 'English default name is no longer fire-safety only');
+select public.setting_defaults()->>'app_name_ar' as dflt_ar \gset
 set role anon;
-select pg_temp.expect(public.public_settings()->>'app_name_ar' = 'إدارة الصيانة والسلامة', 'login screen (anon) gets the new name');
+select pg_temp.expect(public.public_settings()->>'app_name_ar' = :'dflt_ar', 'login screen (anon) gets the new name');
 reset role;
 
 -- a name the admin chose is never overwritten, even when the migration runs again

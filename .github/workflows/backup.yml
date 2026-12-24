@@ -1,16 +1,18 @@
 name: Daily backup (database + files) with restore test
-# Every day at 03:00 Cairo:
-#   1. dump the database (schema + public data; logins too when encrypted) and record every table's row count
+# Every day at 01:00 UTC = 03:00 Cairo in winter, 04:00 in summer time:
+#   1. dump the database (schema + public data + logins) and record every table's row count
 #   2. download every file in Supabase Storage (photos, attachments) with a size + sha256 manifest
 #   3. RESTORE TEST: load the data into a throw-away Postgres built from the repo's migrations and compare every
-#      table's row count; re-check every file against the manifest. A backup that cannot be restored fails the run.
+#      table's row count; load the logins file too and check it holds every staff member's login; re-check every file
+#      against the manifest. A backup that cannot be restored fails the run.
 #   4. only then publish: database files to the `backups` branch (14 daily + 12 monthly kept), files archive as a
 #      workflow artifact (35 days) with its manifest on the branch, one line appended to LOG.md
 #   5. on any failure: open (or comment on) a GitHub issue labelled "backup-failed" so it is not missed
 # Reads production only. Never writes to Supabase. PIN hashes (staff_pins) are never included.
+# Everything is saved encrypted: without the BACKUP_PASSPHRASE secret the run stops before anything is read.
 on:
   schedule:
-    - cron: "0 1 * * *"     # 01:00 UTC = 03:00 Cairo
+    - cron: "0 1 * * *"     # 01:00 UTC = 03:00 Cairo in winter, 04:00 in summer time
   workflow_dispatch:
 permissions: { contents: write, issues: write }
 concurrency: { group: backup, cancel-in-progress: false }
@@ -37,7 +39,7 @@ jobs:
         run: |
           [ -n "$SUPABASE_ACCESS_TOKEN" ] || { echo "::error::Secret SUPABASE_ACCESS_TOKEN is missing"; exit 1; }
           [ -n "$SUPABASE_DB_PASSWORD" ] || { echo "::error::Secret SUPABASE_DB_PASSWORD is missing"; exit 1; }
-          [ -n "$BACKUP_PASSPHRASE" ] || echo "::warning::BACKUP_PASSPHRASE not set — files are stored unencrypted and logins are not included."
+          [ -n "$BACKUP_PASSPHRASE" ] || { echo "::error::Secret BACKUP_PASSPHRASE is missing — the backup is never saved unencrypted. Add it (docs/BACKUP_RESTORE_AR.md)."; exit 1; }
       - name: Link project
         run: supabase link --project-ref "$PROJECT_REF" -p "$SUPABASE_DB_PASSWORD"
 
@@ -49,9 +51,8 @@ jobs:
                   -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" -d "$(jq -n --arg q "$1" '{query:$q}')"; }
           supabase db dump --linked -f out/schema.sql
           supabase db dump --linked --data-only --use-copy -s public -x public.staff_pins -f out/data.sql
-          if [ -n "$BACKUP_PASSPHRASE" ]; then   # logins (password hashes) only ever leave encrypted
-            supabase db dump --linked --data-only --use-copy -s auth -f out/auth.sql
-          fi
+          supabase db dump --linked --data-only --use-copy -s auth -f out/auth.sql   # logins (password hashes): only ever saved encrypted
+          q "select count(*) as n from auth.users" | jq -e '.[0].n' > out/logins.txt
           q "select json_object_agg(table_name, n) as c from (select table_name, (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from public.%I', table_name), false, true, '')))[1]::text::bigint as n from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE') x" \
             | jq '.[0].c' > out/counts.json
           q "select version from supabase_migrations.schema_migrations order by version desc limit 1" | jq -r '.[0].version' > out/migration.txt
@@ -73,18 +74,16 @@ jobs:
         run: |
           set -euo pipefail
           bash scripts/backup/restore_check.sh out/data.sql out/counts.json | tee restore.txt
+          bash scripts/backup/restore_auth_check.sh out/auth.sql "$(cat out/logins.txt)" | tee -a restore.txt
           mkdir -p check && tar -C check -xzf out/storage.tar.gz && bash scripts/backup/storage_verify.sh check | tee -a restore.txt
 
       - name: 4. Encrypt
         run: |
           set -euo pipefail
-          gzip -9 out/schema.sql out/data.sql; [ -f out/auth.sql ] && gzip -9 out/auth.sql
-          if [ -n "$BACKUP_PASSPHRASE" ]; then
-            for f in out/*.gz; do gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" --symmetric --cipher-algo AES256 -o "$f.gpg" "$f" && rm "$f"; done
-            echo "ENCRYPTED=yes" >> "$GITHUB_ENV"
-          else
-            echo "ENCRYPTED=no" >> "$GITHUB_ENV"
-          fi
+          [ -n "$BACKUP_PASSPHRASE" ]
+          gzip -9 out/schema.sql out/data.sql out/auth.sql
+          for f in out/*.gz; do gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" --symmetric --cipher-algo AES256 -o "$f.gpg" "$f" && rm "$f"; done
+          if ls out/*.gz out/*.sql 2>/dev/null; then echo "::error::an unencrypted file is left"; exit 1; fi
           (cd out && sha256sum * > SHA256SUMS.txt) && ls -la out
 
       - name: 5a. Files archive → artifact (35 days)
@@ -112,18 +111,18 @@ jobs:
           ls -1d monthly/*/ 2>/dev/null | sort | head -n -12 | xargs -r rm -rf    # keep the last 12 months
           ROWS=$(jq '[.[]] | add' ../out/counts.json); FILES=$(wc -l < ../out/storage-MANIFEST.tsv)
           [ -f LOG.md ] || printf '# Backup log\n\n| date (Cairo) | result | rows | files | last migration | encrypted | run |\n|---|---|---|---|---|---|---|\n' > LOG.md
-          echo "| $STAMP | ✅ restore-tested | $ROWS | $FILES | $(cat ../out/migration.txt) | $ENCRYPTED | [${{ github.run_id }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) |" >> LOG.md
+          echo "| $STAMP | ✅ restore-tested | $ROWS | $FILES | $(cat ../out/migration.txt) | yes | [${{ github.run_id }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) |" >> LOG.md
           cat > README.md <<MD
           # Backups — latest $STAMP (Cairo)
           - daily/: last 14 days · monthly/: first backup of each of the last 12 months
-          - each folder: schema, data$( [ "$ENCRYPTED" = yes ] && echo ", auth (logins)" ), counts.json, migration.txt, storage-MANIFEST.tsv, SHA256SUMS.txt
+          - each folder: schema, data, auth (logins) — all encrypted — counts.json, logins.txt, migration.txt, storage-MANIFEST.tsv, SHA256SUMS.txt
           - photos/attachments: workflow artifact "storage-<run id>" (35 days) — see LOG.md for the run
-          - every backup listed in LOG.md passed a restore test before it was saved
+          - every backup listed in LOG.md passed a restore test before it was saved (from 1.30 the logins file too)
           - how to restore: docs/BACKUP_RESTORE_AR.md on main
           MD
           git init -q -b backups && git add -A && git commit -qm "backup $STAMP"
           git push -f "$REPO" backups:backups
-          { echo "### Backup $STAMP — restore-tested ✅"; echo; cat ../restore.txt; echo; echo "rows: $ROWS · files: $FILES · encrypted: $ENCRYPTED"; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### Backup $STAMP — restore-tested ✅"; echo; cat ../restore.txt; echo; echo "rows: $ROWS · files: $FILES · encrypted: yes"; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Alert on failure
         if: failure()

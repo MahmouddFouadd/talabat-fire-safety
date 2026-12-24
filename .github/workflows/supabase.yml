@@ -1,6 +1,7 @@
 name: Deploy database & functions (manual)
 # One run does everything: migrations → Edge Function → close public sign-up → first admin → verification.
 # Safe to run again: migrations are idempotent, the admin step skips if an admin is already linked.
+# New project only: the first admin's temporary password comes from the secret FIRST_ADMIN_PASSWORD (delete it after the first sign-in).
 on:
   workflow_dispatch:
     inputs:
@@ -11,9 +12,6 @@ on:
         description: "First admin username (only used if no admin exists yet)"
         required: false
         default: "admin01"
-      admin_password:
-        description: "First admin temporary password (min 10 chars, letters + digits). Changed at first sign-in."
-        required: false
 permissions: { contents: read }
 jobs:
   deploy:
@@ -53,18 +51,17 @@ jobs:
       - name: 5. Create and link the first admin (skipped if one exists)
         env:
           ADMIN_USER: ${{ inputs.admin_username }}
-          ADMIN_PASS: ${{ inputs.admin_password }}
+          ADMIN_PASS: ${{ secrets.FIRST_ADMIN_PASSWORD }}   # a secret, never an input: inputs stay readable in the run's record
         run: |
-          echo "::add-mask::$ADMIN_PASS"
           q() { curl -s -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
                   -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" \
                   -d "$(jq -n --arg q "$1" '{query:$q}')"; }
           linked=$(q "select count(*)::int as n from public.staff where role='admin' and auth_user_id is not null" | jq -r '.[0].n')
           echo "admins already linked: $linked"
           if [ "$linked" != "0" ]; then echo "Admin exists — skipping."; exit 0; fi
-          [ -n "$ADMIN_PASS" ] || { echo "::error::No admin yet: run again and fill admin_password"; exit 1; }
+          [ -n "$ADMIN_PASS" ] || { echo "::error::No admin yet: add the secret FIRST_ADMIN_PASSWORD (temporary password: 10-72 characters, letters and digits), run again, then delete the secret"; exit 1; }
           echo "$ADMIN_PASS" | grep -Eq '^.{10,72}$' && echo "$ADMIN_PASS" | grep -q '[A-Za-z]' && echo "$ADMIN_PASS" | grep -q '[0-9]' \
-            || { echo "::error::admin_password must be 10+ characters with letters and digits"; exit 1; }
+            || { echo "::error::FIRST_ADMIN_PASSWORD must be 10-72 characters with letters and digits"; exit 1; }
           echo "$ADMIN_USER" | grep -Eq '^[a-z0-9._-]{3,32}$' || { echo "::error::admin_username: 3-32 lowercase letters/digits/._-"; exit 1; }
           SR=$(supabase projects api-keys --project-ref "$PROJECT_REF" -o json | jq -r '.[] | select(.name=="service_role") | .api_key')
           [ -n "$SR" ] && [ "$SR" != "null" ] || { echo "::error::Could not read the service_role key"; exit 1; }
@@ -101,12 +98,14 @@ jobs:
           { echo "### Migrations"; echo '```json'; echo "$r" | jq '.[0]'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           want=$(ls supabase/migrations/*.sql | sed -E 's#.*/([0-9]{14})_.*#\1#' | sort | tail -1)
           echo "newest migration in the repository: $want"
+          # new_perm_grants and m35_leads_off are shown for information only: the admin may grant these later, and that is not a failure
           echo "$r" | jq -e --arg w "$want" '.[0] | .last_migration == $w
-            and (.m34_columns != false) and (.m35_tables != false) and (.m35_leads_off != false)
+            and (.m34_columns != false) and (.m35_tables != false)
             and ((.m36_templates // 1) >= 1)
             and (.m37_objects != false) and (.m37_locked != false)
             and (.m38_objects != false) and (.m38_granted != false)
-            and (.m39_objects != false) and (.m40_objects != false)
-            and .new_perm_grants == 0 and .rls_on_all_tables == true
+            and (.m39_objects != false) and (.m40_objects != false) and (.m41_objects != false)
+            and (.m42_objects != false)
+            and .rls_on_all_tables == true
             and .definer_without_search_path == 0 and .anon_new_rpcs == 0' > /dev/null \
             || { echo "::error::post-migration checks failed (see the JSON above)"; exit 1; }

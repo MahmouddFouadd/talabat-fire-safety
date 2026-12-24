@@ -41,7 +41,7 @@ jobs:
     runs-on: ubuntu-24.04
     services:
       postgres:
-        image: postgres:16
+        image: postgres:17   # same major version as production (supabase/config.toml)
         env: { POSTGRES_PASSWORD: postgres }
         ports: ["5432:5432"]
         options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
@@ -56,17 +56,21 @@ jobs:
           for t in tests/sql/[1-9]*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$t" 2>&1 | tee -a sql-test.log; test "${PIPESTATUS[0]}" -eq 0; done
           echo "passed checks: $(grep -c 'ok -' sql-test.log)"
       - name: setup_all.sql is current, installs an empty project, and refuses one that has data
-        run: bash scripts/check_setup_all.sh
+        run: |
+          # the runner's own pg_dump is older than the server: use the one inside the database container
+          mkdir -p "$RUNNER_TEMP/pg" && printf '#!/bin/sh\nexec docker exec -u postgres %s pg_dump "$@"\n' "${{ job.services.postgres.id }}" > "$RUNNER_TEMP/pg/pg_dump" && chmod +x "$RUNNER_TEMP/pg/pg_dump"
+          PATH="$RUNNER_TEMP/pg:$PATH" bash scripts/check_setup_all.sh
       - name: Rollback rehearsal for migration 34 (fresh database → rollback → every older test → re-apply 34 → its tests)
         env: { PGDATABASE: rollback34 }
         run: |
           psql -d postgres -c "create database rollback34"
           psql -v ON_ERROR_STOP=1 -q -f tests/sql/00_supabase_stub.sql
           for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$f"; done
+          psql -v ON_ERROR_STOP=1 -q -f supabase/ops/42_flow_fixes_rollback.sql   # newest first
           # newest first: 35 depends on 34, so it is rolled back before 34
           psql -v ON_ERROR_STOP=1 -q -f supabase/ops/35_team_scope_rollback.sql
           psql -v ON_ERROR_STOP=1 -q -f supabase/ops/34_department_behaviour_rollback.sql
-          for t in tests/sql/[1-9]*.sql; do case "$t" in *99o_*|*99p_*|*99t_*|*99u_*) continue;; esac; psql -v ON_ERROR_STOP=1 -q -f "$t" > /dev/null 2>&1 || { echo "FAILED after rollback: $t"; exit 1; }; done
+          for t in tests/sql/[1-9]*.sql; do case "$t" in *99o_*|*99p_*|*99t_*|*99u_*|*99v_*|*99w_*) continue;; esac; psql -v ON_ERROR_STOP=1 -q -f "$t" > /dev/null 2>&1 || { echo "FAILED after rollback: $t"; exit 1; }; done
           psql -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261217000034_department_behaviour.sql
           psql -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261217000035_team_scope.sql
           psql -v ON_ERROR_STOP=1 -q -f tests/sql/99o_department_behaviour_tests.sql > /dev/null
@@ -78,8 +82,9 @@ jobs:
           psql -d postgres -c "create database rollback35"
           psql -v ON_ERROR_STOP=1 -q -f tests/sql/00_supabase_stub.sql
           for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$f"; done
+          psql -v ON_ERROR_STOP=1 -q -f supabase/ops/42_flow_fixes_rollback.sql   # newest first
           psql -v ON_ERROR_STOP=1 -q -f supabase/ops/35_team_scope_rollback.sql
-          for t in tests/sql/[1-9]*.sql; do case "$t" in *99p_*|*99t_*|*99u_*) continue;; esac; psql -v ON_ERROR_STOP=1 -q -f "$t" > /dev/null 2>&1 || { echo "FAILED after rollback: $t"; exit 1; }; done
+          for t in tests/sql/[1-9]*.sql; do case "$t" in *99p_*|*99t_*|*99u_*|*99v_*|*99w_*) continue;; esac; psql -v ON_ERROR_STOP=1 -q -f "$t" > /dev/null 2>&1 || { echo "FAILED after rollback: $t"; exit 1; }; done
           psql -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261217000035_team_scope.sql
           psql -v ON_ERROR_STOP=1 -q -f tests/sql/99p_team_scope_tests.sql > /dev/null
           echo "rollback rehearsal 35 passed"
@@ -94,7 +99,7 @@ jobs:
           grep -q ROLLBACK_BLOCKED rb.err
           PGOPTIONS="-c app.rollback36_discard=yes" psql -v ON_ERROR_STOP=1 -q -f supabase/ops/36_labels_qr_rollback.sql
           test "$(psql -Atq -c "select to_regclass('public.label_templates') is null and not exists (select 1 from public.permissions where code like 'labels.%')")" = t
-          for t in tests/sql/[1-9]*.sql; do case "$t" in *99q_*) continue;; esac; psql -v ON_ERROR_STOP=1 -q -f "$t" > /dev/null 2>&1 || { echo "FAILED after rollback: $t"; exit 1; }; done
+          for t in tests/sql/[1-9]*.sql; do case "$t" in *99q_*|*99v_*) continue;; esac; psql -v ON_ERROR_STOP=1 -q -f "$t" > /dev/null 2>&1 || { echo "FAILED after rollback: $t"; exit 1; }; done
           psql -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261217000036_labels_qr.sql
           psql -v ON_ERROR_STOP=1 -q -f tests/sql/99q_labels_tests.sql > /dev/null
           echo "rollback rehearsal 36 passed"
@@ -111,11 +116,12 @@ jobs:
           grep -q TRANSFER_REQUIRED mv.err
           if psql -v ON_ERROR_STOP=1 -q -f supabase/ops/37_asset_transfers_rollback.sql 2> rb.err; then echo "rollback should refuse while moves are logged"; exit 1; fi
           grep -q ROLLBACK_BLOCKED rb.err
+          psql -v ON_ERROR_STOP=1 -q -f supabase/ops/42_flow_fixes_rollback.sql   # newest first
           PGOPTIONS="-c app.rollback37_discard=yes" psql -v ON_ERROR_STOP=1 -q -f supabase/ops/37_asset_transfers_rollback.sql
           test "$(psql -Atq -c "select to_regclass('public.asset_transfers') is null and to_regprocedure('public.transfer_asset(jsonb)') is null and to_regprocedure('public._asset_store_guard()') is null and not exists (select 1 from pg_trigger where tgname = 'trg_asset_store_guard')")" = t
           psql -v ON_ERROR_STOP=1 -q -c "delete from public.assets"
           # 99s (migration 38) lists and makes moves too, so it needs 37 like 99r does
-          for t in tests/sql/[1-9]*.sql; do case "$t" in *99r_*|*99s_*) continue;; esac; psql -v ON_ERROR_STOP=1 -q -f "$t" > /dev/null 2>&1 || { echo "FAILED after rollback: $t"; exit 1; }; done
+          for t in tests/sql/[1-9]*.sql; do case "$t" in *99r_*|*99s_*|*99w_*) continue;; esac; psql -v ON_ERROR_STOP=1 -q -f "$t" > /dev/null 2>&1 || { echo "FAILED after rollback: $t"; exit 1; }; done
           psql -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261218000037_asset_transfers.sql
           psql -v ON_ERROR_STOP=1 -q -f tests/sql/99r_asset_transfer_tests.sql > /dev/null
           psql -v ON_ERROR_STOP=1 -q -f tests/sql/99s_equipment_search_history_tests.sql > /dev/null
@@ -126,9 +132,10 @@ jobs:
           psql -d postgres -c "create database rollback38"
           psql -v ON_ERROR_STOP=1 -q -f tests/sql/00_supabase_stub.sql
           for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$f"; done
+          psql -v ON_ERROR_STOP=1 -q -f supabase/ops/42_flow_fixes_rollback.sql   # newest first
           psql -v ON_ERROR_STOP=1 -q -f supabase/ops/38_equipment_search_history_rollback.sql
           test "$(psql -Atq -c "select to_regprocedure('public.search_equipment(jsonb)') is null and to_regprocedure('public.asset_timeline(jsonb)') is null and to_regprocedure('public.asset_overview(uuid)') is null and to_regprocedure('public.asset_history_full(uuid)') is not null")" = t
-          for t in tests/sql/[1-9]*.sql; do case "$t" in *99s_*) continue;; esac; psql -v ON_ERROR_STOP=1 -q -f "$t" > /dev/null 2>&1 || { echo "FAILED after rollback: $t"; exit 1; }; done
+          for t in tests/sql/[1-9]*.sql; do case "$t" in *99s_*|*99w_*) continue;; esac; psql -v ON_ERROR_STOP=1 -q -f "$t" > /dev/null 2>&1 || { echo "FAILED after rollback: $t"; exit 1; }; done
           psql -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261218000038_equipment_search_history.sql
           psql -v ON_ERROR_STOP=1 -q -f tests/sql/99s_equipment_search_history_tests.sql > /dev/null
           echo "rollback rehearsal 38 passed"
@@ -138,9 +145,10 @@ jobs:
           psql -d postgres -c "create database rollback39"
           psql -v ON_ERROR_STOP=1 -q -f tests/sql/00_supabase_stub.sql
           for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$f"; done
+          psql -v ON_ERROR_STOP=1 -q -f supabase/ops/42_flow_fixes_rollback.sql   # newest first
           psql -v ON_ERROR_STOP=1 -q -f supabase/ops/39_teams_offline_issue_rollback.sql
           test "$(psql -Atq -c "select to_regprocedure('public.team_people()') is null and to_regprocedure('public.my_fire_issues()') is null and to_regprocedure('public.work_on_issue(uuid, public.issue_status, text)') is null and position('offline_seconds' in (select prosrc from pg_proc where proname = '_submit_inspection_impl')) = 0")" = t
-          for t in tests/sql/[1-9]*.sql; do case "$t" in *99t_*|*99u_*) continue;; esac; psql -v ON_ERROR_STOP=1 -q -f "$t" > /dev/null 2>&1 || { echo "FAILED after rollback: $t"; exit 1; }; done
+          for t in tests/sql/[1-9]*.sql; do case "$t" in *99t_*|*99u_*|*99v_*|*99w_*) continue;; esac; psql -v ON_ERROR_STOP=1 -q -f "$t" > /dev/null 2>&1 || { echo "FAILED after rollback: $t"; exit 1; }; done
           psql -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261224000039_teams_offline_issue_access.sql
           psql -v ON_ERROR_STOP=1 -q -f tests/sql/99t_teams_offline_issue_tests.sql > /dev/null
           echo "rollback rehearsal 39 passed"
@@ -150,9 +158,35 @@ jobs:
           psql -d postgres -c "create database rollback40"
           psql -v ON_ERROR_STOP=1 -q -f tests/sql/00_supabase_stub.sql
           for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$f"; done
+          psql -v ON_ERROR_STOP=1 -q -f supabase/ops/42_flow_fixes_rollback.sql   # newest first
           psql -v ON_ERROR_STOP=1 -q -f supabase/ops/40_safe_quantities_rollback.sql
           test "$(psql -Atq -c "select to_regprocedure('public.save_store_quantities(jsonb)') is null and to_regprocedure('public.admin_save_store(jsonb, boolean, jsonb)') is null and not exists (select 1 from pg_trigger where tgname = 'trg_quantity_wipe_guard')")" = t
-          for t in tests/sql/[1-9]*.sql; do case "$t" in *99u_*) continue;; esac; psql -v ON_ERROR_STOP=1 -q -f "$t" > /dev/null 2>&1 || { echo "FAILED after rollback: $t"; exit 1; }; done
+          for t in tests/sql/[1-9]*.sql; do case "$t" in *99u_*|*99v_*|*99w_*) continue;; esac; psql -v ON_ERROR_STOP=1 -q -f "$t" > /dev/null 2>&1 || { echo "FAILED after rollback: $t"; exit 1; }; done
           psql -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261224000040_safe_quantities.sql
           psql -v ON_ERROR_STOP=1 -q -f tests/sql/99u_safe_quantities_tests.sql > /dev/null
           echo "rollback rehearsal 40 passed"
+      - name: Rollback rehearsal for migration 41 (fresh database → rollback → every older test → re-apply 41 → its tests)
+        env: { PGDATABASE: rollback41 }
+        run: |
+          psql -d postgres -c "create database rollback41"
+          psql -v ON_ERROR_STOP=1 -q -f tests/sql/00_supabase_stub.sql
+          for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$f"; done
+          psql -v ON_ERROR_STOP=1 -q -f supabase/ops/42_flow_fixes_rollback.sql   # newest first
+          psql -v ON_ERROR_STOP=1 -q -f supabase/ops/41_access_fixes_rollback.sql
+          test "$(psql -Atq -c "select to_regprocedure('public.save_settings(jsonb)') is null and to_regprocedure('public.admin_save_staff(jsonb)') is null and to_regprocedure('public._pin_lock(int)') is null and position('infinity' in (select prosrc from pg_proc where proname = 'pin_check')) > 0 and not exists (select 1 from pg_trigger where tgname in ('trg_settings_stamp', 'trg_zone_scope_guard', 'trg_notify_unassigned'))")" = t
+          for t in tests/sql/[1-9]*.sql; do case "$t" in *99v_*|*99w_*) continue;; esac; psql -v ON_ERROR_STOP=1 -q -f "$t" > /dev/null 2>&1 || { echo "FAILED after rollback: $t"; exit 1; }; done
+          psql -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261225000041_access_fixes.sql
+          psql -v ON_ERROR_STOP=1 -q -f tests/sql/99v_access_fixes_tests.sql > /dev/null
+          echo "rollback rehearsal 41 passed"
+      - name: Rollback rehearsal for migration 42 (fresh database → rollback → every older test → re-apply 42 → its tests)
+        env: { PGDATABASE: rollback42 }
+        run: |
+          psql -d postgres -c "create database rollback42"
+          psql -v ON_ERROR_STOP=1 -q -f tests/sql/00_supabase_stub.sql
+          for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$f"; done
+          psql -v ON_ERROR_STOP=1 -q -f supabase/ops/42_flow_fixes_rollback.sql
+          test "$(psql -Atq -c "select to_regprocedure('public.issue_assignees(uuid)') is null and to_regprocedure('public._plan_history(public.maintenance_plans)') is null and not exists (select 1 from pg_trigger where tgname in ('trg_staff_back_guard', 'trg_quantity_editor')) and public.setting_defaults() ->> 'app_name_en' = 'Maintenance & Safety'")" = t
+          for t in tests/sql/[1-9]*.sql; do case "$t" in *99w_*) continue;; esac; psql -v ON_ERROR_STOP=1 -q -f "$t" > /dev/null 2>&1 || { echo "FAILED after rollback: $t"; exit 1; }; done
+          psql -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261225000042_flow_fixes.sql
+          psql -v ON_ERROR_STOP=1 -q -f tests/sql/99w_flow_fixes_tests.sql > /dev/null
+          echo "rollback rehearsal 42 passed"

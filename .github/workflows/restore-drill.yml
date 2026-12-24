@@ -1,10 +1,10 @@
 name: Restore drill (latest saved backup → throw-away database)
 # Monthly (and on demand): takes the newest backup from the `backups` branch, checks its SHA256SUMS, decrypts it and
-# restores it into a throw-away Postgres built from the repo's migrations, then compares every table's row count.
+# restores it (data and logins) into a throw-away Postgres built from the repo's migrations, then compares every row count.
 # Never touches production. Opens a "backup-failed" issue if the saved backup cannot be restored.
 on:
   schedule:
-    - cron: "0 3 1 * *"     # 1st of every month, 05:00 Cairo
+    - cron: "0 3 1 * *"     # 1st of every month, 05:00 Cairo in winter, 06:00 in summer time
   workflow_dispatch:
 permissions: { contents: read, issues: write }
 jobs:
@@ -30,6 +30,10 @@ jobs:
           for f in *.gpg; do [ -e "$f" ] || continue; gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" -o "${f%.gpg}" -d "$f"; done
           gunzip -kf data.sql.gz
           cd "$GITHUB_WORKSPACE" && bash scripts/backup/restore_check.sh "$d/data.sql" "$d/counts.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -f "$d/auth.sql.gz" ]; then   # old unencrypted backups have no logins file
+            gunzip -kf "$d/auth.sql.gz"
+            bash scripts/backup/restore_auth_check.sh "$d/auth.sql" "$(cat "$d/logins.txt" 2>/dev/null || true)" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Alert on failure
         if: failure()
         env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
