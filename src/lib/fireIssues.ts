@@ -1,6 +1,6 @@
 /* Fire issues assigned to the signed-in person (migration 39). Admins use the full list in pages/admin/Issues. */
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { useInvalidate, type IssueFilter } from "./api";
+import { useQuery } from "@tanstack/react-query";
+import { type IssueFilter } from "./api";
 import { supabase } from "./supabase";
 import type { Issue, IssueStatus, Priority } from "./types";
 
@@ -59,13 +59,3 @@ export const useIssue = (id: string | null) => useQuery({
     return data as Issue;
   },
 });
-export function useWorkOnIssue() {
-  const inv = useInvalidate();
-  return useMutation({
-    mutationFn: async (a: { id: string; status: "in_progress" | "resolved"; note: string }) => {
-      const { error } = await supabase.rpc("work_on_issue", { p_issue: a.id, p_status: a.status, p_note: a.note.trim() || null });
-      if (error) throw error;
-    },
-    onSuccess: () => inv("my-issues", "issues", "store-status"),
-  });
-}

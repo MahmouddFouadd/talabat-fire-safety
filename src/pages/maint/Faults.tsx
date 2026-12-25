@@ -1,24 +1,23 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { TypeName } from "../../components/TypeName";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Field, Loaded, Loading, Modal, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { PhotoPicker, PhotoStrip, RepairPhotos } from "../../components/Photos";
+import { DraftNote, WaitingHere } from "../../components/WorkNotes";
 import { rpc, useSettings, useStores } from "../../lib/api";
 import { download, toCsv } from "../../lib/csv";
 import { Crumbs } from "../../components/Crumbs";
 import { useAuth } from "../../lib/auth";
-import { currentStore, fetchFaults, useFault, useFaultMutations, useFaultPages, useFaults } from "../../lib/maint";
+import { fetchFaults, useFault, useFaultMutations, useFaultPages, useFaults } from "../../lib/maint";
 import { cairoStamp } from "../../lib/cairo";
 import { cairoToday } from "../../lib/week";
 import { useDepartments, useScope } from "../../lib/filters";
 import { useCatalog } from "../../lib/catalog";
 import { FilterBar } from "../../components/FilterBar";
 import { repeatFaults, statusBefore } from "../../lib/rules";
-import { discardPhotos, uploadPhotos } from "../../lib/photos";
-import { printOf, useSentOnce } from "../../lib/sentOnce";
-import { errorCode } from "../../lib/errors";
+import { useWorkForm } from "../../lib/useWorkForm";
 import { assigneeOf } from "../../lib/serverText";
 import { useServerText } from "../../lib/useServerText";
 import { useI18n, type TKey } from "../../lib/i18n";
@@ -140,6 +139,7 @@ export default function Faults() {
 }
 
 /** One fault: details, photos, full log; technician/admin actions. */
+const DO = ["note", "in_progress", "resolved", "open", "repair"] as const;
 export function FaultPage() {
   const { id } = useParams();
   const { t, lang } = useI18n();
@@ -147,7 +147,10 @@ export function FaultPage() {
   const q = useFault(id);
   const stores = useStores();
   const when = useWhen();
+  // ?do=repair: waiting work opened again from the list
+  const [sp, setSp] = useSearchParams(); const again = DO.find((x) => x === sp.get("do")) ?? null;
   const [act, setAct] = useState<null | "note" | "in_progress" | "resolved" | "open" | "repair" | "approve" | "return" | "assign">(null);
+  useEffect(() => { if (again) { setAct(again); setSp({}, { replace: true }); } }, [again]);
   const settings = useSettings(); const txt = useServerText();
   const can = useCan(); const access = useMyAccess();
   const title = t("faultTitle");
@@ -171,6 +174,7 @@ export function FaultPage() {
   return (
     <Shell title={`${title} ${f.asset_label}`}>
       <div className="grid" style={{ maxWidth: 760 }}>
+        <WaitingHere match={(i) => i.group === `fault:${f.id}`} />
         <section className="card glass" style={{ padding: 16, display: "grid", gap: 8 }} data-testid="fault-card">
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <h2 style={{ margin: 0 }} className="num">{f.asset_label}</h2><FaultStatusPill s={f.status} />
@@ -234,74 +238,60 @@ export function FaultPage() {
           </ol>
         </section>
       </div>
-      {act === "repair" && <RepairDialog fault={f} onClose={() => setAct(null)} />}
+      {act === "repair" && <RepairDialog fault={f} storeName={st?.name} onClose={() => setAct(null)} />}
       {act === "assign" && <AssignDialog fault={f} onClose={() => setAct(null)} />}
       {(act === "approve" || act === "return") && <CloseReviewDialog fault={f} decision={act} onClose={() => setAct(null)} />}
-      {act && act !== "repair" && act !== "approve" && act !== "return" && act !== "assign" && <StatusDialog fault={f} to={act === "note" ? null : act} onClose={() => setAct(null)} />}
+      {act && act !== "repair" && act !== "approve" && act !== "return" && act !== "assign" && <StatusDialog fault={f} storeName={st?.name} to={act === "note" ? null : act} onClose={() => setAct(null)} />}
     </Shell>
   );
 }
 
-function StatusDialog({ fault, to, onClose }: { fault: AssetFault; to: FaultStatus | null; onClose: () => void }) {
+const NOTE_SLOTS: never[] = []; const REPAIR_SLOTS = ["before_photos", "photos"] as const;
+const placeOf = (f: AssetFault, storeName?: string) => ({ label: `${f.asset_label} · ${f.fault_code}`, asset: f.asset_id, store: f.store_code, storeName });
+
+function StatusDialog({ fault, storeName, to, onClose }: { fault: AssetFault; storeName?: string; to: FaultStatus | null; onClose: () => void }) {
   const { t } = useI18n();
-  const { update } = useFaultMutations();
-  const toast = useToast(); const err = useErrorToast();
-  const [note, setNote] = useState("");
+  const form = useWorkForm("faultnote", `${fault.id}:${to ?? "note"}`, { note: "" }, NOTE_SLOTS); const { note } = form.f;
   const needs = to === null || to === "resolved" || to === "open";
   const settings = useSettings();
   const title = to === null ? t("addNote") : to === "resolved" ? t(settings.data?.fault_close_policy === "direct" ? "markResolved" : "requestClose")
     : to === "open" ? t("reopen") : fault.status === "pending_close" ? t("withdrawClose") : t("startWork");
   const save = async () => {
     if (needs && !note.trim()) return;
-    try { await update.mutateAsync({ id: fault.id, status: to, note: note.trim() || null }); toast(t("saved"), "ok"); onClose(); } catch (e) { err(e); }
+    const r = await form.save({ open: `/faults/${fault.id}?do=${to ?? "note"}`, group: `fault:${fault.id}`, place: placeOf(fault, storeName), body: { fault_id: fault.id, status: to, note: note.trim() || null } });
+    if (r) { form.saved(r); onClose(); }
   };
   return (
-    <Modal title={`${title} — ${fault.asset_label}`} onClose={onClose}
-      footer={<><button className="btn" onClick={onClose}>{t("cancel")}</button><button className="btn pri" disabled={update.isPending || (needs && !note.trim())} onClick={save} data-testid="status-save">{t("save")}</button></>}>
-      <Field label={to === "resolved" ? t("resolutionDetails") : t("notes")} hint={needs ? t("required") : undefined}>
-        <textarea className="input" maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} data-testid="status-note" />
-      </Field>
+    <Modal title={`${title} — ${fault.asset_label}`} onClose={onClose} dirty={false}
+      footer={<><button className="btn" onClick={onClose}>{t("cancel")}</button><button className="btn pri" disabled={!form.ready || !!form.busy || (needs && !note.trim())} onClick={save} data-testid="status-save">{form.busy ?? t("save")}</button></>}>
+      <div style={{ display: "grid", gap: 10 }}>
+        <DraftNote form={form} />
+        <Field label={to === "resolved" ? t("resolutionDetails") : t("notes")} hint={needs ? t("required") : undefined}>
+          <textarea className="input" maxLength={2000} value={note} disabled={!form.ready} onChange={(e) => form.set({ note: e.target.value })} data-testid="status-note" />
+        </Field>
+      </div>
     </Modal>
   );
 }
 
-function RepairDialog({ fault, onClose }: { fault: AssetFault; onClose: () => void }) {
-  const { t, nf } = useI18n();
-  const { repair } = useFaultMutations();
-  const toast = useToast(); const err = useErrorToast();
-  const [notes, setNotes] = useState(""); const [files, setFiles] = useState<File[]>([]); const [before, setBefore] = useState<File[]>([]);
-  const [busy, setBusy] = useState<string | null>(null);
-  const once = useSentOnce(); const [first, setFirst] = useState(false);
+function RepairDialog({ fault, storeName, onClose }: { fault: AssetFault; storeName?: string; onClose: () => void }) {
+  const { t } = useI18n();
+  const form = useWorkForm("repair", fault.id, { notes: "" }, REPAIR_SLOTS); const { notes } = form.f;
   const save = async () => {
-    if (!notes.trim() || busy) return;
-    let paths: string[] = []; let bpaths: string[] = [];
-    try {
-      setBusy(t("uploading"));
-      // the unit may have moved to another branch since the fault was reported
-      const store = files.length + before.length ? await currentStore(fault.asset_id) : fault.store_code;
-      bpaths = await uploadPhotos(store, fault.asset_id, before, (d, n) => setBusy(`${t("uploading")} ${nf(d)}/${nf(n + files.length)}`));
-      paths = await uploadPhotos(store, fault.asset_id, files, (d, n) => setBusy(`${t("uploading")} ${nf(d + before.length)}/${nf(n + before.length)}`));
-      setBusy(t("sending"));
-      once.before(printOf([notes.trim(), before.length], [...before, ...files]));
-      const r = await repair.mutateAsync({ client_id: once.id(), fault_id: fault.id, asset_id: fault.asset_id, notes: notes.trim(), photos: paths, before_photos: bpaths });
-      if (once.kept(r.replayed, [...before, ...files])) { setFirst(true); return; }
-      toast(t("saved"), "ok"); onClose();
-    } catch (e) {
-      // no answer: the server may have saved it — keep the id and the photos so a retry is recognised, not duplicated
-      if (errorCode(e) !== "NETWORK") { await discardPhotos([...bpaths, ...paths]); once.refused(); }
-      err(e);
-    } finally { setBusy(null); }
+    if (!notes.trim() || form.busy) return;
+    const r = await form.save({ open: `/faults/${fault.id}?do=repair`, group: `fault:${fault.id}`, place: placeOf(fault, storeName), body: { fault_id: fault.id, asset_id: fault.asset_id, notes: notes.trim() } });
+    if (r) { form.saved(r); onClose(); }
   };
   return (
-    <Modal title={`${t("addRepair")} — ${fault.asset_label}`} onClose={onClose}
-      footer={<><button className="btn" onClick={onClose}>{t("cancel")}</button><button className="btn pri" disabled={!!busy || !notes.trim()} onClick={save} data-testid="repair-save">{busy ?? t("save")}</button></>}>
+    <Modal title={`${t("addRepair")} — ${fault.asset_label}`} onClose={onClose} dirty={false}
+      footer={<><button className="btn" onClick={onClose}>{t("cancel")}</button><button className="btn pri" disabled={!form.ready || !!form.busy || !notes.trim()} onClick={save} data-testid="repair-save">{form.busy ?? t("save")}</button></>}>
       <div style={{ display: "grid", gap: 10 }}>
-        {first && <div className="banner warn" role="alert" style={{ margin: 0 }} data-testid="first-version-kept">{t("mnt_firstKept")}</div>}
+        <DraftNote form={form} />
         <Field label={t("repairDone")} hint={t("required")}>
-          <textarea className="input" maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t("repairPh")} data-testid="repair-notes" />
+          <textarea className="input" maxLength={2000} value={notes} disabled={!form.ready} onChange={(e) => form.set({ notes: e.target.value })} placeholder={t("repairPh")} data-testid="repair-notes" />
         </Field>
-        <PhotoPicker files={before} onChange={setBefore} min={0} label={t("beforePhotos")} testId="repair-before-photos" />
-        <PhotoPicker files={files} onChange={setFiles} min={0} label={t("afterPhotos")} testId="repair-photos" />
+        <PhotoPicker files={form.files.before_photos} onChange={(l) => form.setFiles("before_photos", l)} min={0} label={t("beforePhotos")} testId="repair-before-photos" />
+        <PhotoPicker files={form.files.photos} onChange={(l) => form.setFiles("photos", l)} min={0} label={t("afterPhotos")} testId="repair-photos" />
       </div>
     </Modal>
   );

@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## Not released — field work is never lost without internet (migration 43)
+- Fault reports, repairs, weekly checks, periodic maintenance, checklists, fault notes / status and work on fire issues, with their photos, are kept on the device while they are filled in and after they are saved. Closing or killing the app loses nothing; saved work is sent by itself when the server answers.
+- The same work is saved once however often it is sent (`submit_work`, `work_receipts`), keeps the time it was done (up to 7 days back), and is never sent under another person's account. Work the server refuses waits with its reason and can be opened, corrected or deleted.
+- The app opens without internet with the person's own lists (at most a day old, with a line that says so). The lists are removed on sign-out; unsent work stays for its owner.
+- **Order of release: migration 43 first, then the web.** Without it the app uses the older functions, where a note or status whose answer was lost can be written twice. Rollback: `ops/43`.
+
 ## 1.30.0 — 2026-12-24 (the whole issue register; migrations 41 and 42)
 - 223 of the 236 registered issues are closed; the 13 left are listed with the reason in `docs/user-guides/reference/KNOWN_ISSUES_REGISTER.md`.
 - Layout: status labels are never broken inside a word again (they were, in the branch and equipment tables at about 980 px). The automatic layout check now looks for broken words and also runs at 980 px.

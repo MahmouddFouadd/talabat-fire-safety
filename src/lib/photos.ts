@@ -53,6 +53,18 @@ const rand = newId;
 const pathOf = new WeakMap<Blob, string>(); const stored = new Set<string>(); const retired = new Set<string>();
 const isThere = (e: { message?: string; statusCode?: string }) => String(e.statusCode) === "409" || /already exists/i.test(e.message ?? "");
 
+/** Saves one photo, already small, at an address of its own. Already there = saved by an earlier try whose answer was lost. */
+export async function putPhoto(path: string, small: Blob) {
+  const { error } = await supabase.storage.from(PHOTO_BUCKET).upload(path, small, { contentType: "image/jpeg", upsert: false });
+  if (!error || isThere(error)) return;
+  const status = Number((error as { statusCode?: string }).statusCode ?? 0);
+  if (errorCode(error) === "NETWORK" || status === 401 || status === 429 || status >= 500 || /jwt|token/i.test(error.message)) throw error;
+  throw new Error("PHOTO_NOT_UPLOADED");
+}
+export async function removePhotos(paths: string[]) {
+  if (paths.length) try { await supabase.storage.from(PHOTO_BUCKET).remove(paths); } catch { /* best effort */ }
+}
+
 /** Uploads every file and returns the storage paths. Throws when a photo fails (the message says it was the photo);
     the ones already uploaded are removed, except after a lost connection: the next try goes on from them. */
 export async function uploadPhotos(storeCode: string, assetId: string, files: Blob[], onProgress?: (done: number, total: number) => void): Promise<string[]> {

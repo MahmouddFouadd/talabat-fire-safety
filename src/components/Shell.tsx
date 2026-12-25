@@ -14,7 +14,7 @@ import { useTeamMembers, useTeamSettings } from "../lib/teams";
 import { BUILTIN_PERMS, useCan, useMyAccess } from "../lib/access";
 import { SCREENS, mayOpen, type Screen } from "../lib/screens";
 import { PasswordDialog } from "./PasswordForm";
-import { OutboxBar } from "./OutboxBar";
+import { OldDataBar, OutboxBar } from "./OutboxBar";
 
 type Item = { to: string; key: TKey; icon: string; sec?: TKey };
 /** admin navigation, grouped by area so no single discipline owns the menu */
@@ -258,6 +258,7 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
             </button>
           </div>
         </header>
+        <OldDataBar />
         <OutboxBar />
         {children}
       </main>

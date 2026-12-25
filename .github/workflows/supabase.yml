@@ -105,7 +105,7 @@ jobs:
             and (.m37_objects != false) and (.m37_locked != false)
             and (.m38_objects != false) and (.m38_granted != false)
             and (.m39_objects != false) and (.m40_objects != false) and (.m41_objects != false)
-            and (.m42_objects != false)
+            and (.m42_objects != false) and (.m43_objects != false)
             and .rls_on_all_tables == true
             and .definer_without_search_path == 0 and .anon_new_rpcs == 0' > /dev/null \
             || { echo "::error::post-migration checks failed (see the JSON above)"; exit 1; }

@@ -1,6 +1,6 @@
 /* Answers of an audit in progress, kept on this device (IndexedDB, like the inspection drafts) until the server has them.
    Photos have records of their own: they are written once, not again with every letter typed. */
-import { delMany, del, get, getMany, set } from "idb-keyval";
+import { delMany, del, get, set } from "idb-keyval";
 import type { Answer, SnapItem } from "./auditRules";
 
 export type ItemState = { value: string; note: string; saved: string[]; files: File[] };
@@ -28,7 +28,7 @@ export const auditDrafts = {
     if (!s) return null;
     const st: Record<string, ItemState> = {};
     for (const [id, { fileIds, ...x }] of Object.entries(s.form.st)) {
-      const files = await getMany<File | undefined>(fileIds);
+      const files = await Promise.all(fileIds.map((x) => get<File>(x).catch(() => undefined)));   // one unreadable photo must not hide the answers
       files.forEach((f, i) => { if (f) idOf.set(f, fileIds[i]); });
       st[id] = { ...x, files: files.filter((f): f is File => !!f) };
     }
@@ -50,6 +50,8 @@ export const auditDrafts = {
     const now = idsOf(next); await delMany(before.filter((x) => !now.includes(x)));
     if (failed) throw failed;
   }),
+  /** the photo records of a draft, once everything asked before is written */
+  photoKeys: (key: string) => inTurn(async () => idsOf(await get<Stored>(key))),
   remove: (key: string) => inTurn(async () => { const ids = idsOf(await get<Stored>(key)); await del(key); await delMany(ids); }),
 };
 

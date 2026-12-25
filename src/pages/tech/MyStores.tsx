@@ -25,7 +25,7 @@ export default function MyStores() {
   const [sp, setSp] = useSearchParams();
   const filter = (["todo", "late", "issues", "ok"].includes(sp.get("f") ?? "") ? sp.get("f") : "all") as "all" | "todo" | "late" | "issues" | "ok";
   const setFilter = (f: typeof filter) => setSp(f === "all" ? {} : { f }, { replace: true });
-  const { items: outbox } = useOutbox(); const [draftStores, setDraftStores] = useState<Map<string, number>>(new Map());
+  const { items: outbox, work } = useOutbox(); const [draftStores, setDraftStores] = useState<Map<string, number>>(new Map());
 
   // The database (RLS) already returns exactly the stores this technician may work on —
   // assigned ones, plus the whole zone when the admin enabled "zone" scope.
@@ -49,7 +49,7 @@ export default function MyStores() {
   return (
     <Shell title={`${t("myStores")} (${num(mine.length)})`}>
       {!navigator.onLine && <div className="banner warn">{t("offline")}</div>}
-      {outbox.length > 0 && (
+      {outbox.length + work.length > 0 && (
         <div className="card glass" style={{ marginBottom: 16 }}>
           <WaitingList />
         </div>

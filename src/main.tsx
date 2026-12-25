@@ -27,7 +27,9 @@ window.addEventListener("vite:preloadError", (e) => {
   window.location.reload();
 });
 
-const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: false, retry: 1 } } });
+const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: false, retry: 1 },
+  // without internet a save fails at once and says so; by default it would wait silently and be lost when the app is closed
+  mutations: { networkMode: "always" } } });
 
 if (Capacitor.isNativePlatform()) {
   import("./lib/native").then((m) => m.initNative());

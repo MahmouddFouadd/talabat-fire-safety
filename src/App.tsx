@@ -113,10 +113,10 @@ function PageFailed() {
 }
 
 export default function App() {
-  const { session, staff, loading, mustChangePassword, startFailed } = useAuth();
+  const { session, staff, loading, mustChangePassword, startFailed, offline } = useAuth();
   if (loading) return <Loading />;
   if (startFailed && !staff) return <StartFailed />;
-  if (!session || !staff) return <Login />;
+  if ((!session && !offline) || !staff) return <Login />;
   if (mustChangePassword) return <ChangePassword />;
   const home = homeOf(staff.role);
   return (

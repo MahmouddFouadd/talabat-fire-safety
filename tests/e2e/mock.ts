@@ -54,6 +54,8 @@ export const slowTables: Record<string, number> = {};
 export const myFireIssues: Partial<Record<keyof typeof USERS, Row[]>> = {};
 /** RPCs to answer as missing (PGRST202), to emulate a database where a migration is not applied yet */
 export const missingRpc = new Set<string>();
+/** work already received, by its client id */
+export const workDone = new Map<string, unknown>();
 /** RPC → the refusal the database answers with (ACCESS_CHANGED …) */
 export const rpcRefuse: Record<string, string> = {};
 /** a password given by the admin that is still in use (my_password_is_temporary) */
@@ -222,8 +224,11 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
   deptSettings = pendingDeptSettings; pendingDeptSettings = false;
   await page.route(DB, async (route: Route) => {
     const req = route.request(); const url = new URL(req.url());
-    const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
-      route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*", ...headers }, body: JSON.stringify(body) });
+    let work: string | null = null;      // answering submit_work: its functions without an answer return the id of the record
+    const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => {
+      if (work && status < 300) { status = 200; body = { id: work, replayed: false, ...(body as object) }; workDone.set(work, body); }
+      return route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*", ...headers }, body: JSON.stringify(body) });
+    };
     if (req.method() === "OPTIONS") return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
     if (url.pathname.startsWith("/functions/v1/pin-login")) {
       const b = JSON.parse(req.postData() ?? "{}");
@@ -257,8 +262,18 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
       return route.fulfill({ status: 404 });
     }
     if (url.pathname.startsWith("/rest/v1/rpc/")) {
-      const fn = url.pathname.split("/").pop()!;
+      let fn = url.pathname.split("/").pop()!;
       try { rpcCalls.push({ fn, body: JSON.parse(req.postData() ?? "{}") }); } catch { /* not JSON */ }
+      // migration 43 (tests/sql/99x checks the real function): the same work once, through the functions that existed before
+      if (fn === "submit_work") {
+        if (missingRpc.has(fn)) return json({ code: "PGRST202", message: `Could not find the function public.${fn}` }, 404);
+        const { p } = rpcCalls[rpcCalls.length - 1].body as { p: { client_id: string; kind: string; body: Row } };
+        if (workDone.has(p.client_id)) return json({ ...(workDone.get(p.client_id) as object), replayed: true });
+        work = p.client_id;
+        fn = { fault: "report_fault", repair: "add_repair", audit: "submit_asset_audit", periodic: "add_periodic_maintenance", checklist: "save_checklist_audit", faultnote: "update_fault", issue: "work_on_issue" }[p.kind]!;
+        rpcCalls.push({ fn, body: p.kind === "faultnote" ? { p_fault: p.body.fault_id, p_status: p.body.status, p_note: p.body.note } : p.kind === "issue" ? { p_issue: p.body.issue_id, p_status: p.body.status, p_note: p.body.note }
+          : { p: { client_id: p.client_id, ...p.body, ...(p.kind === "checklist" ? { submit: true } : {}) } } });
+      }
       if (fn === "submit_inspection") return json({ id: "11111111-1111-1111-1111-111111111111", code: "INS-TEST-0001", overall: "warn", issues: [{ equipment: "p6", priority: "medium" }], replayed: false });
       if (["save_store_quantities", "admin_save_store"].includes(fn)) return json(fn === "save_store_quantities" ? 1 : null);   // tests/sql/99u checks the real functions
       if (rpcRefuse[fn]) return json({ code: "P0001", message: rpcRefuse[fn] }, 400);
@@ -643,3 +658,11 @@ function assetTimeline(uid: string, p: Row): Row | { error: string } {
   const page = e.slice(0, limit); const more = e.length > limit;
   return { entries: page, has_more: more, next: more ? { before_at: page[page.length - 1].at, before_id: page[page.length - 1].rid } : null };
 }
+
+/** removes what the device keeps for opening without internet (src/lib/deviceCache.ts), as after a day or on a new device */
+export const forgetCopy = (page: Page) => page.evaluate(() => new Promise<void>((ok) => {
+  const o = indexedDB.open("keyval-store"); o.onsuccess = () => {
+    const s = o.result.transaction("keyval", "readwrite").objectStore("keyval"); const q = s.getAllKeys();
+    q.onsuccess = () => { q.result.filter((k) => /^off(q:|staff)/.test(String(k))).forEach((k) => s.delete(k)); s.transaction.oncomplete = () => { o.result.close(); ok(); }; };
+  };
+}));

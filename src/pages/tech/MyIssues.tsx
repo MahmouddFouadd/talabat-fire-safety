@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
-import { Empty, ErrorBox, Field, Loading, Modal, useErrorToast, useToast } from "../../components/ui";
+import { Empty, Field, Loaded, Modal } from "../../components/ui";
+import { DraftNote, WaitingHere } from "../../components/WorkNotes";
 import { EqIcon, useEq } from "../../components/EqIcon";
-import { useMyIssues, useWorkOnIssue, type MyIssue } from "../../lib/fireIssues";
+import { useMyIssues, type MyIssue } from "../../lib/fireIssues";
 import { useI18n, type TKey } from "../../lib/i18n";
 import { useServerText } from "../../lib/useServerText";
+import { useWorkForm } from "../../lib/useWorkForm";
 
 type Act = { issue: MyIssue; kind: "start" | "comment" | "resolve" };
 
@@ -13,13 +15,16 @@ type Act = { issue: MyIssue; kind: "start" | "comment" | "resolve" };
 export default function MyIssues() {
   const { t, df, dir } = useI18n(); const eqm = useEq(); const txt = useServerText();
   const list = useMyIssues(); const [act, setAct] = useState<Act | null>(null);
-  const [sp] = useSearchParams(); const focus = sp.get("issue");
+  const [sp, setSp] = useSearchParams(); const focus = sp.get("issue");
   // opened from a notification: bring that issue into view
   useEffect(() => { if (focus && list.data) document.getElementById(`issue-${focus}`)?.scrollIntoView({ block: "center" }); }, [focus, list.data]);
+  // ?do=resolve: waiting work opened again from the list
+  const again = (["start", "comment", "resolve"] as const).find((x) => x === sp.get("do"));
+  useEffect(() => { const issue = again && list.data?.find((i) => i.id === focus); if (issue) { setAct({ issue, kind: again }); setSp({ issue: issue.id }, { replace: true }); } }, [again, list.data]);
   return (
     <Shell title={t("fi_title")}>
       <p className="muted" style={{ marginTop: 0 }}>{t("fi_hint")}</p>
-      {list.isLoading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={() => list.refetch()} />
+      {list.data === undefined ? <Loaded of={[list]}>{() => null}</Loaded>
         : list.data === null ? <div className="banner warn">{t("fi_notReady")}</div>
         : !list.data?.length ? <Empty text={t("fi_none")} /> : (
         <section className="card glass" data-testid="my-issues">
@@ -40,6 +45,7 @@ export default function MyIssues() {
                   </details>
                 )}
               </div>
+              <WaitingHere match={(w) => w.group === `issue:${i.id}`} />
               <div className="flow">
                 {i.status === "resolved" ? <span className="pill p-ok">{t("fi_waitClose")}</span> : i.status !== "closed" && <>
                   {i.status === "in_progress"
@@ -57,19 +63,27 @@ export default function MyIssues() {
   );
 }
 
+const NO_PHOTOS: never[] = [];
 function WorkDialog({ act, onClose }: { act: Act; onClose: () => void }) {
-  const { t } = useI18n(); const work = useWorkOnIssue(); const toast = useToast(); const toastErr = useErrorToast();
-  const [note, setNote] = useState("");
+  const { t } = useI18n(); const eqm = useEq(); const { issue } = act;
+  const form = useWorkForm("issue", `${issue.id}:${act.kind}`, { note: "" }, NO_PHOTOS); const { note } = form.f;
   const label: TKey = act.kind === "start" ? "startRepair" : act.kind === "comment" ? "fi_comment" : "resolve";
   const required = act.kind !== "start";
+  const save = async () => {
+    const r = await form.save({ open: `/my-issues?issue=${issue.id}&do=${act.kind}`, group: `issue:${issue.id}`, place: { label: `${eqm.name(issue.equipment)} · ${issue.issue_code}`, store: issue.store_code, storeName: issue.store_name },
+      body: { issue_id: issue.id, status: act.kind === "resolve" ? "resolved" : "in_progress", note: note.trim() || null } });
+    if (r) { form.saved(r); onClose(); }
+  };
   return (
-    <Modal title={`${t(label)} — ${act.issue.issue_code}`} onClose={onClose}
+    <Modal title={`${t(label)} — ${issue.issue_code}`} onClose={onClose} dirty={false}
       footer={<><button className="btn" onClick={onClose}>{t("cancel")}</button>
-        <button className="btn pri" disabled={work.isPending || (required && !note.trim())} data-testid="work-save"
-          onClick={() => work.mutate({ id: act.issue.id, status: act.kind === "resolve" ? "resolved" : "in_progress", note }, { onSuccess: () => { toast(t("saved"), "ok"); onClose(); }, onError: toastErr })}>{t("save")}</button></>}>
-      <Field label={t(act.kind === "resolve" ? "resolutionNotes" : act.kind === "comment" ? "fi_commentText" : "notes")}>
-        <textarea className="input" maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} required={required} />
-      </Field>
+        <button className="btn pri" disabled={!form.ready || !!form.busy || (required && !note.trim())} data-testid="work-save" onClick={save}>{form.busy ?? t("save")}</button></>}>
+      <div style={{ display: "grid", gap: 10 }}>
+        <DraftNote form={form} />
+        <Field label={t(act.kind === "resolve" ? "resolutionNotes" : act.kind === "comment" ? "fi_commentText" : "notes")}>
+          <textarea className="input" maxLength={2000} value={note} disabled={!form.ready} onChange={(e) => form.set({ note: e.target.value })} required={required} />
+        </Field>
+      </div>
     </Modal>
   );
 }

@@ -13,7 +13,10 @@ import { useCan, useMyAccess } from "../../lib/access";
 import { currentStore, useAssets } from "../../lib/maint";
 import { auditDraftKey, auditDrafts, draftIsStale, startForm, type ItemState, type LocalDraft } from "../../lib/auditDrafts";
 import { discardPhotos, newAddresses, newId, uploadPhotos } from "../../lib/photos";
-import { RETRY_MS, firstVersionKept, printOf } from "../../lib/sentOnce";
+import { printOf } from "../../lib/sentOnce";
+import { useOutbox } from "../../lib/outbox";
+import { enqueueWork, inTime, listWork, onReopened, removeWork, sendUnkept, takeWanted, type WorkResult } from "../../lib/work";
+import { WaitingHere } from "../../components/WorkNotes";
 import { errorCode } from "../../lib/errors";
 import { qm } from "../../lib/fill";
 import { useI18n, type TKey } from "../../lib/i18n";
@@ -124,7 +127,7 @@ export function AuditNew() {
       <Shell title={`${lang === "ar" ? tpl.name_ar : tpl.name_en} — ${asset.label}`}>
         <AuditHead asset={asset} storeName={activeStores.get(asset.store_code)?.name} />
         {faultId && <div className="banner info" data-testid="audit-for-fault">{t("au_forFault")}</div>}
-        <AuditEditor key={`${asset.id}:${tpl.id}:${faultId ?? ""}`} items={items} asset={asset} templateId={tpl.id} relatedFault={faultId} />
+        <AuditEditor key={`${asset.id}:${tpl.id}:${faultId ?? ""}`} name={`${lang === "ar" ? tpl.name_ar : tpl.name_en} — ${asset.label}`} items={items} asset={asset} templateId={tpl.id} relatedFault={faultId} />
       </Shell>
     );
   }
@@ -194,25 +197,32 @@ function AuditHead({ asset, storeName }: { asset: Pick<Asset, "id" | "store_code
 }
 
 /* ═════════ the checklist (new, draft or returned audit) ═════════ */
-interface EditorProps { items: SnapItem[]; asset: Pick<Asset, "id" | "store_code">; templateId?: string; relatedFault?: string | null; audit?: ChecklistAudit }
+interface EditorProps { name: string; items: SnapItem[]; asset: Pick<Asset, "id" | "store_code">; templateId?: string; relatedFault?: string | null; audit?: ChecklistAudit }
 
 /** Opens with the answers kept on this device, if there are any. */
 function AuditEditor(p: EditorProps) {
   const { staff } = useAuth();
   const key = auditDraftKey(staff?.id ?? "", { audit: p.audit?.id, asset: p.asset.id, template: p.templateId, fault: p.relatedFault });
-  const [draft, setDraft] = useState<LocalDraft | null>(); const [round, setRound] = useState(0);
+  const [draft, setDraft] = useState<LocalDraft | null>(); const [round, setRound] = useState(0); const [again, setAgain] = useState(0);
+  // finished before and not sent yet: what waits is shown, not a second empty form
+  const group = p.audit ? `checklist:${p.audit.id}` : ""; const [found, setFound] = useState(false);
+  const waiting = useOutbox().work.some((i) => i.group === group) && found;
+  useEffect(() => onReopened((k) => { if (k === key) setAgain((n) => n + 1); }), [key]);
   useEffect(() => {
     let on = true;
-    auditDrafts.load(key).catch(() => null).then((d) => { if (on) setDraft(d); });
+    void takeWanted(key).catch(() => undefined).then(() => Promise.all([auditDrafts.load(key).catch(() => null), listWork(staff?.id ?? "").catch(() => [])])).then(([d, w]) => {
+      if (on) { setDraft(d); setFound(!!group && w.some((i) => i.group === group)); setRound((n) => n + 1); }
+    });
     return () => { on = false; };
-  }, [key]);
+  }, [key, again]);
   if (draft === undefined) return <Loading />;
+  if (waiting) return <WaitingHere match={(i) => i.group === group} />;
   return <AuditForm key={round} {...p} draftKey={key} draft={draft} onDiscarded={() => { setDraft(null); setRound(round + 1); }} />;
 }
 
-function AuditForm({ items, asset, templateId, relatedFault, audit, draftKey, draft, onDiscarded }: EditorProps & { draftKey: string; draft: LocalDraft | null; onDiscarded: () => void }) {
+function AuditForm({ name, items, asset, templateId, relatedFault, audit, draftKey, draft, onDiscarded }: EditorProps & { draftKey: string; draft: LocalDraft | null; onDiscarded: () => void }) {
   const { t, lang } = useI18n(); const nav = useNavigate(); const toast = useToast(); const toastErr = useErrorToast(); const { ask, node } = useConfirm(); const when = useWhen();
-  const settings = useSettings(); const { save } = useAuditMutations();
+  const settings = useSettings(); const { save } = useAuditMutations(); const { staff } = useAuth(); const outbox = useOutbox(); const stores = useStores();
   const maxPh = Number(settings.data?.audit_max_photos ?? 4) || 4;
   const allowDrafts = settings.data?.audit_allow_drafts !== false;
   // an existing audit always resends its own client id: a retry of a lost answer is recognised, never duplicated
@@ -233,11 +243,12 @@ function AuditForm({ items, asset, templateId, relatedFault, audit, draftKey, dr
   }, [dirty]);
 
   // every change is kept on this device: shortly after typing, and at once when the screen or the app is left
-  const live = useRef({ dirty, keep: () => {} }); const told = useRef(false); const shown = useRef(true);
+  const live = useRef({ dirty, keep: async () => false }); const told = useRef(false); const shown = useRef(true); const sending = useRef(false);
   useEffect(() => {
-    live.current = { dirty, keep: () => {
-      auditDrafts.save(draftKey, { form: { st, notes, fault, faultDesc }, client_id: cid.current, base: audit?.updated_at ?? null, sent: sent.current })
-        .catch(() => { if (!told.current) { told.current = true; toast(t("au_notKept"), "bad"); } });
+    live.current = { dirty, keep: async () => {
+      if (sending.current) return false;
+      return auditDrafts.save(draftKey, { form: { st, notes, fault, faultDesc }, client_id: cid.current, base: audit?.updated_at ?? null, sent: sent.current })
+        .then(() => true, () => { if (!told.current) { told.current = true; toast(t("au_notKept"), "bad"); } return false; });
     } };
   });
   useEffect(() => {
@@ -262,12 +273,54 @@ function AuditForm({ items, asset, templateId, relatedFault, audit, draftKey, dr
     setSt((s) => ({ ...s, [it.id]: { ...s[it.id], saved: s[it.id].saved.filter((x) => x !== path) } })); setDirty(true);
   }
 
+  /** Finished: kept on the device first, then sent; it is sent by itself when there is no internet now. */
+  async function submitKept(print: string) {
+    if (!staff) return;
+    const answers = items.map((it) => ({ item_id: it.id, value: st[it.id].value.trim() || null, note: st[it.id].note.trim() || null, photos: st[it.id].saved }));
+    const files = Object.fromEntries(items.map((it) => [`q:${it.id}`, st[it.id].files]));
+    const form = { st: Object.fromEntries(items.map((it) => [it.id, { value: st[it.id].value, note: st[it.id].note, saved: st[it.id].saved }])), notes, fault, faultDesc };
+    setBusy(t("sending")); sending.current = true;
+    const progress = (d: number, n: number) => { if (shown.current) setBusy(`${t("uploading")} ${d}/${n}`); };
+    const refused = (e: unknown) => { sending.current = false; live.current.keep(); toastErr(e); };
+    try {
+      const { item, kept } = await enqueueWork({ owner: staff.id, kind: "checklist", draft: draftKey, group: `checklist:${audit?.id ?? cid.current}`,
+        open: audit ? `/audits/${audit.id}` : `/audits/new?asset=${asset.id}&template=${templateId}${relatedFault ? `&fault=${relatedFault}` : ""}`,
+        place: { label: name, asset: asset.id, store: asset.store_code, storeName: stores.data?.find((x) => x.store_code === asset.store_code)?.name },
+        fields: { form, client_id: cid.current, base: audit?.updated_at ?? null },
+        body: { client_id: cid.current, id: audit?.id ?? null, template_id: templateId, asset_id: asset.id, related_fault_id: relatedFault ?? null, answers, notes: notes.trim() || null,
+          create_fault: fault && failed.length > 0, fault_description: fault ? faultDesc.trim() || null : null } }, files);
+      let r: WorkResult | null = null;
+      if (kept) {
+        live.current.dirty = false;
+        const f = navigator.onLine ? await inTime(outbox.sendNow(item.id, progress)) : null;
+        r = f?.results[item.id] ?? null;
+        const left = !r && f?.errors[item.id] ? await outbox.peek(item.id) : undefined;
+        // the answers are still in this form: kept as its draft again before the waiting copy goes
+        if (left?.refused && shown.current && f) { sending.current = false; if (await live.current.keep()) await removeWork(left); toastErr(f.errors[item.id]); return; }
+      } else {
+        try { r = await sendUnkept(item, progress); } catch (e) { refused(errorCode(e) === "NETWORK" ? new Error("STORAGE_FULL") : e); return; }
+        live.current.dirty = false; await auditDrafts.remove(draftKey).catch(() => undefined);
+      }
+      // answers changed after a send of an older app version whose answer was lost: only that first version is on the server
+      if (r?.replayed && sent.current && sent.current.print !== print) {
+        newAddresses(items.flatMap((it) => st[it.id].files)); sent.current = null; setFirst(r.id);
+        if (!audit) cid.current = newId();
+        sending.current = false; live.current.keep(); return;
+      }
+      setDirty(false); setRestored(false);
+      toast(r ? (r.fault_code ? `${t("auditSent")} · ${r.fault_code}` : t("auditSent")) : t("wk_kept"), "ok");
+      if (shown.current) nav(r ? `/audits/${r.id}` : "/audits", { replace: true });
+    } catch (e) { refused(e); }
+    finally { if (shown.current) setBusy(null); }
+  }
+
   async function send(submit: boolean) {
     setTried(true);
     if (busy) return;
     if (submit && Object.keys(errs).length) { toast(t("needsFix"), "bad"); return; }
     const print = printOf([submit, notes.trim(), fault, fault ? faultDesc.trim() : "", items.map((it) => [st[it.id].value.trim(), st[it.id].note.trim(), st[it.id].saved])], items.flatMap((it) => st[it.id].files));
     live.current.keep();   // kept before sending: the app may be closed while it waits
+    if (submit) { await submitKept(print); return; }
     const uploaded: string[] = [];
     try {
       const total = items.reduce((n, it) => n + st[it.id].files.length, 0); let done = 0;
@@ -285,30 +338,24 @@ function AuditForm({ items, asset, templateId, relatedFault, audit, draftKey, dr
         answers.push({ item_id: it.id, value: s.value.trim() || null, note: s.note.trim() || null, photos: [...s.saved, ...paths] });
       }
       setBusy(t("sending"));
-      if (submit && !sent.current) { sent.current = { print, at: Date.now() }; live.current.keep(); }
       const r = await save.mutateAsync({ client_id: cid.current, id: audit?.id ?? null, template_id: templateId, asset_id: asset.id, related_fault_id: relatedFault ?? null,
-        answers, notes: notes.trim() || null, submit, create_fault: submit && fault && failed.length > 0, fault_description: fault ? faultDesc.trim() || null : null });
-      if (submit && (firstVersionKept(r.replayed, sent.current?.print ?? null, print) || (r.replayed && !audit && Date.now() - (sent.current?.at ?? 0) > RETRY_MS))) {
-        // these answers were changed (or are given again another day) after a send whose answer was lost: only that first version is on the server
-        newAddresses(items.flatMap((it) => st[it.id].files)); sent.current = null; setFirst(r.id);
-        if (!audit) cid.current = newId();
-        live.current.keep(); return;
-      }
+        answers, notes: notes.trim() || null, submit: false, create_fault: false, fault_description: null });
       // the uploaded photos belong to the audit now: saving again must not send them a second time
       setSt((cur) => Object.fromEntries(Object.entries(cur).map(([id, x]): [string, ItemState] => [id, { ...x, saved: answers.find((a) => a.item_id === id)?.photos ?? x.saved, files: [] }])));
       live.current.dirty = false; setDirty(false); setRestored(false);
       await auditDrafts.remove(draftKey).catch(() => undefined);
-      toast(submit ? (r.fault_code ? `${t("auditSent")} · ${r.fault_code}` : t("auditSent")) : t("auditDraftSaved"), "ok");
+      toast(t("auditDraftSaved"), "ok");
       if (shown.current) nav(`/audits/${r.id}`, { replace: true });
     } catch (x) {
       // no answer: the server may have saved it, or still be saving. The id and the photos stay for the next try.
-      if (errorCode(x) !== "NETWORK") { await discardPhotos(uploaded); if (sent.current) { sent.current = null; live.current.keep(); } }
+      if (errorCode(x) !== "NETWORK") await discardPhotos(uploaded);
       toastErr(errorCode(x) === "NETWORK" ? new Error("NETWORK") : x);
     } finally { setBusy(null); }
   }
 
   return (
     <div className="grid" style={{ maxWidth: 720 }} data-testid="audit-editor">
+      {!audit && <WaitingHere off={!!busy} match={(i) => i.kind === "checklist" && i.place.asset === asset.id} />}
       {audit?.status === "returned" && audit.review_note && (
         <div className="banner bad" style={{ margin: 0 }} data-testid="returned-note"><b>{t("as_returned")}:</b> {audit.review_note} <span className="code">— {audit.reviewer_name}</span></div>
       )}
@@ -436,7 +483,7 @@ export function AuditPage() {
   return (
     <Shell title={title}>
       {head}
-      {editable ? <AuditEditor key={a.id} items={a.items} asset={{ id: a.asset_id, store_code: a.store_code }} audit={a} /> : <AuditView a={a} />}
+      {editable ? <AuditEditor key={a.id} name={title} items={a.items} asset={{ id: a.asset_id, store_code: a.store_code }} audit={a} /> : <AuditView a={a} />}
       {mayReview && a.status === "submitted" && (a.performed_by !== staff?.id || settings.data?.audit_self_review === true) && <ReviewBox a={a} />}
       <section className="card glass" style={{ padding: 16, marginTop: 12 }}>
         <h3 style={{ marginTop: 0 }}>{t("auditHistory")}</h3>
