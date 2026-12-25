@@ -60,9 +60,9 @@ export function BranchPage() {
               {units.map((a) => {
                 const d = dueOf.get(a.id); const open = (faults.data ?? []).filter((f) => f.asset_id === a.id).length;
                 return (
-                  <Link key={a.id} to={`/asset/${a.id}`} className="rowitem" style={{ alignItems: "center" }}>
-                    <span><Icon name={dinfo.icon(a.category)} size={14} /> <b className="num">{a.label}</b> <span className="muted"><TypeName code={a.type_code} /></span></span>
-                    <span style={{ display: "flex", gap: 6 }}>{open > 0 && <span className="pill p-bad num">{nf(open)} {t("is_open")}</span>}{d && <DuePill s={d.status} />}</span>
+                  <Link key={a.id} to={`/asset/${a.id}`} className="rowitem one"><span className="rowhead">
+                    <span><Icon name={dinfo.icon(a.category)} size={14} /> <b className="num">{a.label}</b>{a.name ? <> · {a.name}</> : null} <span className="muted"><TypeName code={a.type_code} /></span></span>
+                    <span className="pills">{open > 0 && <span className="pill p-bad num">{nf(open)} {t("is_open")}</span>}{d && <DuePill s={d.status} />}</span></span>
                   </Link>
                 );
               })}
@@ -75,7 +75,7 @@ export function BranchPage() {
           <Loaded of={[faults]}>{() => !faults.data?.length ? <Empty text={t("noFaults")} /> : (
             <div className="rowlist">
               {faults.data.map((f) => (
-                <Link key={f.id} to={`/faults/${f.id}`} className="rowitem"><span><b className="num">{f.asset_label}</b> · {f.description}<br /><span className="code">{when(f.reported_at)}</span></span><FaultStatusPill s={f.status} /></Link>
+                <Link key={f.id} to={`/faults/${f.id}`} className="rowitem one"><span className="rowhead"><b className="num">{f.asset_label}</b><FaultStatusPill s={f.status} /></span><span className="clamp" dir="auto">{f.description}</span><span className="code">{when(f.reported_at)}</span></Link>
               ))}
             </div>
           )}</Loaded>
@@ -123,12 +123,13 @@ export function ZonePage() {
           {stores.length === 0 ? <Empty /> : (
             <div className="rowlist">
               {stores.map((s) => (
-                <Link key={s.store_code} to={`/admin/branch/${s.store_code}`} className="rowitem" style={{ alignItems: "center" }}>
-                  <span><b>{s.name}</b> <span className="code num">{s.store_code}</span><br /><span className="code num">{assets.data ? nf(unitsAt(s.store_code)) : "—"} {t("unitsCount")}</span></span>
-                  <span style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                <Link key={s.store_code} to={`/admin/branch/${s.store_code}`} className="rowitem one">
+                  <b>{s.name}</b>
+                  <span className="rowhead"><span className="code num">{s.store_code} · {assets.data ? nf(unitsAt(s.store_code)) : "—"} {t("unitsCount")}</span>
+                  <span className="pills">
                     {openAt(s.store_code) > 0 && <span className="pill p-bad num"><Icon name="fridge" size={12} /> {nf(openAt(s.store_code))}</span>}
                     <StatusPill s={s.status} />
-                  </span>
+                  </span></span>
                 </Link>
               ))}
             </div>

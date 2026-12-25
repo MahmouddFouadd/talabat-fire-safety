@@ -177,10 +177,9 @@ function LegacyAssetHistory() {
           {checks.isLoading ? <Loading /> : checks.error ? <ErrorBox error={checks.error} onRetry={() => checks.refetch()} /> : !checks.data?.length ? <Empty text={t("noAudits")} /> : (
             <div className="rowlist" data-testid="history-checklists">
               {checks.data.map((c) => (
-                <Link key={c.id} to={`/audits/${c.id}`} className="rowitem">
-                  <span style={{ minWidth: 0 }}><b>{lang === "ar" ? c.template_name_ar : c.template_name_en}</b><br />
-                    <span className="code">{c.audit_code} · {c.performer_name} · {when(c.submitted_at ?? c.updated_at)}</span></span>
-                  <span style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}><AuditResultPill r={c.result} /><AuditStatusPill s={c.status} /></span>
+                <Link key={c.id} to={`/audits/${c.id}`} className="rowitem one">
+                  <span className="rowhead"><b>{lang === "ar" ? c.template_name_ar : c.template_name_en}</b><span className="pills"><AuditResultPill r={c.result} /><AuditStatusPill s={c.status} /></span></span>
+                  <span className="code">{c.audit_code} · {c.performer_name} · {when(c.submitted_at ?? c.updated_at)}</span>
                 </Link>
               ))}
             </div>
@@ -393,9 +392,9 @@ function UnitHistory({ id, o }: { id: string; o: ReturnType<typeof useAssetOverv
 
         <section className="card glass" style={{ padding: 16, display: "grid", gap: 10 }} data-testid="history-timeline">
           <h3 style={{ margin: 0 }}>{t("h_timeline")}</h3>
-          <div className="chips" role="group" aria-label={t("h_timeline")} style={{ overflowX: "auto", flexWrap: "nowrap", paddingBottom: 4 }}>
+          <div className="chips small" role="group" aria-label={t("h_timeline")}>
             {FILTERS.map((x) => (
-              <button key={x.f} type="button" className={`chip${x.f === "open" ? " c-bad" : x.f === "recurring" ? " c-warn" : ""}`} style={{ whiteSpace: "nowrap", flex: "0 0 auto" }}
+              <button key={x.f} type="button" className={`chip${x.f === "open" ? " c-bad" : x.f === "recurring" ? " c-warn" : ""}`}
                 aria-pressed={f === x.f} onClick={() => setF(x.f)} data-testid={`tl-filter-${x.f}`}>
                 {t(x.key)}{x.count ? ` (${nf(x.count(o.data!))})` : ""}
               </button>

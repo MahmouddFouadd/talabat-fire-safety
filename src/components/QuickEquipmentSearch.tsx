@@ -41,15 +41,15 @@ export function QuickEquipmentSearch() {
     <section className="card glass" style={{ padding: 14, marginBottom: 14, display: "grid", gap: 10 }} data-testid="quick-search">
       <div className="q" style={{ margin: 0, display: "flex", gap: 8, alignItems: "center" }}><Icon name="search" size={18} />{t("qs_title")}</div>
       <form role="search" onSubmit={(e) => { e.preventDefault(); go(); }} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <input className="input" type="search" style={{ flex: "1 1 220px" }} value={text} maxLength={80} autoCorrect="off" spellCheck={false} enterKeyHint="search"
+        <input className="input" type="search" style={{ flex: "1 1 200px" }} value={text} maxLength={80} autoCorrect="off" spellCheck={false} enterKeyHint="search"
           aria-label={t("qs_title")} placeholder={t("qs_placeholder")} onChange={(e) => setText(e.target.value)} data-testid="qs-input" />
-        <select className="input" style={{ flex: "1 1 150px", maxWidth: 240 }} value={type} onChange={(e) => setType(e.target.value)} aria-label={t("es_type")} data-testid="qs-type">
+        <select className="input" style={{ flex: "1 1 130px", maxWidth: 240 }} value={type} onChange={(e) => setType(e.target.value)} aria-label={t("es_type")} data-testid="qs-type">
           <option value="">{t("qs_anyType")}</option>
           {types.map((c) => <option key={c.code} value={c.code}>{lang === "ar" ? c.name_ar : c.name_en}</option>)}
         </select>
         <Link className="btn" to={fullLink(used, type)} data-testid="qs-advanced"><Icon name="search" size={16} />{t("qs_advanced")}</Link>
       </form>
-      {!asked ? <p className="muted" style={{ margin: 0 }}>{t("qs_hint")}</p>
+      {!asked ? <p className="muted desk-only" style={{ margin: 0 }}>{t("qs_hint")}</p>
         : s.isLoading || (fallback && s1.isLoading) ? <p className="muted" style={{ margin: 0 }}>{t("loading")}</p>
         : s.error ? <p className="muted" style={{ margin: 0 }} role="status">{isMissing(s.error) ? t("es_notReady") : t("qs_error")}</p>
         : rows.length === 0 ? <p className="muted" style={{ margin: 0 }} data-testid="qs-none">{t("es_none")}</p>
@@ -59,22 +59,19 @@ export function QuickEquipmentSearch() {
               {rows.map((r) => {
                 const body = (
                   <>
-                    <span style={{ minWidth: 0 }}>
-                      <b className="num">{r.label}</b>{r.name && <> · {r.name}</>}
-                      <span className="muted"> — {lang === "ar" ? r.type_ar ?? r.type_code : r.type_en ?? r.type_code}</span><br />
-                      <span className="code num">{r.store_code}</span> · {r.store_name}
-                    </span>
-                    <span style={{ display: "grid", gap: 6, justifyItems: "end" }}>
+                    <span className="rowhead"><span><b className="num">{r.label}</b>{r.name && <> · {r.name}</>}
+                      <span className="muted"> — {lang === "ar" ? r.type_ar ?? r.type_code : r.type_en ?? r.type_code}</span></span>
                       {!r.active ? <span className="pill p-none">{t("inactive")}</span>
                         : r.open_faults > 0 ? <span className="pill p-bad">{nf(r.open_faults)} {t("es_openFaults")}</span>
-                        : <span className="pill p-ok">{t("es_noOpen")}</span>}
+                        : <span className="pill p-ok">{t("es_noOpen")}</span>}</span>
+                    <span className="rowhead"><span><span className="code num">{r.store_code}</span> · {r.store_name}</span>
                       {r.can_history && <span className="muted" style={{ fontSize: 12, display: "inline-flex", gap: 4, alignItems: "center" }}><Icon name="timeline" size={14} />{t("qs_history")}</span>}
                     </span>
                   </>
                 );
                 return r.can_history
-                  ? <Link key={r.id} to={`/asset/${r.id}`} className="rowitem" data-testid="qs-row" data-id={r.id}>{body}</Link>
-                  : <div key={r.id} className="rowitem" data-testid="qs-row" data-id={r.id}>{body}</div>;
+                  ? <Link key={r.id} to={`/asset/${r.id}`} className="rowitem one" data-testid="qs-row" data-id={r.id}>{body}</Link>
+                  : <div key={r.id} className="rowitem one" data-testid="qs-row" data-id={r.id}>{body}</div>;
               })}
             </div>
             {total > rows.length && <Link to={fullLink(used, type)} className="btn" style={{ justifySelf: "center" }} data-testid="qs-all">{t("qs_all")} ({nf(total)})</Link>}

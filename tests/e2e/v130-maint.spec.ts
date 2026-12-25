@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import { test, expect, type Page, type Route } from "@playwright/test";
-import { login, permsOverride, rpcCalls, setLang, tap, uploads } from "./mock";
+import { login, openFilters, permsOverride, rpcCalls, setLang, tap, uploads } from "./mock";
 
 /* Maintenance screens, 1.30: faults, unit history, weekly check, inbox, due list, photos. */
 test.beforeEach(({ page: _page }, info) => {
@@ -99,6 +99,7 @@ test("a report sent again after a lost answer does not upload its photo twice", 
   await page.route(/rpc\/submit_work/, (r) => { if (r.request().method() !== "POST" || sent.length) return r.fallback(); sent = (JSON.parse(r.request().postData()!) as { p: { body: { photos: string[] } } }).p.body.photos; return r.abort(); });
   uploads.length = 0; rpcCalls.length = 0;
   await tap(page.getByTestId("fault-send")); await expect(page.getByTestId("outbox-bar")).toBeVisible();
+  await expect(page).toHaveURL(/#\/faults$/);                                              // the first try is over
   await page.getByTestId("outbox-open").click(); await page.getByTestId("sync-now").click(); await expect(page.getByTestId("outbox-bar")).toHaveCount(0);
   expect(uploads).toEqual(sent); expect(sent).toHaveLength(1);
   expect((rpcCalls.find((c) => c.fn === "report_fault")!.body.p as { photos: string[] }).photos).toEqual(sent);
@@ -160,6 +161,7 @@ test("search: a type chosen right after typing is kept", async ({ page }) => {
   await page.goto("./#/equipment-search");
   await expect(page.getByTestId("es-type").locator("option[value=RE]")).toBeAttached();
   await page.getByTestId("es-q").fill("1");
+  await openFilters(page); 
   await page.getByTestId("es-type").selectOption("RE");
   await expect(page).toHaveURL(/q=1/);
   await expect(page).toHaveURL(/type=RE/);

@@ -111,7 +111,7 @@ test("the list: numbers from the server, pages, 'mine' shows what it counts, tem
   await expect(chips).toContainText(/كل الحالات \((332|٣٣٢)\)/);
   await expect(chips).toContainText(/معتمد \((329|٣٢٩)\)/);
   await expect(page.locator(".pager")).toBeVisible();
-  await page.locator(".kpi", { hasText: "مسوداتي والراجعة لي" }).click();
+  await page.locator(".kpi, [data-testid=audit-status] button").filter({ hasText: "مسوداتي والراجعة لي" }).locator("visible=true").first().click();   // the cards repeat the buttons, so a phone has the buttons only
   await expect(page.getByTestId("audit-list").locator(".rowitem")).toHaveCount(1);
   await expect(page.getByTestId("audit-list")).toContainText("AU-RET");
   await chips.getByRole("button", { name: /مستني المراجعة/ }).click();                   // the oldest of 332 is still reachable
@@ -259,7 +259,7 @@ test("switching a branch off explains switching off", async ({ page }) => {
   await expect(page.getByTestId("store-impact")).toContainText("التفعيل بيرجّع نفس الفرع");
   await page.keyboard.press("Escape");
   await page.goto("./#/admin/stores");
-  await page.locator("tr td.mh button").first().dispatchEvent("click");                    // hidden on a phone, where the branch form has it
+  await page.locator("tr td.acts button").first().click();
   await expect(page.getByTestId("store-impact")).toContainText("معداته وتاريخه بيفضلوا محفوظين");
   await expect(page.getByTestId("store-impact")).not.toContainText("التفعيل بيرجّع");
 });

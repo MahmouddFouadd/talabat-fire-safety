@@ -52,7 +52,7 @@ export const arUi = {
   act_late_inspection: "فحص اتعمل من غير نت واتحسب على أسبوع فات",
   act_delete: "حذف",
   ui_account: "الحساب والإعدادات", ui_darkMode: "الوضع الليلي", ui_lightMode: "الوضع النهاري", ui_version: "الإصدار",
-  ui_moreActions: "إجراءات أكتر", ui_menu: "القائمة", ui_close: "إغلاق",
+  ui_moreActions: "إجراءات أكتر", ui_menu: "القائمة", ui_close: "إغلاق", ui_closeWin: "اقفل النافذة", ui_search: "بحث", ui_alerts: "الإشعارات", ui_report: "بلّغ",
   ui_fireIssues: "الحريق", ui_home: "الرئيسية", ui_due: "المستحق", ui_perf: "الأداء",
   // shell, sign-in, dialogs and dashboard (1.30)
   sh_notAllowed: "الشاشة دي مش مسموحة لحسابك. لو محتاجها كلّم مدير النظام.",
@@ -119,7 +119,7 @@ export const enUi: Record<keyof typeof arUi, string> = {
   act_late_inspection: "Inspection done offline, counted in a past week",
   act_delete: "Deleted",
   ui_account: "Account & settings", ui_darkMode: "Dark mode", ui_lightMode: "Light mode", ui_version: "Version",
-  ui_moreActions: "More actions", ui_menu: "Menu", ui_close: "Close",
+  ui_moreActions: "More actions", ui_menu: "Menu", ui_close: "Close", ui_closeWin: "Dismiss", ui_search: "Search", ui_alerts: "Alerts", ui_report: "Report",
   ui_fireIssues: "Fire", ui_home: "Home", ui_due: "Due", ui_perf: "Performance",
   // shell, sign-in, dialogs and dashboard (1.30)
   sh_notAllowed: "Your account may not open this screen. Ask the administrator if you need it.",

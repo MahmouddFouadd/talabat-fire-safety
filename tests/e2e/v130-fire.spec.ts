@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import fs from "node:fs";
-import { login, rpcCalls, setLang, tap } from "./mock";
+import { login, openFilters, rpcCalls, setLang, tap } from "./mock";
 
 /* Fire safety, release 1.30: drafts, the send queue, the review before sending, and the admin's issue, inspection and equipment-state screens. */
 test.beforeEach(({}, info) => { test.skip(!["desktop-1440", "android-pixel7"].includes(info.project.name), "one phone and one desktop are enough"); });
@@ -189,6 +189,7 @@ test("issue cards match the list they open and follow the filters; the last page
   await expect(done).toContainText("2");
   await done.click();
   await expect(page.locator(".issue")).toHaveCount(2);
+  await openFilters(page); 
   await page.getByRole("combobox", { name: "الأولوية" }).selectOption("high");
   await expect(done.locator(".val")).toHaveText("1");
   await expect(page.locator(".issue")).toHaveCount(1);
@@ -226,6 +227,7 @@ test("inspections: the date filters are named, the CSV has the added equipment, 
   await login(page, "admin");
   await items(page, () => [ITEM]);
   await page.goto("./#/admin/inspections");
+  await openFilters(page);
   await expect(page.getByLabel("من", { exact: true })).toBeVisible(); await expect(page.getByLabel("إلى", { exact: true })).toBeVisible();
   await noHorizontalOverflow(page);
   const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "تصدير CSV" }).click()]);
@@ -276,9 +278,9 @@ test("English: the new texts fit the phone", async ({ page }) => {
 
 test("issues: “all” stays chosen, also after another filter", async ({ page }) => {
   await login(page, "admin"); await page.goto("./#/admin/issues");
-  const status = page.locator(".filters select").first(); await expect(status).toHaveValue("active");
+  const status = page.getByTestId("issues-filter").getByRole("combobox", { name: "الحالة" }); await openFilters(page); await expect(status).toHaveValue("active");
   await status.selectOption(""); await expect(status).toHaveValue(""); await expect(page).toHaveURL(/status=(&|$)/);
-  await page.locator(".filters select").nth(1).selectOption({ index: 1 });
+  await page.getByTestId("issues-filter").getByRole("combobox", { name: "الأولوية" }).selectOption({ index: 1 });
   await expect(status).toHaveValue(""); await expect(page).toHaveURL(/status=(&|$)/);
 });
 

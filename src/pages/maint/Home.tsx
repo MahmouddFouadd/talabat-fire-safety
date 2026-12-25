@@ -42,9 +42,9 @@ function FaultKpis({ manager }: { manager: boolean }) {
       {manager && latest.length > 0 && (
         <div className="rowlist" style={{ marginTop: 10 }} data-testid="latest-reports">
           {latest.map((f) => (
-            <Link key={f.id} to={`/faults/${f.id}`} className="rowitem">
-              <span style={{ minWidth: 0 }}><b className="num">{f.asset_label}</b> · {f.description.slice(0, 60)}<br /><span className="code">{when(f.reported_at)}</span></span>
-              <FaultStatusPill s={f.status} />
+            <Link key={f.id} to={`/faults/${f.id}`} className="rowitem one">
+              <span className="rowhead"><b className="num">{f.asset_label}</b><FaultStatusPill s={f.status} /></span>
+              <span className="clamp" dir="auto">{f.description}</span><span className="code">{when(f.reported_at)}</span>
             </Link>
           ))}
         </div>
@@ -91,10 +91,9 @@ function CustomHome() {
             {!mine.length ? <Empty text={t("ac_noAssigned")} /> : (
               <div className="rowlist" data-testid="my-assigned">
                 {mine.map((x) => (
-                  <Link key={x.id} to={`/faults/${x.id}`} className="rowitem">
-                    <span style={{ minWidth: 0 }}><b className="num">{x.asset_label}</b> · <TypeName code={x.type_code} /> · {x.description.slice(0, 60)}<br />
-                      <span className="code">{x.store_code} · {when(x.reported_at)}</span></span>
-                    <FaultStatusPill s={x.status} />
+                  <Link key={x.id} to={`/faults/${x.id}`} className="rowitem one">
+                    <span className="rowhead"><span><b className="num">{x.asset_label}</b> · <TypeName code={x.type_code} /></span><FaultStatusPill s={x.status} /></span>
+                    <span className="clamp" dir="auto">{x.description}</span><span className="code">{x.store_code} · {when(x.reported_at)}</span>
                   </Link>
                 ))}
               </div>
@@ -147,7 +146,7 @@ function ManagerHome() {
         {team.isLoading ? <Loading /> : team.error ? <ErrorBox error={team.error} onRetry={() => team.refetch()} /> : !(team.data ?? []).length ? <Empty text={t("noTeam")} /> : (
           <div className="rowlist" data-testid="my-team">
             {(team.data ?? []).map((m) => (
-              <div key={m.staff_id} className="rowitem"><span><b>{m.full_name}</b> · {t(`role_${m.role}` as TKey)}{m.active ? "" : ` (${t("inactive")})`}</span>
+              <div key={m.staff_id} className="rowitem one"><span><b>{m.full_name}</b> · {t(`role_${m.role}` as TKey)}{m.active ? "" : ` (${t("inactive")})`}</span>
                 <span className="code">{m.zones.join("، ")} · {nf(m.zones.length)}</span></div>
             ))}
           </div>

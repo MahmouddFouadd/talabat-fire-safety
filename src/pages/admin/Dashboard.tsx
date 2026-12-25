@@ -156,7 +156,7 @@ export default function Dashboard() {
       {views.error && !canEdit && <ErrorBox error={views.error} onRetry={() => views.refetch()} />}
       {!draft && <QuickEquipmentSearch />}
       {!draft && (
-        <div className="segpills dash-sections" role="tablist" aria-label={t("dashSection")} style={{ marginBottom: 12 }} data-testid="dash-sections">
+        <div className="segpills tabs dash-sections" role="tablist" aria-label={t("dashSection")} style={{ marginBottom: 12 }} data-testid="dash-sections">
           {([null, ...sections] as (Section | null)[]).map((s) => (
             <button key={s ?? "all"} role="tab" aria-selected={section === s} aria-pressed={section === s} onClick={() => scope.set("dept", s)} data-testid={`section-${s ?? "all"}`}>
               <Icon name={s ? deptIcon(s) : "dashboard"} size={16} />{s ? deptName(s) : t("allDepts")}

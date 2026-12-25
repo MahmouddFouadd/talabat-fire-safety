@@ -58,9 +58,9 @@ export default function Weekly() {
   return (
     <Shell title={title}>
       <div className="card glass" style={{ padding: 12, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
-        <button className="iconbtn" onClick={() => go(addDays(d.week_start, -7))} aria-label={t("prevWeek")} data-testid="prev-week">{lang === "ar" ? "→" : "←"}</button>
+        <span className="weekrange"><button className="iconbtn" onClick={() => go(addDays(d.week_start, -7))} aria-label={t("prevWeek")} data-testid="prev-week">{lang === "ar" ? "→" : "←"}</button>
         <b className="num" data-testid="weekly-range">{t("weekFrom")} {d.week_start} {t("weekTo")} {d.week_end}</b>
-        <button className="iconbtn" disabled={d.current} onClick={() => { const n = addDays(d.week_start, 7); go(n >= weekStartOf(cairoToday()) ? null : n); }} aria-label={t("nextWeek")}>{lang === "ar" ? "←" : "→"}</button>
+        <button className="iconbtn" disabled={d.current} onClick={() => { const n = addDays(d.week_start, 7); go(n >= weekStartOf(cairoToday()) ? null : n); }} aria-label={t("nextWeek")}>{lang === "ar" ? "←" : "→"}</button></span>
         {d.current ? <span className="pill p-info">{t("currentWeek")}</span> : d.archived ? <span className="pill p-ok">{t("archivedWeek")}</span> : <span className="pill p-warn">{t("liveNotArchived")}</span>}
         {!d.current && <button className="btn" style={{ marginInlineStart: "auto" }} onClick={() => go(null)}>{t("currentWeek")}</button>}
         {d.weeks.length > 0 && (

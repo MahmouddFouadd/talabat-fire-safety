@@ -1,6 +1,6 @@
 /* Texts of the equipment search and the complete unit history (migration 38). Merged into the main dictionaries in i18n.tsx. */
 export const arHistory = {
-  qs_title: "ابحث عن معدة وشوف تاريخها كله", qs_placeholder: "كود الفرع أو اسم / رقم المعدة — مثال: DS5 أو RE-3 أو DS5 RE-3",
+  qs_title: "ابحث عن معدة وشوف تاريخها كله", qs_placeholder: "مثال: DS5 أو RE-3",
   qs_hint: "اكتب كود الفرع لوحده يطلعلك كل معداته، أو اسم / رقم المعدة، أو الاتنين مع بعض. اختار النوع لو عايز تضيّق البحث، ودوس على أي معدة تفتح سجلها كامل.",
   qs_anyType: "كل الأنواع", qs_advanced: "بحث متقدم", qs_all: "كل النتائج", qs_history: "السجل", qs_error: "حصلت مشكلة في البحث. جرّب تاني.",
   es_title: "بحث المعدات", es_store: "كود الفرع", es_storeHint: "مثال: DS20 — أو جزء من اسم الفرع",
@@ -33,7 +33,7 @@ export const arHistory = {
   mnt_colUnit: "المعدة", mnt_colProblem: "المشكلة", mnt_colReported: "وقت البلاغ", mnt_colResolved: "وقت الحل", mnt_colHow: "طريقة الحل",
 };
 export const enHistory: Record<keyof typeof arHistory, string> = {
-  qs_title: "Find a unit and see its full history", qs_placeholder: "Branch code or equipment name / number — e.g. DS5, RE-3 or DS5 RE-3",
+  qs_title: "Find a unit and see its full history", qs_placeholder: "e.g. DS5 or RE-3",
   qs_hint: "Type a branch code alone for all its equipment, a unit's name / number, or both. Pick a type to narrow it down, then tap any unit to open its complete history.",
   qs_anyType: "All types", qs_advanced: "Advanced search", qs_all: "All results", qs_history: "History", qs_error: "Search failed. Try again.",
   es_title: "Equipment search", es_store: "Branch code", es_storeHint: "e.g. DS20 — or part of the branch name",

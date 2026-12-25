@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import fs from "node:fs";
-import { adminUsersCalls, adminUsersReply, login, rpcCalls, setLang, tableRows, tap, writes } from "./mock";
+import { adminUsersCalls, adminUsersReply, login, openFilters, rpcCalls, setLang, tableRows, tap, writes } from "./mock";
 
 const Z1 = "716574a7-a41d-48c0-8de4-a7515c5f4ccc", Z2 = "59bd0a55-1cfb-474e-beec-09c16192a227", Z3 = "304895a9-a313-4107-b04e-2e75eb618406";
 const BASSEM = "2c59139a-d83b-40c5-bb05-491243931cf9";
@@ -68,6 +68,7 @@ test("changing a role asks first and says what is lost; your own role is locked"
 
 test("users: search and filters; long password is explained before sending", async ({ page }) => {
   await login(page, "admin"); await go(page, "/admin/staff");
+  await openFilters(page); 
   await page.getByTestId("staff-role-filter").selectOption("refrigeration_tech"); await expect(page.locator("tbody tr")).toHaveCount(2);
   await page.getByTestId("staff-q").fill("mosta"); await expect(page.locator("tbody tr")).toHaveCount(1);
   await page.getByTestId("staff-status-filter").selectOption("inactive"); await expect(page.locator(".empty")).toBeVisible();
@@ -152,6 +153,6 @@ test("equipment grid: leaving warns, the edits are there on return, hidden ones 
   await page.goBack(); await expect(page.getByTestId("eq-restored")).toBeVisible(); await expect(cell).toHaveValue("9");
   await page.locator(".filters input").first().fill("zzzz"); await expect(page.getByTestId("eq-hidden")).toContainText("DS5");
   await page.getByTestId("eq-hidden").getByRole("button").click(); await expect(cell).toHaveValue("9");
-  await tap(page.getByTestId("eq-undo")); await page.getByTestId("confirm-yes").click(); await expect(cell).toHaveValue("6");
+  await tap(page.getByTestId("eq-undo").locator("visible=true")); await page.getByTestId("confirm-yes").click(); await expect(cell).toHaveValue("6");
   expect(rpcCalls.some((c) => c.fn === "save_store_quantities")).toBe(false);
 });

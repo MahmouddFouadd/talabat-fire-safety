@@ -41,11 +41,10 @@ export default function Due() {
         <div className="rowlist" data-testid="due-list">
           <p className="code" style={{ margin: 0 }}>{nf(rows.length)} {t("unitsCount")}</p>
           {rows.slice(0, shown).map((r) => (
-            <Link key={r.asset_id} to={`/asset/${r.asset_id}`} className="rowitem">
-              <span><b className="num">{r.label}</b> · {r.store_name} <span className="code num">{r.store_code}</span><br />
-                <span className="code">{t("lastService")}: {when(r.last_service)}{r.due_date ? ` · ${t("dueDate")}: ${df(r.due_date)}` : ""}</span>
+            <Link key={r.asset_id} to={`/asset/${r.asset_id}`} className="rowitem one">
+              <span className="rowhead"><span><b className="num">{r.label}</b> · {r.store_name} <span className="code num">{r.store_code}</span></span><DuePill s={r.status} /></span>
+              <span><span className="code">{t("lastService")}: {when(r.last_service)}{r.due_date ? ` · ${t("dueDate")}: ${df(r.due_date)}` : ""}</span>
                 {r.status === "overdue" && !!r.days_overdue && <b className="code" style={{ color: "var(--alarm)" }} data-testid="due-late"> · {nf(r.days_overdue)} {t("daysLate")}</b>}</span>
-              <DuePill s={r.status} />
             </Link>
           ))}
           {rows.length > shown && <button className="btn" style={{ justifySelf: "center" }} onClick={() => setShown(shown + PAGE)} data-testid="due-more">{t("es_more")} ({nf(shown)} / {nf(rows.length)})</button>}

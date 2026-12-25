@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { DB, dashViews, forgetCopy, login, setLang, tap, missingColumns, missingRpc, missingTables, mockSupabase, myFireIssues, permsOverride, removed, resetDashViews, rpcCalls, slowTables, uploads, withDeptSettings, withElectrical, writes } from "./mock";
+import { DB, dashViews, forgetCopy, login, openFilters, setLang, tap, missingColumns, missingRpc, missingTables, mockSupabase, myFireIssues, permsOverride, removed, resetDashViews, rpcCalls, slowTables, uploads, withDeptSettings, withElectrical, writes } from "./mock";
 
 async function noHorizontalOverflow(page: Page) {
   const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
@@ -830,6 +830,7 @@ test("admin faults list: filters live in the URL and export only the filtered ro
 test("admin audit log: filter by person from the staff page", async ({ page }) => {
   await login(page, "admin");
   await page.goto("./#/admin/audit?actor=b0363663-9676-4595-a92e-4696139c524a");
+  await openFilters(page); 
   await expect(page.getByTestId("audit-actor")).toHaveValue("b0363663-9676-4595-a92e-4696139c524a");
   await expect(page.locator("main table")).toContainText("DS2");
   await page.getByTestId("audit-actor").selectOption("131d2d1e-4afc-48f8-8142-fc8394bf8f0e");
@@ -1262,6 +1263,7 @@ test("technician performance: per section and period, each figure opens the tech
   await page.screenshot({ path: `test-results/shots/${info.project.name}-performance.png`, fullPage: true });
 
   // AC section, last 30 days
+  await openFilters(page); 
   await page.getByTestId("perf-filter-dept-ac").click();
   await page.getByTestId("pp-30").click();
   await expect(page).toHaveURL(/dept=ac/);
@@ -1443,7 +1445,7 @@ test("admin: maintenance manager scope by section, zone, branch and specific tec
 test("one department filter everywhere: department → zone → branch, kept in the URL, cleared in one tap", async ({ page }) => {
   await login(page, "admin");
   await page.goto("./#/faults?status=all");
-  const bar = page.getByTestId("faults-filter");
+  const bar = page.getByTestId("faults-filter"); await openFilters(page); 
   await expect(bar.getByTestId("faults-filter-dept-fire")).toHaveCount(0);                    // faults belong to unit departments only
   await bar.getByTestId("faults-filter-dept-ac").click();
   await expect(page).toHaveURL(/dept=ac/);

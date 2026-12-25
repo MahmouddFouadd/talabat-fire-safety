@@ -103,7 +103,7 @@ export default function Faults() {
       {(isAdmin || can("reports.export")) && !!rows.length && <button className="btn" disabled={exporting} onClick={exportCsv} data-testid="faults-export"><Icon name="download" size={16} />{exporting ? t("loading") : t("export")}</button>}
     </>}>
       {isAdmin && <Crumbs items={[{ to: "/admin", label: t("dashboard") }, { label: t("fridgeFaults") }]} />}
-      <div className="segpills" role="group" aria-label={t("status")} style={{ marginBottom: 10 }}>
+      <div className="segpills" role="group" aria-label={t("status")} style={{ marginBottom: 8 }}>
         {([["active", "mnt_activeTab"], ["open", "is_open"], ["in_progress", "is_in_progress"], ["pending_close", "is_pending_close"], ["resolved", "is_resolved"], ["all", "all"]] as const).map(([k, l]) => (
           <button key={k} aria-pressed={!repeat && status === k} onClick={() => pickStatus(k)}>{t(l as TKey)}</button>
         ))}
@@ -118,13 +118,10 @@ export default function Faults() {
       <Loaded of={scope.dept ? [list, cat] : [list]}>{() => !rows.length ? <Empty text={t("noFaults")} /> : (
         <div className="rowlist" data-testid="fault-list">
           {rows.map((x) => (
-            <Link key={x.id} to={`/faults/${x.id}`} className="rowitem">
-              <span style={{ minWidth: 0, display: "grid", gap: 2 }}>
-                <b><span className="num">{x.asset_label}</span> · {name.get(x.store_code) ?? x.store_code} <span className="code num">{x.store_code}</span></b>
-                <span className="muted" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.description}</span>
-                <span className="code">{x.fault_code} · {when(x.reported_at)} · {x.reporter_name}</span>
-              </span>
-              <FaultStatusPill s={x.status} />
+            <Link key={x.id} to={`/faults/${x.id}`} className="rowitem one">
+              <span className="rowhead"><b><span className="num">{x.asset_label}</span> · {name.get(x.store_code) ?? x.store_code} <span className="code num">{x.store_code}</span></b><FaultStatusPill s={x.status} /></span>
+              <span className="muted2 clamp" dir="auto">{x.description}</span>
+              <span className="code">{x.fault_code} · {when(x.reported_at)} · {x.reporter_name}</span>
             </Link>
           ))}
         </div>

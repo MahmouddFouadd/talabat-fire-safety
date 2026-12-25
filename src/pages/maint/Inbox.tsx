@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
 import { Empty, Loaded, Modal, useErrorToast } from "../../components/ui";
@@ -29,11 +29,13 @@ export default function Inbox() {
   /** the issue id when it is assigned to this person; other roles have no inspection screen, so they always go to their list */
   const mineOf = (id: string) => (!admin && (staff?.role !== "technician" || issues.data?.some((i) => i.id === id)) ? id : "");
   const nav = useNavigate();
+  const ask = useRef(0);
   async function openIssue(store: string | null, id: string) {
     let mine = mineOf(id);
+    const asked = ++ask.current; const here = location.hash;
     // assigned a moment ago: the saved list may not have it yet
     if (!mine && !admin && navigator.onLine) mine = (await issues.refetch()).data?.some((i) => i.id === id) ? id : "";
-    nav(issueLink(store, admin, mine, id));
+    if (asked === ask.current && here === location.hash) nav(issueLink(store, admin, mine, id));   // another page or message opened meanwhile stays
   }
   const when = useWhen();
   const unread = (n.data ?? []).filter((x) => !x.read_at).length;

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type PointerEvent as RPointerEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Field, Loaded, Loading, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
@@ -88,6 +88,20 @@ export function LabelCard({ u, s, resolver, sameType, edit }: { u: LabelUnit; s:
 
 /** Pages of one template at their real size: rows × columns per page; a label never splits across pages.
     `all` = every unit of the branch: the printed name must not depend on which of them are being printed. */
+/** The preview made as small as the screen needs, so a phone shows whole sheets. Only drawn smaller (a transform): the layout and the print keep the real size. */
+function FitWidth({ children }: { children: ReactNode }) {
+  const out = useRef<HTMLDivElement>(null); const inn = useRef<HTMLDivElement>(null); const [fit, setFit] = useState({ k: 1, h: 0 });
+  useLayoutEffect(() => {
+    const o = out.current!, i = inn.current!;
+    const run = () => { const k = Math.min(1, o.clientWidth / i.offsetWidth); setFit((p) => (Math.abs(p.k - k) < 0.002 && p.h === i.offsetHeight ? p : { k, h: i.offsetHeight })); };
+    const ro = new ResizeObserver(run); ro.observe(o); ro.observe(i); run();
+    return () => ro.disconnect();
+  }, []);
+  const small = fit.k < 1;
+  return <div ref={out} className="sheet-scroll fit-out" style={small ? { height: fit.h * fit.k } : undefined} data-testid="label-preview">
+    <div ref={inn} className="fit-in" style={small ? { transform: `scale(${fit.k})` } : undefined}>{children}</div></div>;
+}
+
 function Sheets({ units, all = units, s, resolver, pageName, testId }: { units: LabelUnit[]; all?: LabelUnit[]; s: LabelSpec; resolver: string; pageName: string; testId: string }) {
   const per = perPage(s);
   const pages: LabelUnit[][] = [];
@@ -141,7 +155,8 @@ function Designer({ tpl, copy, onClose, resolver }: { tpl: LabelTemplate; copy?:
   const [reason, setReason] = useState("");
   const [sel, setSel] = useState<ElementId | null>("qr");
   const [sample, setSample] = useState<keyof typeof SAMPLES>("short");
-  const [zoom, setZoom] = useState(1);
+  // a phone opens the drawing at a size that fits the dialog
+  const [zoom, setZoom] = useState(() => (window.innerWidth > 900 ? 1 : Math.max(0.25, Math.min(1, Math.floor(((window.innerWidth - 60) / (tpl.spec.label.w * PX_PER_MM)) * 4) / 4))));
   const [view, setView] = useState<"label" | "page">("label");
   const [overflow, setOverflow] = useState<string[]>([]);
   const checkRef = useRef<HTMLDivElement>(null);
@@ -442,8 +457,8 @@ export default function Labels() {
             </select>
           </Field>
           <Field label={t("lb_template")}>
-            <div style={{ display: "flex", gap: 6 }}>
-              <select className="input" value={tplId} onChange={(e) => setTplId(e.target.value)} data-testid="label-template">
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              <select className="input" style={{ flex: "1 1 260px" }} value={tplId} onChange={(e) => setTplId(e.target.value)} data-testid="label-template">
                 <option value="auto">{t("lb_auto")}</option>
                 {tplList.map((x) => <option key={x.id} value={x.id}>{x.name}{x.is_default ? ` (${t("defaultView")})` : ""}</option>)}
               </select>
@@ -475,9 +490,9 @@ export default function Labels() {
         {staff?.role === "admin" && <ResolverCard sampleId={list[0]?.id ?? "00000000-0000-4000-8000-000000000000"} />}
       </div>
       {!store && ready ? <Empty text={t("chooseBranch")} /> : !store ? <Loaded of={[tpls, defs, cat]}>{() => null}</Loaded> : data.isLoading ? <Loading /> : data.error ? <ErrorBox error={data.error} /> : !shownCount ? <Empty text={t("noEquipment")} /> : (
-        <Loaded of={[tpls, defs, cat]}>{() => <div className="sheet-scroll">
+        <Loaded of={[tpls, defs, cat]}>{() => <FitWidth>
           {groups.map((g, i) => <Sheets key={g.tpl.id} units={g.units} all={list} s={g.tpl.spec} resolver={resolver} pageName={`lp${i}`} testId={i === 0 ? "plates" : `plates-${i}`} />)}
-        </div>}</Loaded>
+        </FitWidth>}</Loaded>
       )}
       {pick && (
         <Modal title={t("lb_pickTpl")} onClose={() => setPick(null)}>

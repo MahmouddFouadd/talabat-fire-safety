@@ -6,9 +6,13 @@ import type { Page } from "@playwright/test";
     - clipped: text or a control cut by a parent that hides its overflow;
     - overlap: two pieces of text / controls drawn on top of each other;
     - broken-word: a normal word split in the middle over two lines (a column squeezed too far);
-    - small-target (phones only): a control under 32 px in either direction.
-    Content inside a parent that scrolls sideways on purpose (tables, chip rows) is not "offscreen". */
-export interface LayoutProblem { kind: "offscreen" | "clipped" | "overlap" | "broken-word" | "small-target"; el: string; other?: string }
+    - small-target (phones only): a control under 32 px in either direction;
+    - side-scroll (phones only): a box with more content than it shows, reached only by dragging it sideways: people do not
+      see that anything is there. Filters wrap, tables become cards;
+    - cut-text (phones only): a name or label shortened with "…";
+    - hidden-cell (phones only): a table column that is left out on a phone.
+    On a computer a table may scroll sideways, so there content inside such a parent is not "offscreen". */
+export interface LayoutProblem { kind: "offscreen" | "clipped" | "overlap" | "broken-word" | "small-target" | "side-scroll" | "cut-text" | "hidden-cell"; el: string; other?: string }
 
 export async function layoutProblems(page: Page, opts: { targets?: boolean } = {}): Promise<LayoutProblem[]> {
   return page.evaluate(({ targets }) => {
@@ -45,6 +49,12 @@ export async function layoutProblems(page: Page, opts: { targets?: boolean } = {
       if (ownText(el) && el.scrollWidth > el.clientWidth + 2 && /(hidden|clip)/.test(css(el).overflowX) && css(el).textOverflow !== "ellipsis") add("clipped", el);
       if (targets && isControl(el) && !el.matches("a:not(.btn):not(.rowitem):not(.navi)") && (r.width < 32 || r.height < 32) && !el.closest(".thumb")) add("small-target", el);
     }
+    if (targets) {
+      // the label designer is a drawing board with its own zoom
+      for (const el of scope) if (visible(el) && !el.closest(".designer-canvas") && !el.matches("input, textarea, select") && /(auto|scroll)/.test(css(el).overflowX) && el.scrollWidth > el.clientWidth + 2) add("side-scroll", el);
+      for (const el of items) if (!isControl(el) && css(el).textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1) add("cut-text", el);
+      for (const td of root.querySelectorAll("td")) if (visible(td.closest("table")!) && css(td).display === "none") add("hidden-cell", td);
+    }
     // words split in the middle (long codes, addresses and e-mails may break)
     for (const el of items) for (const n of el.childNodes) {
       if (n.nodeType !== 3 || el.closest(".label-page, .designer-canvas, .lbl")) continue;
@@ -55,6 +65,7 @@ export async function layoutProblems(page: Page, opts: { targets?: boolean } = {
         if (tops.length > 1 && Math.max(...tops) - Math.min(...tops) > 5) add("broken-word", el);
       }
     }
+    const inBar = (el: Element) => el.closest(".modal .actions, .modal-head, .savebar");
     // overlaps: text / controls drawn on top of each other (badges placed on purpose are skipped)
     const ov = items.filter((el) => !el.matches(".cnt, .bell-dot, .lbl-handle") && !el.closest(".label-page, .designer-canvas, .lbl"));
     // inline text that wraps is measured line by line (its bounding box would cover the words next to it)
@@ -68,6 +79,7 @@ export async function layoutProblems(page: Page, opts: { targets?: boolean } = {
     for (let i = 0; i < ov.length; i++) for (let j = i + 1; j < ov.length; j++) {
       const a = ov[i], b = ov[j]; if (a.contains(b) || b.contains(a)) continue;
       if (!!inFixed(a) !== !!inFixed(b)) continue; // the bottom bar over scrolled content is expected
+      if (inBar(a) !== inBar(b)) continue; // the same for the buttons of a form, which stay in view while its fields pass under them
       if (rects[i].some((ra) => rects[j].some((rb) => hit(ra, rb)))) add("overlap", a, b);
     }
     return out as LayoutProblem[];

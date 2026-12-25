@@ -69,7 +69,9 @@ export default function Settings() {
       <section className="card glass">
         <h3 className="ttl">{t("general")}</h3>
         <div className="grid g2">
-          {TEXT_KEYS.map((k) => <Field key={k} label={t(labels[k])} error={noName(k) ? t("required") : undefined}><input className="input" dir={k.endsWith("_en") ? "ltr" : "rtl"} maxLength={200} value={String(f[k] ?? "")} onChange={(e) => set(k, e.target.value)} /></Field>)}
+          {TEXT_KEYS.map((k) => <Field key={k} label={t(labels[k])} error={noName(k) ? t("required") : undefined}>{k.startsWith("login_message")
+            ? <textarea className="input" rows={2} dir={k.endsWith("_en") ? "ltr" : "rtl"} maxLength={200} value={String(f[k] ?? "")} onChange={(e) => set(k, e.target.value.replace(/\n/g, " "))} />
+            : <input className="input" dir={k.endsWith("_en") ? "ltr" : "rtl"} maxLength={200} value={String(f[k] ?? "")} onChange={(e) => set(k, e.target.value)} />}</Field>)}
           <Field label={t("overdueDays")} hint={t("st_daysLimit")} error={badDays ? t("st_outOfRange") : undefined}><input className="input num" type="number" aria-invalid={badDays} min={1} max={60} value={String(f.overdue_days ?? 7)} onChange={(e) => set("overdue_days", e.target.value)} /></Field>
           <Field label={t("idleMinutes")} hint={t("st_minutesLimit")} error={badIdle ? t("st_outOfRange") : undefined}><input className="input num" type="number" aria-invalid={badIdle} min={5} max={1440} value={String(f.session_idle_minutes ?? 480)} onChange={(e) => set("session_idle_minutes", e.target.value)} /></Field>
         </div>

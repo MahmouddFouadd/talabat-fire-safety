@@ -666,3 +666,10 @@ export const forgetCopy = (page: Page) => page.evaluate(() => new Promise<void>(
     q.onsuccess = () => { q.result.filter((k) => /^off(q:|staff)/.test(String(k))).forEach((k) => s.delete(k)); s.transaction.oncomplete = () => { o.result.close(); ok(); }; };
   };
 }));
+
+/** On a phone the lists of a filter are behind one button: open it. On a wide screen they are always in view. */
+export async function openFilters(page: Page) {
+  await page.locator(".fbox-btn").first().waitFor({ state: "attached" });
+  const b = page.locator('.fbox-btn[aria-expanded="false"]:visible').first();
+  if (await b.count()) await b.click();
+}

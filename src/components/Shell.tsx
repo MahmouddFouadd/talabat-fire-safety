@@ -43,7 +43,8 @@ const ADMIN: Item[] = [
   { to: "/admin/audit", key: "audit", icon: "audit", sec: "sec_admin" },
 ];
 /** short names for the phone's bottom bar (the full name stays the button's accessible name) */
-const SHORT: Partial<Record<TKey, TKey>> = { dashboard: "ui_home", issues: "ui_fireIssues", fridgeFaults: "ac_faults", managerHome: "ui_home", w_maintDue: "ui_due", techPerformance: "ui_perf" };
+const SHORT: Partial<Record<TKey, TKey>> = { dashboard: "ui_home", issues: "ui_fireIssues", fridgeFaults: "ac_faults", managerHome: "ui_home", w_maintDue: "ui_due", techPerformance: "ui_perf",
+  rfFaults: "ac_faults", acFaults: "ac_faults", es_title: "ui_search", notifications: "ui_alerts", branchAudits: "checklistAudits", reportFault: "ui_report", history: "ac_history" };
 /** the four admin items on the phone's bottom bar; everything else is under "More" */
 const ADMIN_MOBILE = ["/admin", "/admin/stores", "/admin/issues", "/faults"];
 const TECH: Item[] = [
@@ -148,7 +149,7 @@ function AccountSheet({ onClose, onPin, onPassword }: { onClose: () => void; onP
         <div className="acct-who">
           <div className="av">{(staff?.full_name ?? "?").slice(0, 2).toUpperCase()}</div>
           <div style={{ minWidth: 0 }}>
-            <b className="ellip">{staff?.full_name}</b>
+            <b className="whole-name" dir="auto">{staff?.full_name}</b>
             <span className="code">{staff ? t(`role_${staff.role}` as TKey) : ""}</span>
           </div>
         </div>

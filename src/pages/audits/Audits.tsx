@@ -63,7 +63,8 @@ export default function AuditList() {
     <Shell title={title} actions={performs ? <Link className="btn pri" to="/audits/new" data-testid="new-audit"><Icon name="plus" size={16} />{t("newAudit")}</Link> : undefined}>
       {staff?.role !== "branch_manager" && <FilterBar sources={["assets"]} testId="audits-filter" />}
       {!!counts.error && <ErrorBox error={counts.error} onRetry={() => counts.refetch()} />}
-      <div className="grid g4" style={{ marginBottom: 12 }}>
+      {/* a phone shows the same counts once, on the status buttons under them */}
+      <div className="grid g4 desk-only" style={{ marginBottom: 12 }}>
         {reviews ? <Kpi dot="warn" label={t("pendingReview")} value={count("submitted")} onClick={() => setStatus("submitted")} />
           : performs && <Kpi dot="info" label={t("auditDrafts")} value={count("mine")} onClick={() => setStatus("mine")} />}
         <Kpi dot="bad" label={t("as_returned")} value={count("returned")} onClick={() => setStatus("returned")} />
@@ -83,12 +84,10 @@ export default function AuditList() {
           {list.data.rows.length === 0 ? <Empty text={t(view || search || scope.active ? "au_noMatch" : "noAudits")} /> : (
             <div className="rowlist" data-testid="audit-list" aria-busy={list.isPlaceholderData}>
               {list.data.rows.map((a) => (
-                <button key={a.id} type="button" className="rowitem" onClick={() => nav(`/audits/${a.id}`)}>
-                  <span style={{ minWidth: 0, textAlign: "start" }}>
-                    <b className="num">{a.asset_label}</b> · {a.store_code} · {lang === "ar" ? a.template_name_ar : a.template_name_en}
-                    <br /><span className="code">{a.audit_code} · {a.performer_name} · {when(a.submitted_at ?? a.updated_at)}</span>
-                  </span>
-                  <span style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}><AuditResultPill r={a.result} /><AuditStatusPill s={a.status} /></span>
+                <button key={a.id} type="button" className="rowitem one" onClick={() => nav(`/audits/${a.id}`)}>
+                  <span className="rowhead"><span><b className="num">{a.asset_label}</b> · <span className="num">{a.store_code}</span></span><span className="pills"><AuditResultPill r={a.result} /><AuditStatusPill s={a.status} /></span></span>
+                  <span>{lang === "ar" ? a.template_name_ar : a.template_name_en}</span>
+                  <span className="code">{a.audit_code} · {a.performer_name} · {when(a.submitted_at ?? a.updated_at)}</span>
                 </button>
               ))}
             </div>
