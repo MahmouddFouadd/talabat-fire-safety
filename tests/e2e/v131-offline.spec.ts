@@ -126,10 +126,11 @@ test("somebody else signing in never sends or sees the waiting work; its owner s
   await login(page, "rf"); await page.goto(FAULT); await openRepair(page); await page.getByTestId("repair-notes").fill("مروحة");
   await page.route(/rpc\/submit_work/, (r) => r.abort());
   await page.getByTestId("repair-save").click(); await expect(page.getByTestId("repair-notes")).toHaveCount(0); await expect(page.getByTestId("outbox-bar")).toBeVisible();   // closed = the first try is over
-  const out = () => page.evaluate(() => localStorage.removeItem("fs-auth"));
-  await out(); await page.unroute(/rpc\/submit_work/); await page.reload(); await login(page, "bm");
+  // the sign-in screen is showing before the next step: Safari can still be finishing the reload when a new page.goto starts
+  const out = async () => { await page.evaluate(() => localStorage.removeItem("fs-auth")); await page.reload(); await expect(page.locator(".lbtn")).toBeVisible(); };
+  await out(); await page.unroute(/rpc\/submit_work/); await login(page, "bm");
   await page.waitForTimeout(1000); await expect(page.getByTestId("outbox-bar")).toHaveCount(0); expect(sent("repair")).toHaveLength(0);
-  await out(); await page.reload(); await login(page, "rf"); await expect.poll(() => sent("repair").length).toBe(1);
+  await out(); await login(page, "rf"); await expect.poll(() => sent("repair").length).toBe(1);
 });
 
 test("a database that does not have migration 43 yet still gets the work", async ({ page }) => {
