@@ -2,7 +2,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 /* the device: a map that copies what it is given, as IndexedDB does */
 const db = new Map<string, unknown>(); const full = { on: false };
-const copy = (v: unknown): unknown => (v instanceof Blob ? v : Array.isArray(v) ? v.map(copy) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copy(x)])) : v);
+const copy = (v: unknown): unknown => (v instanceof ArrayBuffer ? v : Array.isArray(v) ? v.map(copy) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copy(x)])) : v);
 const put = (k: string, v: unknown) => { if (full.on) throw new Error("QuotaExceededError"); db.set(k, copy(v)); };
 vi.mock("idb-keyval", () => ({
   get: async (k: string) => copy(db.get(k)), getMany: async (l: string[]) => l.map((k) => copy(db.get(k))), keys: async () => [...db.keys()],

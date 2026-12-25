@@ -3,6 +3,13 @@ import { login, missingRpc, mockSupabase, myFireIssues, rpcCalls, rpcRefuse, set
 
 /* Work without internet: nothing is lost when the app is closed, and it is sent once when the connection is back. */
 const FAULT = "./#/faults/f0000001-0000-4000-8000-000000000000", UNIT = "a0000005-0000-4000-8000-000000000000";
+/** Safari can refuse to keep a file in IndexedDB: so does every browser here, on every write */
+const NO_FILES = () => {
+  const has = (v: unknown): boolean => v instanceof Blob || (!!v && typeof v === "object" && !(v instanceof ArrayBuffer) && Object.values(v).some(has));
+  const put = IDBObjectStore.prototype.put;
+  IDBObjectStore.prototype.put = function (v: unknown, k?: IDBValidKey) { if (has(v)) throw new DOMException("Error preparing Blob/File data to be stored in object store", "UnknownError"); return put.call(this, v, k); };
+};
+test.beforeEach(async ({ page }) => { await page.addInitScript(NO_FILES); });
 const JPEG = { name: "p.jpg", mimeType: "image/jpeg", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64") };
 const DB = /\/(rest|auth|storage|functions)\/v1\//;
 test.beforeEach(() => { rpcCalls.length = uploads.length = 0; missingRpc.clear(); workDone.clear(); });

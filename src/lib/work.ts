@@ -8,6 +8,7 @@
 import { createStore, del, delMany, get, getMany, keys, promisifyRequest, set } from "idb-keyval";
 import { auditDrafts, type AuditForm, type LocalDraft } from "./auditDrafts";
 import { errorCode } from "./errors";
+import { packFile, unpackFile, type KeptFile } from "./keptFile";
 import { currentStore } from "./maint";
 import { refused as notJustConnection, waitedSeconds } from "./offline";
 import { newId, putPhoto, removePhotos, shrinkImage } from "./photos";
@@ -70,7 +71,7 @@ const refOf = new WeakMap<File, PhotoRef>();
 const memory = new Map<string, Blob>();
 /** records removed since: a photo still open in a form is written again under a new one */
 const gone = new Set<string>();
-interface StoredPhoto { blob: Blob; small: boolean; at: number }
+interface StoredPhoto { file: KeptFile; small: boolean; at: number }
 /** Keeps a chosen photo. `full` = there was no room for it on the device. */
 async function keepPhoto(f: File): Promise<{ ref: PhotoRef; full: boolean }> {
   const had = refOf.get(f); const known = had && !gone.has(had.id) ? had : undefined;
@@ -79,7 +80,7 @@ async function keepPhoto(f: File): Promise<{ ref: PhotoRef; full: boolean }> {
   // a photo that cannot be opened is kept as it is; sending says so
   const small = await shrinkImage(f).catch(() => null);
   refOf.set(f, ref);
-  try { await set(ref.id, { blob: small ?? f, small: !!small, at: Date.now() } satisfies StoredPhoto); memory.delete(ref.id); return { ref, full: false }; }
+  try { await set(ref.id, { file: await packFile(small ?? f), small: !!small, at: Date.now() } satisfies StoredPhoto); memory.delete(ref.id); return { ref, full: false }; }
   catch { memory.set(ref.id, f); return { ref, full: true }; }
 }
 async function keepPhotos(files: Record<string, File[]>): Promise<{ photos: Photos; full: boolean }> {
@@ -92,14 +93,15 @@ async function filesOf(photos: Photos): Promise<Record<string, File[]>> {
   for (const [slot, refs] of Object.entries(photos)) {
     // one photo that cannot be read must not hide the rest of the work
     const found = await Promise.all(refs.map((r) => get<StoredPhoto>(r.id).catch(() => undefined)));
-    out[slot] = found.flatMap((x, i) => { if (!x) return []; const f = new File([x.blob], refs[i].name, { type: x.blob.type || "image/jpeg", lastModified: x.at }); refOf.set(f, refs[i]); return [f]; });
+    out[slot] = found.flatMap((x, i) => { if (!x) return []; const f = new File([x.file.bytes], refs[i].name, { type: x.file.type || "image/jpeg", lastModified: x.at }); refOf.set(f, refs[i]); return [f]; });
   }
   return out;
 }
 async function photoToSend(ref: PhotoRef): Promise<Blob> {
   const s = await get<StoredPhoto>(ref.id).catch(() => undefined);
-  if (s?.small) return s.blob;
-  const raw = s?.blob ?? memory.get(ref.id);
+  const kept = s && unpackFile(s.file);
+  if (s?.small) return kept!;
+  const raw = kept ?? memory.get(ref.id);
   if (!raw) throw new Error("PHOTO_LOST");
   return shrinkImage(raw);
 }

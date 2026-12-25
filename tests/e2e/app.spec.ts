@@ -2362,6 +2362,7 @@ test("a custom role gets the weekly check button only with the permission the se
     await page.route(/rest\/v1\/departments/, (r) => r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify([
       { code: "electrical", name_ar: "الكهرباء", name_en: "Electrical", icon: "bolt", sort: 1, active: true, unit_check: "weekly_audit", weekly_target: true, fault_prefix: null, zone_techs: false, zone_tech_limit: null, builtin_role: null, notify_name_ar: null }]) }));
     await page.goto("./#/asset/a00000e1-0000-4000-8000-000000000000");
+    await expect(page.getByTestId("history-head")).toBeVisible();   // only the # changed: let it load before reloading
     await page.reload();
     await expect(page.getByTestId("history-head")).toBeVisible();
     await expect(page.getByTestId("do-service")).toHaveCount(0);

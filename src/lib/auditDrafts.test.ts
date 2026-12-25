@@ -32,6 +32,15 @@ test("answers and photos come back; a photo is written once however often the te
   expect(d.form).toMatchObject({ notes: "g", fault: true, faultDesc: "d", st: { a: { value: "fail", files: [f] } } });
 });
 
+test("photos are stored as bytes (Safari refuses files), and the files kept by older versions still open", async () => {
+  await auditDrafts.save("k", draft([file("1.jpg")]));
+  const id = [...db.keys()].find((k) => k.includes(":photo:"))!;
+  expect((db.get(id) as { bytes: unknown }).bytes).toBeInstanceOf(ArrayBuffer);
+  const back = async () => { const [f] = (await auditDrafts.load("k"))!.form.st.a.files; return [f.name, f.type, await f.text()]; };
+  expect(await back()).toEqual(["1.jpg", "image/jpeg", "1.jpg"]);
+  db.set(id, file("old.jpg")); expect(await back()).toEqual(["old.jpg", "image/jpeg", "old.jpg"]);
+});
+
 test("a removed photo and a removed draft leave nothing behind, even after a save that was still on its way", async () => {
   await auditDrafts.save("k", draft([file("1.jpg"), file("2.jpg")]));
   await auditDrafts.save("k", draft([]));
