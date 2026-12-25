@@ -75,6 +75,7 @@ export default function ReportFault() {
   return (
     <Shell title={title}>
       <p className="muted" style={{ marginTop: 0 }}>{branch?.name ?? store} <span className="code num">{store}</span></p>
+      {staff?.role === "branch_manager" && !asked && <p className="muted" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>{t("fr_fireHint")} <Link className="btn" to="/fire/new" data-testid="to-fire">{t("fr_report")}</Link></p>}
       {units.length === 0 ? <Empty text={t("noEquipment")} /> : (
         <div className="grid" style={{ maxWidth: 640 }}>
           <DraftNote form={form} />

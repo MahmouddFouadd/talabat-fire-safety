@@ -32,6 +32,8 @@ const MSG: Record<string, [string, string]> = {
   CLEANING_PHOTOS_REQUIRED: ["مطلوب صورتين للصيانة والنظافة.", "Two maintenance/cleaning photos are required."],
   PHOTO_REQUIRED: ["لازم صورة واحدة على الأقل.", "At least one photo is required."],
   TOO_MANY_PHOTOS: ["عدد الصور أكتر من المسموح. شيل صورة وحاول تاني.", "Too many photos. Remove one and try again."],
+  INVALID_EQUIPMENT: ["نوع المعدة ده مش متاح. اختار نوع تاني.", "This equipment type is not available. Choose another one."],
+  TEXT_TOO_LONG: ["الكلام أطول من المسموح (2000 حرف). اختصره شوية.", "The text is too long (2000 letters at most). Make it shorter."],
   DESCRIPTION_REQUIRED: ["اكتب المشكلة.", "Describe the problem."],
   DESCRIPTION_TOO_LONG: ["الكلام طويل أوي (أقصى 2000 حرف).", "Text too long (max 2000 characters)."],
   NOTE_REQUIRED: ["اكتب الملاحظة.", "Enter a note."],

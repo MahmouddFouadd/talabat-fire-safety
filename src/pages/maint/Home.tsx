@@ -187,7 +187,7 @@ function RoleHome() {
   if (role !== "branch_manager" && myZones.length === 0) return <Shell title={title}><div className="banner warn">{t("noAssignment")}</div></Shell>;
 
   return (
-    <Shell title={title} actions={role === "branch_manager" ? can("faults.report") && <Link className="btn pri" to="/faults/new" data-testid="home-report"><Icon name="bell" size={16} />{t("reportFault")}</Link>
+    <Shell title={title} actions={role === "branch_manager" ? can("faults.report") && <><Link className="btn pri" to="/faults/new" data-testid="home-report"><Icon name="bell" size={16} />{t("reportFault")}</Link><Link className="btn" to="/fire/new" data-testid="home-fire"><Icon name="flame" size={16} />{t("fr_report")}</Link></>
       : tech && can("audits.perform") ? <Link className="btn pri" to="/audits/new" data-testid="home-audit"><Icon name="inspections" size={16} />{t("startAudit")}</Link> : undefined}>
       <QuickEquipmentSearch />
       {tech && weekly.data?.rows.map((r) => (

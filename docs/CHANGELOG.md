@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## Not released — field work is never lost without internet (migration 43)
+## Not released — field work is never lost without internet, phone screens, fire reports (migrations 43 and 44)
 - Fault reports, repairs, weekly checks, periodic maintenance, checklists, fault notes / status and work on fire issues, with their photos, are kept on the device while they are filled in and after they are saved. Closing or killing the app loses nothing; saved work is sent by itself when the server answers.
 - The same work is saved once however often it is sent (`submit_work`, `work_receipts`), keeps the time it was done (up to 7 days back), and is never sent under another person's account. Work the server refuses waits with its reason and can be opened, corrected or deleted.
 - The app opens without internet with the person's own lists (at most a day old, with a line that says so). The lists are removed on sign-out; unsent work stays for its owner.
@@ -14,6 +14,14 @@ Phone screens:
 - Android 15 and later: the page gets the real size of the system bars and ends above the keyboard.
 - A notification that is still opening no longer pulls the person back from the page they went to meanwhile.
 - The automatic layout check now fails on cut text, hidden columns and sideways scrolling on phones.
+
+Fire safety between inspections (migration 44):
+- The branch manager, the technician who covers the branch and the admin report a fire problem at any time, with photos, also without internet. The branch manager follows the problems of the branch in one screen.
+- One issue for one defect: an inspection that finds a defect whose issue is still open writes on that issue (history, "seen N times", a worse one raises the priority) instead of opening another one each week. The technician can say it is a different defect. Older app versions link it without asking. Issues that were already repeated are not changed.
+- A solved problem that comes back opens a new issue. Work on a fire issue can bring photos of the repair.
+- Deleting an inspection keeps an issue that a later inspection, or somebody's report, found again.
+- **Order of release: migrations 43 and 44 first, then the web.** Rollback: `ops/44`, then `ops/43`.
+- Not included: photos inside the weekly fire inspection itself.
 
 ## 1.30.0 — 2026-12-24 (the whole issue register; migrations 41 and 42)
 - 223 of the 236 registered issues are closed; the 13 left are listed with the reason in `docs/user-guides/reference/KNOWN_ISSUES_REGISTER.md`.

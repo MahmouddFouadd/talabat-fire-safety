@@ -24,9 +24,9 @@ const none = { sent: 0, failed: 0, results: {}, errors: {} };
 const Ctx = createContext<Outbox>({ items: [], work: [], syncing: false, sync: async () => undefined, done: {}, sendNow: async () => none, peek: async () => undefined });
 export const useOutbox = () => useContext(Ctx);
 
-const INSPECTION_LISTS = ["store-status", "inspections", "issues", "dashboard", "latest-per-store"];
+const INSPECTION_LISTS = ["store-status", "inspections", "issues", "dashboard", "latest-per-store", "fire-branch"];
 const WORK_LISTS = ["faults", "fault", "asset-history", "asset-overview", "asset-timeline", "equipment-search", "notifications", "maint-dashboard", "maint-due", "weekly",
-  "checklist-audits", "checklist-audit", "my-issues", "issues", "store-status"];
+  "checklist-audits", "checklist-audit", "my-issues", "issues", "fire-branch", "store-status"];
 
 /** Sends the signed-in person's waiting work from any screen. Mounted once, only while somebody is signed in. */
 export function OutboxProvider({ children }: { children: ReactNode }) {

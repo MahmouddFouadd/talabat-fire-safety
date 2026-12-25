@@ -44,7 +44,7 @@ const ADMIN: Item[] = [
 ];
 /** short names for the phone's bottom bar (the full name stays the button's accessible name) */
 const SHORT: Partial<Record<TKey, TKey>> = { dashboard: "ui_home", issues: "ui_fireIssues", fridgeFaults: "ac_faults", managerHome: "ui_home", w_maintDue: "ui_due", techPerformance: "ui_perf",
-  rfFaults: "ac_faults", acFaults: "ac_faults", es_title: "ui_search", notifications: "ui_alerts", branchAudits: "checklistAudits", reportFault: "ui_report", history: "ac_history" };
+  rfFaults: "ac_faults", acFaults: "ac_faults", es_title: "ui_search", notifications: "ui_alerts", branchAudits: "checklistAudits", reportFault: "ui_report", fr_nav: "fr_navShort", history: "ac_history" };
 /** the four admin items on the phone's bottom bar; everything else is under "More" */
 const ADMIN_MOBILE = ["/admin", "/admin/stores", "/admin/issues", "/faults"];
 const TECH: Item[] = [
@@ -59,7 +59,7 @@ const ROLE_NAV: Partial<Record<Role, Item[]>> = {
   custom: [{ to: "/m", key: "ac_myWork", icon: "dashboard" }, { to: "/inbox", key: "notifications", icon: "bell" }],
   branch_manager: [
     { to: "/m", key: "myBranch", icon: "stores" }, { to: "/faults/new", key: "reportFault", icon: "issues" },
-    { to: "/faults", key: "myReports", icon: "report" }, { to: "/audits", key: "branchAudits", icon: "inspections" },
+    { to: "/faults", key: "myReports", icon: "report" }, { to: "/fire", key: "fr_nav", icon: "flame" }, { to: "/audits", key: "branchAudits", icon: "inspections" },
     { to: "/equipment-search", key: "es_title", icon: "search" }, { to: "/inbox", key: "notifications", icon: "bell" },
   ],
   maintenance_manager: [

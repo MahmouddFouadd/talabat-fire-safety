@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { FilterBar } from "../../components/FilterBar";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Field, Kpi, Loading, Modal, Pager, useConfirm, useErrorToast, useToast } from "../../components/ui";
@@ -7,10 +7,11 @@ import { InspectionDetail } from "../../components/InspectionDetail";
 import { EqIcon, useEq } from "../../components/EqIcon";
 import { Icon } from "../../components/icons";
 import { PAGE, rpc, useInvalidate, useIssueEvents, useIssues, useStaff, useUpdateIssue } from "../../lib/api";
-import { useIssueAssignees, useIssueCounts } from "../../lib/fireIssues";
+import { useIssueAssignees, useIssueCounts, useIssuePhotos } from "../../lib/fireIssues";
 import { pageInstead } from "../../lib/inspection";
 import { useI18n, type TKey } from "../../lib/i18n";
 import { qm } from "../../lib/fill";
+import { IssuePhotos, SeenAgain } from "../../components/FireIssueCard";
 import { useServerText } from "../../lib/useServerText";
 import type { Issue, IssueStatus, Priority } from "../../lib/types";
 
@@ -24,7 +25,7 @@ export default function Issues() {
   const f = { status: sp.get("status") ?? "active", priority: sp.get("priority") ?? "", zone: sp.get("zone") ?? "", store: sp.get("store") ?? "", equipment: sp.get("equipment") ?? "", page: Number(sp.get("page") ?? 0) || 0 };
   const setF = (n: typeof f) => setSp(Object.fromEntries(Object.entries(n).filter(([k, v]) => (v !== "" || k === "status") && !(k === "page" && !v) && !(k === "status" && v === "active"))
     .map(([k, v]) => [k, String(v)])), { replace: true });
-  const list = useIssues(f); const staff = useStaff(); const counts = useIssueCounts(f);
+  const list = useIssues(f); const photos = useIssuePhotos((list.data?.rows ?? []).map((i) => i.id)); const staff = useStaff(); const counts = useIssueCounts(f);
   const eqm = useEq(); const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast(); const { ask, node } = useConfirm();
   async function removeIssue(i: Issue) {
     if (!(await ask(`${t("deleteConfirm")} ${i.issue_code}${qm(lang)}`, true))) return;
@@ -41,7 +42,7 @@ export default function Issues() {
   const n = (k: "open" | "assigned" | "in_progress" | "done") => (counts.error ? null : counts.data?.[k] ?? null);
 
   return (
-    <Shell title={t("issues")}>
+    <Shell title={t("issues")} actions={<Link className="btn" to="/fire/new" data-testid="fire-report"><Icon name="bell" size={16} />{t("fr_report")}</Link>}>
       <div className="grid g4 kpis-4" style={{ marginBottom: 12 }}>
         <Kpi dot="bad" label={t("is_open")} value={n("open")} onClick={() => set("status", "open")} />
         <Kpi dot="warn" label={t("is_assigned")} value={n("assigned")} onClick={() => set("status", "assigned")} />
@@ -71,9 +72,10 @@ export default function Issues() {
               <div>
                 <h4>{eqm.name(i.equipment)} — {i.stores?.name} <span className="code num">({i.store_code})</span></h4>
                 <p>{txt.issue(i.description)}</p>
-                <div className="meta num"><span className={`pill ${i.priority === "critical" ? "p-bad" : i.priority === "low" ? "p-none" : "p-warn"}`}>{t(`pr_${i.priority}` as TKey)}</span> <b>{t(`is_${i.status}` as TKey)}</b> · {i.issue_code} · {t("createdAt")} {df(i.created_at)}
+                <div className="meta num"><span className={`pill ${i.priority === "critical" ? "p-bad" : i.priority === "low" ? "p-none" : "p-warn"}`}>{t(`pr_${i.priority}` as TKey)}</span> <SeenAgain n={i.seen_count} /> <b>{t(`is_${i.status}` as TKey)}</b> · {i.issue_code} · {t("createdAt")} {df(i.created_at)}
                   {i.assigned_to && <> · {t("assignTo")} {name(i.assigned_to)}</>}
                   {i.resolved_at && <> · {t("resolvedAt")} {df(i.resolved_at)}</>}</div>
+                <IssuePhotos photos={photos.data?.[i.id]} />
                 {i.resolution_notes && <p style={{ marginTop: 6 }}><b>{t("resolutionNotes")}:</b> {i.resolution_notes}</p>}
               </div>
               <div className="flow">
@@ -136,6 +138,7 @@ function ActDialog({ act, current, onClose }: { act: Act; current: string; onClo
 }
 
 function History({ issue, onClose }: { issue: Issue; onClose: () => void }) {
+  const txt = useServerText();
   const { t, df, dir } = useI18n();
   const ev = useIssueEvents(issue.id); const staff = useStaff();
   return (
@@ -144,8 +147,8 @@ function History({ issue, onClose }: { issue: Issue; onClose: () => void }) {
         <div className="r"><span>{t("is_open")}</span><span>{df(issue.created_at, true)}</span></div>
         {ev.data?.map((e) => (
           <div className="r" key={e.id} style={{ flexDirection: "column" }}>
-            <div style={{ display: "flex", justifyContent: "space-between" }}><b>{e.from_status ? t(`is_${e.from_status}` as TKey) : ""} {dir === "rtl" ? "←" : "→"} {t(`is_${e.to_status}` as TKey)}</b><span>{df(e.at, true)}</span></div>
-            <span className="code">{staff.data?.find((s) => s.id === e.actor_id)?.full_name}{e.note ? ` — ${e.note}` : ""}</span>
+            <div style={{ display: "flex", justifyContent: "space-between" }}><b>{e.from_status && e.from_status !== e.to_status ? `${t(`is_${e.from_status}` as TKey)} ${dir === "rtl" ? "←" : "→"} ` : ""}{t(`is_${e.to_status}` as TKey)}</b><span>{df(e.at, true)}</span></div>
+            <span className="code">{staff.data?.find((s) => s.id === e.actor_id)?.full_name}{e.note ? ` — ${txt.issue(e.note)}` : ""}</span>
           </div>
         ))}
       </div>

@@ -42,7 +42,7 @@ export default function Settings() {
     try {
       const tables: [string, string][] = [["zones", "id"], ["staff", "id"], ["stores", "store_code"], ["store_equipment", "store_code"],
         ["equipment_types", "code"], ["store_items", "store_code,type_code"], ["app_settings", "key"], ["inspections", "id"],
-        ["inspection_items", "inspection_id,type_code"], ["issues", "id"], ["issue_events", "id"],
+        ["inspection_items", "inspection_id,type_code"], ["issues", "id"], ["issue_events", "id"], ["issue_photos", "id"],
         ["departments", "code"], ["asset_types", "code"], ["assets", "id"], ["asset_transfers", "id"], ["zone_technicians", "zone_id,staff_id,discipline"], ["asset_faults", "id"], ["asset_fault_events", "id"],
         ["asset_maintenance", "id"], ["asset_audits", "id"], ["asset_photos", "id"], ["maintenance_plans", "type_code"], ["asset_plan_overrides", "asset_id"], ["audit_templates", "id"], ["audit_template_items", "id"],
         ["checklist_audits", "id"], ["checklist_audit_events", "id"], ["manager_scopes", "id"], ["access_roles", "id"], ["role_permissions", "role_id,permission"], ["role_scopes", "id"], ["staff_roles", "staff_id,role_id"],

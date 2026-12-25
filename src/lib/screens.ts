@@ -16,6 +16,8 @@ export const SCREENS = {
   "/tech": { roles: ["technician"] },
   "/tech/history": { roles: ["technician"] },
   "/my-issues": { roles: ["technician", ...MAINT_ROLES] },
+  "/fire": { roles: ["technician", "branch_manager"], perm: ["faults.report"] },
+  "/fire/new": { roles: ["technician", "branch_manager"], perm: ["faults.report"] },
   "/m": { roles: MAINT_ROLES },
   "/inbox": { roles: ["technician", ...MAINT_ROLES] },
   "/faults": { roles: BUILTIN_MAINT, perm: ["faults.view"] },

@@ -4,9 +4,12 @@ import { type IssueFilter } from "./api";
 import { supabase } from "./supabase";
 import type { Issue, IssueStatus, Priority } from "./types";
 
+export interface IssuePhoto { path: string; slot: "report" | "repair" }
 export interface MyIssue {
   id: string; issue_code: string; store_code: string; store_name: string; equipment: string; description: string; priority: Priority; status: IssueStatus;
   created_at: string; resolved_at: string | null; resolution_notes: string | null;
+  /** migration 44; undefined before it */
+  photos?: IssuePhoto[]; seen_count?: number; last_seen_at?: string | null; reporter?: string | null; assignee?: string | null;
   events: { id: number; from_status: IssueStatus | null; to_status: IssueStatus; note: string | null; at: string; by: string | null }[];
 }
 
@@ -26,6 +29,28 @@ export const useIssueCounts = ({ priority, zone, store, equipment }: Omit<IssueF
       return [k, count] as const;
     }));
     return Object.fromEntries(counts) as Record<keyof typeof groups, number | null>;
+  },
+});
+/** One branch: its equipment codes, its open fire issues and those finished in the last 30 days (migration 44). null = the update is not applied yet */
+export interface FireBranch { equipment: string[]; issues: MyIssue[] }
+export const isOpen = (i: { status: IssueStatus }) => !["resolved", "closed"].includes(i.status);
+export const useFireBranch = (store: string | null | undefined) => useQuery({
+  queryKey: ["fire-branch", store], enabled: !!store,
+  queryFn: async () => {
+    const { data, error } = await supabase.rpc("fire_branch", { p_store: store });
+    if (error) { if (["PGRST202", "42883"].includes(error.code)) return null; throw error; }
+    return data as FireBranch;
+  },
+});
+/** photos of these issues, by issue; none when the update is not applied yet */
+export const useIssuePhotos = (ids: string[]) => useQuery({
+  queryKey: ["issues", "photos", ids], enabled: ids.length > 0,
+  queryFn: async () => {
+    const { data, error } = await supabase.from("issue_photos").select("issue_id, path, slot").in("issue_id", ids).order("created_at").order("id");
+    if (error) { if (["PGRST205", "42P01"].includes(error.code)) return {}; throw error; }
+    const out: Record<string, IssuePhoto[]> = {};
+    for (const p of data as (IssuePhoto & { issue_id: string })[]) (out[p.issue_id] ??= []).push(p);
+    return out;
   },
 });
 /** null = the database update is not applied yet */

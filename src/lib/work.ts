@@ -1,7 +1,7 @@
 /* Work done in the field, kept on this device until the server has it (IndexedDB, survives closing or killing the app):
      • drafts  – a form being filled, with its photos
      • queue   – a form that was saved, waiting to be sent: fault report, repair, weekly check, periodic maintenance, checklist,
-                 note / status of a fault, work on a fire issue
+                 note / status of a fault, a fire problem, work on a fire issue
    Photos have records of their own, already made small, so they are written once and not with every letter typed.
    A saved form never changes after that: the same id with the same content may be sent as often as needed, the server saves it once
    (submit_work, migration 43). Fire inspections have their own, older queue in offline.ts. */
@@ -14,7 +14,7 @@ import { refused as notJustConnection, waitedSeconds } from "./offline";
 import { newId, putPhoto, removePhotos, shrinkImage } from "./photos";
 import { supabase } from "./supabase";
 
-export type WorkKind = "fault" | "repair" | "audit" | "periodic" | "checklist" | "faultnote" | "issue";
+export type WorkKind = "fault" | "repair" | "audit" | "periodic" | "checklist" | "faultnote" | "issue" | "fire";
 /** a photo on this device; at = its address in the storage, chosen before the first upload so a retry never leaves a second copy */
 export interface PhotoRef { id: string; name: string; at?: string; up?: boolean }
 type Photos = Record<string, PhotoRef[]>;
@@ -225,6 +225,7 @@ async function sendOld(i: WorkItem, body: Record<string, unknown>) {
     case "periodic": return supabase.rpc("add_periodic_maintenance", { p });
     case "checklist": return supabase.rpc("save_checklist_audit", { p: { ...p, submit: true } });
     case "faultnote": return supabase.rpc("update_fault", { p_fault: body.fault_id, p_status: body.status, p_note: body.note });
+    case "fire": return supabase.rpc("report_fire_issue", { p });
     case "issue": return supabase.rpc("work_on_issue", { p_issue: body.issue_id, p_status: body.status, p_note: body.note });
   }
 }
@@ -236,8 +237,8 @@ async function send(i: WorkItem, { keep, asking, mine = () => true, onProgress }
   const refs = refsOf(i.photos); const at: Record<string, string[]> = {};
   if (refs.length) {
     // the unit may have moved to another branch since: its photos are saved under the branch it is in now
-    const store = await currentStore(i.place.asset!).catch((e) => { if (isRefusal(e) && i.place.store) return i.place.store; throw e; });
-    const prefix = `${store}/${i.place.asset}/`; let done = 0;
+    const unit = i.place.asset; const store = unit ? await currentStore(unit).catch((e) => { if (isRefusal(e) && i.place.store) return i.place.store; throw e; }) : i.place.store;
+    const prefix = `${store}/${unit ?? "fire"}/`; let done = 0;
     for (const r of refs) {
       if (!r.at?.startsWith(prefix)) { r.at = `${prefix}${newId()}.jpg`; r.up = false; await keep(); }
       if (!r.up) { await still(); await putPhoto(r.at, await photoToSend(r)); r.up = true; await keep(); }

@@ -11,7 +11,7 @@ import type { Staff } from "./types";
 export const KEEP_MS = 24 * 3600_000;
 /** the lists the field screens need; reports, users and settings of the admin are not kept */
 const KEEP = new Set(["my-access", "stores", "store-status", "store-equipment", "store-items", "equipment-types", "settings", "public-settings", "zones", "departments", "asset-types",
-  "assets", "asset", "asset-history", "asset-overview", "asset-timeline", "faults", "fault", "my-issues", "audit-templates", "checklist-audits", "checklist-audit", "maint-due", "my-plan-types", "fire-zones", "my-team", "notifications", "weekly"]);
+  "assets", "asset", "asset-history", "asset-overview", "asset-timeline", "faults", "fault", "my-issues", "fire-branch", "audit-templates", "checklist-audits", "checklist-audit", "maint-due", "my-plan-types", "fire-zones", "my-team", "notifications", "weekly"]);
 const SLOW_MS = 3000;
 const LIST = "offq:", WHO = "offstaff";
 interface Kept { data: unknown; at: number }

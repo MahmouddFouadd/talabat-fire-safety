@@ -17,6 +17,14 @@ export const arFire = {
   fi_noneFilter: "مفيش فروع في الاختيار ده.", fi_draftOn: "مسودة من",
   fi_done: "اتحل أو اتقفل", fi_noneIssues: "مفيش أعطال بالاختيارات دي.", fi_from: "من", fi_to: "إلى",
   fi_itemsFailed: "المعدات الإضافية ما اتحمّلتش.",
+  fr_nav: "مشاكل الحريق", fr_navShort: "الحريق", fr_with: "المسؤول عنها:", fr_title: "مشاكل الحريق في الفرع", fr_report: "بلّغ عن مشكلة حريق", fr_none: "مفيش مشاكل حريق مفتوحة في الفرع.",
+  fr_notReady: "الشاشة دي محتاجة تحديث قاعدة البيانات رقم 44. بلّغ مسؤول النظام.", fr_done: "اتحلت آخر 30 يوم",
+  fr_what: "المشكلة في إيه؟", fr_isSame: "فيه مشكلة مفتوحة على نفس النوع. هي نفسها؟", fr_same: "أيوه، نفس المشكلة", fr_other: "لأ، مشكلة تانية", fr_choose: "اختار هي نفس المشكلة ولا مشكلة تانية.",
+  fr_descPh: "مثلاً: طفاية جنب الباب فاضية / كابينة الخرطوم مكسورة", fr_photo: "صورة المشكلة", fr_urgent: "عاجل، فيه خطر دلوقتي",
+  fr_send: "ابعت البلاغ", fr_sent: "البلاغ اتبعت", fr_added: "اتضاف على المشكلة المفتوحة", fr_goesTo: "البلاغ بيوصل لفني السلامة المسؤول عن الفرع وللإدارة.",
+  fr_seen: "اتكررت", fr_times: "مرات", fr_by: "بلّغ", fr_photos: "صور المشكلة", fr_repairPhotos: "صور الإصلاح", fr_noType: "مفيش معدات حريق مسجّلة للفرع ده.",
+  fr_fireHint: "طفايات أو كابينة خرطوم أو إنذار حريق؟", fr_openHere: "فيه ملاحظة مفتوحة على النوع ده:",
+  fr_willAdd: "هتتسجّل على الملاحظة المفتوحة", fr_sameShort: "نفس الملاحظة", fr_newShort: "ملاحظة جديدة", fr_addedCount: "على ملاحظات مفتوحة",
 };
 export const enFire: Record<keyof typeof arFire, string> = {
   fi_myIssues: "My issues", fi_title: "Fire issues assigned to you", fi_none: "No fire issues are assigned to you.",
@@ -36,4 +44,12 @@ export const enFire: Record<keyof typeof arFire, string> = {
   fi_noneFilter: "No stores match this choice.", fi_draftOn: "Draft from",
   fi_done: "Resolved or closed", fi_noneIssues: "No issues match these filters.", fi_from: "From", fi_to: "To",
   fi_itemsFailed: "The extra equipment could not be loaded.",
+  fr_nav: "Fire problems", fr_navShort: "Fire", fr_with: "Assigned to:", fr_title: "Fire problems in the store", fr_report: "Report a fire problem", fr_none: "No open fire problems in this store.",
+  fr_notReady: "This screen needs database update 44. Tell the admin.", fr_done: "Solved in the last 30 days",
+  fr_what: "What is the problem with?", fr_isSame: "A problem with this equipment is already open. Is it the same one?", fr_same: "Yes, the same problem", fr_other: "No, another problem", fr_choose: "Choose: the same problem or another one.",
+  fr_descPh: "e.g. the extinguisher by the door is empty / the hose cabinet is broken", fr_photo: "Photo of the problem", fr_urgent: "Urgent, there is a danger now",
+  fr_send: "Send the report", fr_sent: "Report sent", fr_added: "Added to the open problem", fr_goesTo: "The report goes to the fire technician of the store and to the admins.",
+  fr_seen: "Seen", fr_times: "times", fr_by: "Reported by", fr_photos: "Photos of the problem", fr_repairPhotos: "Photos of the repair", fr_noType: "No fire equipment is registered for this store.",
+  fr_fireHint: "Extinguisher, hose cabinet or fire alarm?", fr_openHere: "An issue is already open for this equipment:",
+  fr_willAdd: "Will be written on the open issue", fr_sameShort: "The same issue", fr_newShort: "A new issue", fr_addedCount: "on open issues",
 };
