@@ -242,7 +242,7 @@ jobs:
           EOF
 
       - name: Publish official GitHub Release
-        uses: softprops/action-gh-release@72f2c25fcb47643c292f7107632f7a47c1df5cd8 # v2.3.2
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           tag_name: ${{ env.VERSION_NAME }}
           body_path: out/RELEASE_NOTES.md
