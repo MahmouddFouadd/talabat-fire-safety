@@ -1,6 +1,6 @@
 /* Texts of the equipment search and the complete unit history (migration 38). Merged into the main dictionaries in i18n.tsx. */
 export const arHistory = {
-  qs_title: "ابحث عن معدة وشوف تاريخها كله", qs_placeholder: "كود الفرع أو اسم / رقم المعدة — مثال: DS5 أو RE-3 أو DS5 RE-3",
+  qs_title: "ابحث عن معدة وشوف تاريخها كله", qs_placeholder: "مثال: DS5 أو RE-3",
   qs_hint: "اكتب كود الفرع لوحده يطلعلك كل معداته، أو اسم / رقم المعدة، أو الاتنين مع بعض. اختار النوع لو عايز تضيّق البحث، ودوس على أي معدة تفتح سجلها كامل.",
   qs_anyType: "كل الأنواع", qs_advanced: "بحث متقدم", qs_all: "كل النتائج", qs_history: "السجل", qs_error: "حصلت مشكلة في البحث. جرّب تاني.",
   es_title: "بحث المعدات", es_store: "كود الفرع", es_storeHint: "مثال: DS20 — أو جزء من اسم الفرع",
@@ -23,7 +23,6 @@ export const arHistory = {
   mnt_tooManyPhotos: "الصور الزيادة مااتضافتش. أقصى عدد:", mnt_notImage: "اخترت ملف مش صورة، فمااتضافش.",
   mnt_problemNote: "المشكلة هتتسجّل في تاريخ المعدة بس، ومش هتفتح بلاغ عطل. لو محتاجة إصلاح، اطلب من مدير الفرع يبلّغ عن العطل.",
   mnt_problemNoteCan: "المشكلة هتتسجّل في تاريخ المعدة بس، ومش هتفتح بلاغ عطل. لو محتاجة إصلاح، دوس «بلّغ عن عطل» في صفحة المعدة بعد الحفظ.",
-  mnt_firstKept: "نسخة سابقة اتحفظت قبل كده لأن الرد مكانش وصل، والتعديل اللي عملته بعدها متحفظش. راجع سجل المعدة. لو عايز تضيف ده كسجل جديد دوس حفظ تاني.",
   mnt_problemSaved: "المراجعة اتحفظت، بس مااتفتحش بلاغ عطل.",
   mnt_noCheck: "القسم ده مش محدد له مراجعة أو صيانة دورية في الإعدادات، فمفيش نموذج هنا. تقدر تفتح تاريخ المعدة.",
   mnt_dateFrom: "من تاريخ", mnt_dateTo: "إلى تاريخ",
@@ -34,7 +33,7 @@ export const arHistory = {
   mnt_colUnit: "المعدة", mnt_colProblem: "المشكلة", mnt_colReported: "وقت البلاغ", mnt_colResolved: "وقت الحل", mnt_colHow: "طريقة الحل",
 };
 export const enHistory: Record<keyof typeof arHistory, string> = {
-  qs_title: "Find a unit and see its full history", qs_placeholder: "Branch code or equipment name / number — e.g. DS5, RE-3 or DS5 RE-3",
+  qs_title: "Find a unit and see its full history", qs_placeholder: "e.g. DS5 or RE-3",
   qs_hint: "Type a branch code alone for all its equipment, a unit's name / number, or both. Pick a type to narrow it down, then tap any unit to open its complete history.",
   qs_anyType: "All types", qs_advanced: "Advanced search", qs_all: "All results", qs_history: "History", qs_error: "Search failed. Try again.",
   es_title: "Equipment search", es_store: "Branch code", es_storeHint: "e.g. DS20 — or part of the branch name",
@@ -57,7 +56,6 @@ export const enHistory: Record<keyof typeof arHistory, string> = {
   mnt_tooManyPhotos: "The extra photos were not added. Maximum:", mnt_notImage: "One of the files is not a photo, so it was not added.",
   mnt_problemNote: "The problem is only recorded in the unit's history; it does not open a fault report. If it needs a repair, ask the branch manager to report the fault.",
   mnt_problemNoteCan: "The problem is only recorded in the unit's history; it does not open a fault report. If it needs a repair, press “Report a fault” on the unit's page after saving.",
-  mnt_firstKept: "An earlier version was already saved; its answer did not reach you, and the change you made after it was not saved. Check the unit's history. To add this as a new record, press save again.",
   mnt_problemSaved: "The check was saved, but no fault report was opened.",
   mnt_noCheck: "This department has no weekly check or periodic maintenance in Settings, so there is no form here. You can open the unit's history.",
   mnt_dateFrom: "From date", mnt_dateTo: "To date",

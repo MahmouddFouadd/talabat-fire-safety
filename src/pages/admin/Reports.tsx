@@ -62,7 +62,7 @@ export default function Reports() {
 
   return (
     <Shell title={t("reports")}>
-      <div className="segpills" role="tablist" style={{ marginBottom: 12 }}>
+      <div className="segpills tabs" role="tablist" style={{ marginBottom: 12 }}>
         {[...TABS, ...customTypes.map((c) => c.code)].map((k) => (
           <button key={k} role="tab" aria-selected={tab === k} aria-pressed={tab === k} onClick={() => setTab(k)}><EqIcon code={k} icon={eqm.icon(k)} size={20} />{name(k)}</button>
         ))}

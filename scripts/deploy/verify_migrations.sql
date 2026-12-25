@@ -79,6 +79,12 @@ select
     and exists (select 1 from pg_constraint where conname = 'equipment_types_names_check')
     and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'maintenance_plans' and column_name = 'interval_history')
     and public.setting_defaults() ->> 'app_name_en' = 'Talabat Mart Facilities' end as m42_objects,
+  -- 43 work sent later: one function for signed-in users, its helper for nobody, receipts read only
+  case when exists (select 1 from applied where version = '20261226000043') then
+    coalesce(has_function_privilege('authenticated', to_regprocedure('public.submit_work(jsonb)'), 'execute')
+    and not has_function_privilege('authenticated', to_regprocedure('public._work_done_at(text,uuid,timestamptz)'), 'execute')
+    and has_table_privilege('authenticated', to_regclass('public.work_receipts'), 'select')
+    and not has_table_privilege('authenticated', to_regclass('public.work_receipts'), 'insert,update,delete'), false) end as m43_objects,
   -- past damage of the bug fixed by 40 (information only): branches where one save by the app turned a quantity into 0 that is still 0
   (select coalesce(string_agg(distinct a.entity_id || ' ' || k.key || ' ' || (k.value->>'from') || '→0 (' || a.at::date || ')', ', '), 'none')
      from public.audit_logs a cross join lateral jsonb_each(a.detail) k join public.store_equipment se on se.store_code = a.entity_id
@@ -107,5 +113,5 @@ select
      and p.proname in ('save_team', 'add_team_member', 'remove_team_member', 'save_label_template', 'archive_label_template', 'set_label_default', 'label_data', 'transfer_asset',
                        'search_equipment', 'asset_overview', 'asset_timeline', 'team_people', 'my_fire_issues', 'work_on_issue', 'save_store_quantities', 'admin_save_store',
                        'save_settings', 'admin_save_staff', 'mark_temporary_password', 'my_password_is_temporary', 'pin_check',
-                       'issue_assignees', 'my_plan_types', 'maintenance_plan_history')
+                       'issue_assignees', 'my_plan_types', 'maintenance_plan_history', 'submit_work')
      and has_function_privilege('anon', p.oid, 'execute'))                                    as anon_new_rpcs;

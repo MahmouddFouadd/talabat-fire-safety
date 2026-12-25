@@ -1,3 +1,4 @@
+import { BACKUP_TABLES } from "../../lib/backupTables";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Shell } from "../../components/Shell";
@@ -40,16 +41,9 @@ export default function Settings() {
   async function backup() {
     setBusy(true);
     try {
-      const tables: [string, string][] = [["zones", "id"], ["staff", "id"], ["stores", "store_code"], ["store_equipment", "store_code"],
-        ["equipment_types", "code"], ["store_items", "store_code,type_code"], ["app_settings", "key"], ["inspections", "id"],
-        ["inspection_items", "inspection_id,type_code"], ["issues", "id"], ["issue_events", "id"],
-        ["departments", "code"], ["asset_types", "code"], ["assets", "id"], ["asset_transfers", "id"], ["zone_technicians", "zone_id,staff_id,discipline"], ["asset_faults", "id"], ["asset_fault_events", "id"],
-        ["asset_maintenance", "id"], ["asset_audits", "id"], ["asset_photos", "id"], ["maintenance_plans", "type_code"], ["asset_plan_overrides", "asset_id"], ["audit_templates", "id"], ["audit_template_items", "id"],
-        ["checklist_audits", "id"], ["checklist_audit_events", "id"], ["manager_scopes", "id"], ["access_roles", "id"], ["role_permissions", "role_id,permission"], ["role_scopes", "id"], ["staff_roles", "staff_id,role_id"],
-        ["staff_permissions", "staff_id,permission"], ["staff_scopes", "id"], ["teams", "id"], ["team_members", "id"], ["weekly_snapshots", "week_start,staff_id,discipline"], ["label_templates", "id"]];
       const out: Record<string, unknown> = { exported_at: new Date().toISOString() };
       const counts: Record<string, number> = {};
-      for (const [tb, key] of tables) {
+      for (const [tb, key] of BACKUP_TABLES) {
         // stable order so paging never skips or repeats rows
         const rows = await fetchAll<unknown>((a, z) => key.split(",").reduce((b, k) => b.order(k), supabase.from(tb).select("*")).range(a, z));
         out[tb] = rows; counts[tb] = rows.length;
@@ -69,7 +63,9 @@ export default function Settings() {
       <section className="card glass">
         <h3 className="ttl">{t("general")}</h3>
         <div className="grid g2">
-          {TEXT_KEYS.map((k) => <Field key={k} label={t(labels[k])} error={noName(k) ? t("required") : undefined}><input className="input" dir={k.endsWith("_en") ? "ltr" : "rtl"} maxLength={200} value={String(f[k] ?? "")} onChange={(e) => set(k, e.target.value)} /></Field>)}
+          {TEXT_KEYS.map((k) => <Field key={k} label={t(labels[k])} error={noName(k) ? t("required") : undefined}>{k.startsWith("login_message")
+            ? <textarea className="input" rows={2} dir={k.endsWith("_en") ? "ltr" : "rtl"} maxLength={200} value={String(f[k] ?? "")} onChange={(e) => set(k, e.target.value.replace(/\n/g, " "))} />
+            : <input className="input" dir={k.endsWith("_en") ? "ltr" : "rtl"} maxLength={200} value={String(f[k] ?? "")} onChange={(e) => set(k, e.target.value)} />}</Field>)}
           <Field label={t("overdueDays")} hint={t("st_daysLimit")} error={badDays ? t("st_outOfRange") : undefined}><input className="input num" type="number" aria-invalid={badDays} min={1} max={60} value={String(f.overdue_days ?? 7)} onChange={(e) => set("overdue_days", e.target.value)} /></Field>
           <Field label={t("idleMinutes")} hint={t("st_minutesLimit")} error={badIdle ? t("st_outOfRange") : undefined}><input className="input num" type="number" aria-invalid={badIdle} min={5} max={1440} value={String(f.session_idle_minutes ?? 480)} onChange={(e) => set("session_idle_minutes", e.target.value)} /></Field>
         </div>

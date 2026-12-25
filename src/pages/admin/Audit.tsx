@@ -1,5 +1,6 @@
 import { useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
+import { FilterBox } from "../../components/FilterBar";
 import { Empty, ErrorBox, Loading, Pager } from "../../components/ui";
 import { useAudit, useStaff, useStores } from "../../lib/api";
 import { useI18n, type TKey } from "../../lib/i18n";
@@ -35,6 +36,7 @@ export default function Audit() {
   return (
     <Shell title={t("audit")}>
       <div className="filters">
+        <FilterBox count={[entity, actor, store].filter(Boolean).length} onClear={() => setSp({}, { replace: true })} testId="audit-filter">
         <select className="input" value={entity} onChange={(e) => set("entity", e.target.value)} aria-label={t("entity")}>
           {ENTITIES.map((e) => <option key={e} value={e}>{e ? entityName(e) : `${t("entity")}: ${t("all")}`}</option>)}
         </select>
@@ -46,6 +48,7 @@ export default function Audit() {
           <option value="">{t("branch")}: {t("all")}</option>
           {stores.data?.map((s) => <option key={s.store_code} value={s.store_code}>{s.name} · {s.store_code}</option>)}
         </select>
+        </FilterBox>
       </div>
       {staff.error && !staff.data && <ErrorBox error={staff.error} onRetry={() => staff.refetch()} />}
       {a.isLoading ? <Loading /> : a.error ? <ErrorBox error={a.error} onRetry={() => a.refetch()} /> : !a.data?.rows.length ? <Empty /> : (
@@ -54,8 +57,8 @@ export default function Audit() {
             <thead><tr><th>{t("date")}</th><th>{t("actor")}</th><th>{t("action")}</th><th>{t("details")}</th></tr></thead>
             <tbody>{a.data.rows.map((r) => (
               <tr key={r.id}>
-                <td className="num" style={{ whiteSpace: "nowrap" }}>{df(r.at, true)}</td>
-                <td>{who(r.actor_staff)}</td>
+                <td className="num st code" style={{ whiteSpace: "nowrap" }}>{df(r.at, true)}</td>
+                <td className="lead">{who(r.actor_staff)}</td>
                 <td className="wide" style={{ minWidth: 230 }}><b>{actionName(r.action)}</b> · {entityName(r.entity)} <span className="code" style={{ overflowWrap: "anywhere" }}>{r.unit_label ? `${r.unit_label} · ` : ""}{r.store_code && r.store_code !== r.entity_id ? `${r.store_code} · ` : ""}{r.entity_id ?? ""}</span></td>
                 <td className="wide" style={{ fontSize: 12, maxWidth: 420, minWidth: 180, overflowWrap: "break-word" }} dir="ltr">{summary(r.detail)}</td>
               </tr>))}</tbody>

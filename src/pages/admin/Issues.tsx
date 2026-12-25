@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { FilterBar } from "../../components/FilterBar";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Field, Kpi, Loading, Modal, Pager, useConfirm, useErrorToast, useToast } from "../../components/ui";
@@ -7,26 +7,28 @@ import { InspectionDetail } from "../../components/InspectionDetail";
 import { EqIcon, useEq } from "../../components/EqIcon";
 import { Icon } from "../../components/icons";
 import { PAGE, rpc, useInvalidate, useIssueEvents, useIssues, useStaff, useUpdateIssue } from "../../lib/api";
-import { useIssueAssignees, useIssueCounts } from "../../lib/fireIssues";
+import { useIssueAssignees, useIssueCounts, useIssuePhotos } from "../../lib/fireIssues";
 import { pageInstead } from "../../lib/inspection";
 import { useI18n, type TKey } from "../../lib/i18n";
+import { qm } from "../../lib/fill";
+import { IssuePhotos, SeenAgain } from "../../components/FireIssueCard";
 import { useServerText } from "../../lib/useServerText";
 import type { Issue, IssueStatus, Priority } from "../../lib/types";
 
 type Act = { issue: Issue; to: IssueStatus };
 
 export default function Issues() {
-  const { t, nf, df } = useI18n(); const txt = useServerText();
+  const { t, nf, df, lang } = useI18n(); const txt = useServerText();
   // an empty status in the URL means "all"; without it the list shows the open ones
   // filters in the URL so dashboard / branch links open a filtered list and "back" keeps it
   const [sp, setSp] = useSearchParams();
   const f = { status: sp.get("status") ?? "active", priority: sp.get("priority") ?? "", zone: sp.get("zone") ?? "", store: sp.get("store") ?? "", equipment: sp.get("equipment") ?? "", page: Number(sp.get("page") ?? 0) || 0 };
   const setF = (n: typeof f) => setSp(Object.fromEntries(Object.entries(n).filter(([k, v]) => (v !== "" || k === "status") && !(k === "page" && !v) && !(k === "status" && v === "active"))
     .map(([k, v]) => [k, String(v)])), { replace: true });
-  const list = useIssues(f); const staff = useStaff(); const counts = useIssueCounts(f);
+  const list = useIssues(f); const photos = useIssuePhotos((list.data?.rows ?? []).map((i) => i.id)); const staff = useStaff(); const counts = useIssueCounts(f);
   const eqm = useEq(); const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast(); const { ask, node } = useConfirm();
   async function removeIssue(i: Issue) {
-    if (!(await ask(`${t("deleteConfirm")} ${i.issue_code}؟`, true))) return;
+    if (!(await ask(`${t("deleteConfirm")} ${i.issue_code}${qm(lang)}`, true))) return;
     try { await rpc("admin_delete_issue", { p_id: i.id }); await inv("issues", "dashboard", "store-status"); toast(t("deleted"), "ok"); } catch (e) { toastErr(e); }
   }
   const [act, setAct] = useState<Act | null>(null); const [ins, setIns] = useState<string | null>(null); const [hist, setHist] = useState<Issue | null>(null);
@@ -40,19 +42,15 @@ export default function Issues() {
   const n = (k: "open" | "assigned" | "in_progress" | "done") => (counts.error ? null : counts.data?.[k] ?? null);
 
   return (
-    <Shell title={t("issues")}>
-      <div className="grid g4" style={{ marginBottom: 16 }}>
+    <Shell title={t("issues")} actions={<Link className="btn" to="/fire/new" data-testid="fire-report"><Icon name="bell" size={16} />{t("fr_report")}</Link>}>
+      <div className="grid g4 kpis-4" style={{ marginBottom: 12 }}>
         <Kpi dot="bad" label={t("is_open")} value={n("open")} onClick={() => set("status", "open")} />
         <Kpi dot="warn" label={t("is_assigned")} value={n("assigned")} onClick={() => set("status", "assigned")} />
         <Kpi dot="info" label={t("is_in_progress")} value={n("in_progress")} onClick={() => set("status", "in_progress")} />
         <Kpi dot="ok" label={t("fi_done")} value={n("done")} onClick={() => set("status", "done")} />
       </div>
       {counts.error && !list.error ? <ErrorBox error={counts.error} onRetry={() => counts.refetch()} /> : null}
-      <FilterBar sources={["fire"]} testId="issues-filter" />
-      {f.equipment && <div className="chips" style={{ marginBottom: 8 }}>
-        {f.equipment && <button className="pill p-info" onClick={() => set("equipment", "")} data-testid="clear-equipment">{eqm.name(f.equipment)} ×</button>}
-      </div>}
-      <div className="filters">
+      <FilterBar sources={["fire"]} testId="issues-filter" moreCount={[f.status !== "active", f.priority].filter(Boolean).length} moreKeys={["status", "priority"]} more={<>
         <select className="input" value={f.status} onChange={(e) => set("status", e.target.value)} aria-label={t("status")}>
           <option value="active">{t("openIssues")}</option><option value="">{t("all")}</option>
           {(["open", "assigned", "in_progress", "resolved", "closed"] as IssueStatus[]).map((s) => <option key={s} value={s}>{t(`is_${s}` as TKey)}</option>)}
@@ -62,7 +60,10 @@ export default function Issues() {
           <option value="">{t("priority")}: {t("all")}</option>
           {(["critical", "high", "medium", "low"] as Priority[]).map((p) => <option key={p} value={p}>{t(`pr_${p}` as TKey)}</option>)}
         </select>
-      </div>
+      </>} />
+      {f.equipment && <div className="chips" style={{ marginBottom: 8 }}>
+        {f.equipment && <button className="pill p-info" onClick={() => set("equipment", "")} data-testid="clear-equipment">{eqm.name(f.equipment)} ×</button>}
+      </div>}
       {list.isLoading || instead !== null ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={() => list.refetch()} /> : !list.data?.rows.length ? <Empty text={t("fi_noneIssues")} /> : (
         <section className="card glass">
           {list.data.rows.map((i) => (
@@ -71,9 +72,10 @@ export default function Issues() {
               <div>
                 <h4>{eqm.name(i.equipment)} — {i.stores?.name} <span className="code num">({i.store_code})</span></h4>
                 <p>{txt.issue(i.description)}</p>
-                <div className="meta num"><span className={`pill ${i.priority === "critical" ? "p-bad" : i.priority === "low" ? "p-none" : "p-warn"}`}>{t(`pr_${i.priority}` as TKey)}</span> <b>{t(`is_${i.status}` as TKey)}</b> · {i.issue_code} · {t("createdAt")} {df(i.created_at)}
+                <div className="meta num"><span className={`pill ${i.priority === "critical" ? "p-bad" : i.priority === "low" ? "p-none" : "p-warn"}`}>{t(`pr_${i.priority}` as TKey)}</span> <SeenAgain n={i.seen_count} /> <b>{t(`is_${i.status}` as TKey)}</b> · {i.issue_code} · {t("createdAt")} {df(i.created_at)}
                   {i.assigned_to && <> · {t("assignTo")} {name(i.assigned_to)}</>}
                   {i.resolved_at && <> · {t("resolvedAt")} {df(i.resolved_at)}</>}</div>
+                <IssuePhotos photos={photos.data?.[i.id]} />
                 {i.resolution_notes && <p style={{ marginTop: 6 }}><b>{t("resolutionNotes")}:</b> {i.resolution_notes}</p>}
               </div>
               <div className="flow">
@@ -136,6 +138,7 @@ function ActDialog({ act, current, onClose }: { act: Act; current: string; onClo
 }
 
 function History({ issue, onClose }: { issue: Issue; onClose: () => void }) {
+  const txt = useServerText();
   const { t, df, dir } = useI18n();
   const ev = useIssueEvents(issue.id); const staff = useStaff();
   return (
@@ -144,8 +147,8 @@ function History({ issue, onClose }: { issue: Issue; onClose: () => void }) {
         <div className="r"><span>{t("is_open")}</span><span>{df(issue.created_at, true)}</span></div>
         {ev.data?.map((e) => (
           <div className="r" key={e.id} style={{ flexDirection: "column" }}>
-            <div style={{ display: "flex", justifyContent: "space-between" }}><b>{e.from_status ? t(`is_${e.from_status}` as TKey) : ""} {dir === "rtl" ? "←" : "→"} {t(`is_${e.to_status}` as TKey)}</b><span>{df(e.at, true)}</span></div>
-            <span className="code">{staff.data?.find((s) => s.id === e.actor_id)?.full_name}{e.note ? ` — ${e.note}` : ""}</span>
+            <div style={{ display: "flex", justifyContent: "space-between" }}><b>{e.from_status && e.from_status !== e.to_status ? `${t(`is_${e.from_status}` as TKey)} ${dir === "rtl" ? "←" : "→"} ` : ""}{t(`is_${e.to_status}` as TKey)}</b><span>{df(e.at, true)}</span></div>
+            <span className="code">{staff.data?.find((s) => s.id === e.actor_id)?.full_name}{e.note ? ` — ${txt.issue(e.note)}` : ""}</span>
           </div>
         ))}
       </div>

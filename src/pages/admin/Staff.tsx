@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
+import { FilterBox } from "../../components/FilterBar";
 import { ActionMenu, Empty, ErrorBox, Field, Loaded, Loading, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { adminUsers, rpc, useInvalidate, useSettings, useStaff, useStoreStatus, useStores, useZones } from "../../lib/api";
@@ -78,12 +79,14 @@ export default function Staff() {
     <Shell title={t("staff")} actions={<button className="btn pri" onClick={() => setEdit("new")}><Icon name="plus" size={16} />{t("addStaff")}</button>}>
       <div className="filters">
         <input className="input" placeholder={t("org_staffSearch")} value={q} onChange={(e) => setParam("q", e.target.value)} aria-label={t("org_staffSearch")} data-testid="staff-q" />
+        <FilterBox count={[rf, af].filter(Boolean).length} onClear={() => { const n = new URLSearchParams(sp); n.delete("role"); n.delete("status"); setSp(n, { replace: true }); }} testId="staff-filter">
         <select className="input" value={rf} onChange={(e) => setParam("role", e.target.value)} aria-label={t("role")} data-testid="staff-role-filter">
           <option value="">{t("org_allRoles")}</option>{ROLES.map((r) => <option key={r} value={r}>{t(`role_${r}` as TKey)}</option>)}
         </select>
         <select className="input" value={af} onChange={(e) => setParam("status", e.target.value)} aria-label={t("status")} data-testid="staff-status-filter">
           <option value="">{t("org_allStatuses")}</option><option value="active">{t("active")}</option><option value="inactive">{t("inactive")}</option>
         </select>
+        </FilterBox>
       </div>
       {notice && (
         <div className="banner warn" role="alert" data-testid="staff-warning"><span>{fill(t(notice.text), { name: notice.name })}</span>
@@ -97,13 +100,13 @@ export default function Staff() {
             <thead><tr><th>{t("name")}</th><th>{t("role")}</th><th>{t("zone")}</th><th>{t("stores")}</th><th>{t("login")}</th><th>{t("status")}</th><th /></tr></thead>
             <tbody>{rows.map((s) => (
               <tr key={s.id}>
-                <td><b>{s.full_name}</b><div className="code num" dir="ltr" style={{ textAlign: "start" }}>{s.username ?? "—"}{s.legacy_code ? ` · ${s.legacy_code}` : ""}</div><div className="code phone-only">{t(`role_${s.role}` as TKey)}{s.role === "branch_manager" && s.branch_code ? ` · ${s.branch_code}` : ""}</div></td>
-                <td className="mh">{t(`role_${s.role}` as TKey)}{s.role === "branch_manager" && s.branch_code ? <div className="code num">{s.branch_code}</div> : null}</td>
-                <td className="mh" data-testid="staff-zones">{zonesOf(s)?.map(zoneName).join("، ") || "—"}</td>
-                <td className="mh num">{storesOf(s.id) !== undefined && (storesOf(s.id) || s.role === "technician" || s.role === "admin") ? nf(storesOf(s.id)!) : "—"}</td>
-                <td className="mh">{s.auth_user_id ? <span className="pill p-ok">✓</span> : <span className="pill p-none">{t("noLogin")}</span>} {pins.data?.has(s.id) && <span className="pill p-info">PIN</span>}</td>
-                <td><span className={`pill ${s.active ? "p-ok" : "p-none"}`}>{t(s.active ? "active" : "inactive")}</span></td>
-                <td className="row-acts"><div className="flow">
+                <td><b>{s.full_name}</b><div className="code num" dir="ltr" style={{ textAlign: "start" }}>{s.username ?? "—"}{s.legacy_code ? ` · ${s.legacy_code}` : ""}</div></td>
+                <td data-l={t("role")}>{t(`role_${s.role}` as TKey)}{s.role === "branch_manager" && s.branch_code ? <span className="code num"> {s.branch_code}</span> : null}</td>
+                <td data-l={t("zone")} data-testid="staff-zones">{zonesOf(s)?.map(zoneName).join("، ") || "—"}</td>
+                <td className="num" data-l={t("stores")}>{storesOf(s.id) !== undefined && (storesOf(s.id) || s.role === "technician" || s.role === "admin") ? nf(storesOf(s.id)!) : "—"}</td>
+                <td data-l={t("login")}>{s.auth_user_id ? <span className="pill p-ok">✓</span> : <span className="pill p-none">{t("noLogin")}</span>} {pins.data?.has(s.id) && <span className="pill p-info">PIN</span>}</td>
+                <td className="st"><span className={`pill ${s.active ? "p-ok" : "p-none"}`}>{t(s.active ? "active" : "inactive")}</span></td>
+                <td className="row-acts acts"><div className="flow">
                   <button className="btn" onClick={() => setEdit(s)}>{t("edit")}</button>
                   <ActionMenu title={s.full_name} testid={`staff-menu-${s.id}`} actions={[
                     { label: t("activity"), to: `/admin/audit?actor=${s.id}` },

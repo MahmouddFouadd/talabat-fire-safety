@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
+import { FilterBox } from "../../components/FilterBar";
 import { Empty, Field, Loaded } from "../../components/ui";
-import { Icon } from "../../components/icons";
 import { useI18n } from "../../lib/i18n";
 import { useCatalog } from "../../lib/catalog";
 import { useDeptInfo } from "../../lib/filters";
@@ -71,20 +71,21 @@ export default function EquipmentSearch() {
               <input className="input" type="search" value={q} maxLength={80} autoCorrect="off" spellCheck={false} enterKeyHint="search"
                 onChange={(e) => setQ(e.target.value)} placeholder="RE-3" data-testid="es-q" />
             </Field>
-            <Field label={t("es_dept")}>
-              <select className="input" value={dept} onChange={(e) => { const n = new URLSearchParams(sp); if (e.target.value) n.set("dept", e.target.value); else n.delete("dept"); n.delete("type"); setSp(n, { replace: true }); }} data-testid="es-dept">
-                <option value="">{t("all")}</option>
-                {dinfo.units.map((d) => <option key={d.code} value={d.code}>{lang === "ar" ? d.name_ar : d.name_en}</option>)}
-              </select>
-            </Field>
-            <Field label={t("es_type")}>
-              <select className="input" value={params.type ?? ""} onChange={(e) => set("type", e.target.value)} data-testid="es-type">
-                <option value="">{t("all")}</option>
-                {types.map((c) => <option key={c.code} value={c.code}>{lang === "ar" ? c.name_ar : c.name_en} ({c.code})</option>)}
-              </select>
-            </Field>
           </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <div className="es-more">
+            <FilterBox count={[dept, params.type, params.active !== "all"].filter(Boolean).length} testId="es">
+              <Field label={t("es_dept")}>
+                <select className="input" value={dept} onChange={(e) => { const n = new URLSearchParams(sp); if (e.target.value) n.set("dept", e.target.value); else n.delete("dept"); n.delete("type"); setSp(n, { replace: true }); }} data-testid="es-dept">
+                  <option value="">{t("all")}</option>
+                  {dinfo.units.map((d) => <option key={d.code} value={d.code}>{lang === "ar" ? d.name_ar : d.name_en}</option>)}
+                </select>
+              </Field>
+              <Field label={t("es_type")}>
+                <select className="input" value={params.type ?? ""} onChange={(e) => set("type", e.target.value)} data-testid="es-type">
+                  <option value="">{t("all")}</option>
+                  {types.map((c) => <option key={c.code} value={c.code}>{lang === "ar" ? c.name_ar : c.name_en} ({c.code})</option>)}
+                </select>
+              </Field>
             <div className="chips" role="group" aria-label={t("es_state")}>
               {(["all", "active", "inactive"] as const).map((v) => (
                 <button key={v} type="button" className="chip" aria-pressed={(params.active ?? "all") === v} onClick={() => set("active", v === "all" ? "" : v)}>
@@ -92,6 +93,7 @@ export default function EquipmentSearch() {
                 </button>
               ))}
             </div>
+            </FilterBox>
             {asked && <button className="btn" onClick={clear} data-testid="es-clear">{t("es_clear")}</button>}
           </div>
         </section>
@@ -107,19 +109,18 @@ export default function EquipmentSearch() {
                 {rows.map((r) => {
                   const body = (
                     <>
+                      <span className="rowhead"><span><b className="num">{r.label}</b>{r.name && <> · {r.name}</>}
+                        <span className="muted"> — {lang === "ar" ? r.type_ar ?? r.type_code : r.type_en ?? r.type_code}</span></span><UnitStatus r={r} /></span>
                       <span style={{ minWidth: 0 }}>
-                        <b className="num">{r.label}</b>{r.name && <> · {r.name}</>}
-                        <span className="muted"> — {lang === "ar" ? r.type_ar ?? r.type_code : r.type_en ?? r.type_code}</span><br />
                         <span className="code num">{r.store_code}</span> · {r.store_name}
                         {(r.zone_ar || r.zone_en) && <span className="muted"> · {lang === "ar" ? r.zone_ar : r.zone_en}</span>}<br />
                         <span className="code num">{t("es_number")}: {nf(r.number)}{r.serial_no ? ` · ${t("es_serial")}: ${r.serial_no}` : ""}{r.last_fault_at ? ` · ${t("hLastFault")}: ${when(r.last_fault_at)}` : ""}</span>
                       </span>
-                      <span style={{ display: "grid", gap: 6, justifyItems: "end" }}><UnitStatus r={r} />{r.can_history && <Icon name="timeline" size={16} />}</span>
                     </>
                   );
                   return r.can_history
-                    ? <Link key={r.id} to={`/asset/${r.id}`} className="rowitem" data-testid="es-row" data-id={r.id}>{body}</Link>
-                    : <div key={r.id} className="rowitem" data-testid="es-row" data-id={r.id}>{body}</div>;
+                    ? <Link key={r.id} to={`/asset/${r.id}`} className="rowitem one" data-testid="es-row" data-id={r.id}>{body}</Link>
+                    : <div key={r.id} className="rowitem one" data-testid="es-row" data-id={r.id}>{body}</div>;
                 })}
               </div>
               {s.hasNextPage && (

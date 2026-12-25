@@ -52,8 +52,24 @@ export const permsOverride: Partial<Record<keyof typeof USERS, string[]>> = {};
 export const slowTables: Record<string, number> = {};
 /** fire issues assigned to a user (my_fire_issues); work_on_issue changes them */
 export const myFireIssues: Partial<Record<keyof typeof USERS, Row[]>> = {};
+/** fire issues of a branch (fire_branch, migration 44); report_fire_issue adds to them. DS5 is the branch of "bm" */
+export const fireIssues: Record<string, Row[]> = {};
+export function resetFireIssues() {
+  for (const k of Object.keys(fireIssues)) delete fireIssues[k];
+  const base = { store_code: "DS5", store_name: "Lebanon Square", resolved_at: null, resolution_notes: null, seen_count: 1, last_seen_at: null, reporter: "Hany (Lebanon Square)", assignee: null, photos: [], events: [] };
+  fireIssues.DS5 = [
+    { ...base, id: "f1000001-0000-4000-8000-000000000000", issue_code: "INS-261212-DS5-01", equipment: "p6", description: "1 تالفة · من إجمالي 5 · محتاجة شحن", priority: "medium", status: "assigned", created_at: "2026-12-12T09:00:00+00:00", seen_count: 3,
+      assignee: "Ayman", reporter: "Ayman", photos: [{ path: "DS5/fire/one.jpg", slot: "report" }],
+      events: [{ id: 1, from_status: "assigned", to_status: "assigned", note: "لسه موجودة في الفحص INS-261219-DS5: 1 تالفة · من إجمالي 5", at: "2026-12-19T09:00:00+00:00", by: "Ayman" }] },
+    { ...base, id: "f1000002-0000-4000-8000-000000000000", issue_code: "FIR-261210-AB12CD", equipment: "al", description: "سارينة الإنذار مش شغالة", priority: "high", status: "resolved", created_at: "2026-12-10T09:00:00+00:00",
+      resolved_at: "2026-12-15T09:00:00+00:00", resolution_notes: "اتغيّرت السارينة", photos: [{ path: "DS5/fire/two.jpg", slot: "report" }, { path: "DS5/fire/three.jpg", slot: "repair" }] },
+  ];
+}
+resetFireIssues();
 /** RPCs to answer as missing (PGRST202), to emulate a database where a migration is not applied yet */
 export const missingRpc = new Set<string>();
+/** work already received, by its client id */
+export const workDone = new Map<string, unknown>();
 /** RPC → the refusal the database answers with (ACCESS_CHANGED …) */
 export const rpcRefuse: Record<string, string> = {};
 /** a password given by the admin that is still in use (my_password_is_temporary) */
@@ -222,8 +238,11 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
   deptSettings = pendingDeptSettings; pendingDeptSettings = false;
   await page.route(DB, async (route: Route) => {
     const req = route.request(); const url = new URL(req.url());
-    const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
-      route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*", ...headers }, body: JSON.stringify(body) });
+    let work: string | null = null;      // answering submit_work: its functions without an answer return the id of the record
+    const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => {
+      if (work && status < 300) { status = 200; body = { id: work, replayed: false, ...(body as object) }; workDone.set(work, body); }
+      return route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*", ...headers }, body: JSON.stringify(body) });
+    };
     if (req.method() === "OPTIONS") return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
     if (url.pathname.startsWith("/functions/v1/pin-login")) {
       const b = JSON.parse(req.postData() ?? "{}");
@@ -257,8 +276,18 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
       return route.fulfill({ status: 404 });
     }
     if (url.pathname.startsWith("/rest/v1/rpc/")) {
-      const fn = url.pathname.split("/").pop()!;
+      let fn = url.pathname.split("/").pop()!;
       try { rpcCalls.push({ fn, body: JSON.parse(req.postData() ?? "{}") }); } catch { /* not JSON */ }
+      // migration 43 (tests/sql/99x checks the real function): the same work once, through the functions that existed before
+      if (fn === "submit_work") {
+        if (missingRpc.has(fn)) return json({ code: "PGRST202", message: `Could not find the function public.${fn}` }, 404);
+        const { p } = rpcCalls[rpcCalls.length - 1].body as { p: { client_id: string; kind: string; body: Row } };
+        if (workDone.has(p.client_id)) return json({ ...(workDone.get(p.client_id) as object), replayed: true });
+        work = p.client_id;
+        fn = { fault: "report_fault", repair: "add_repair", audit: "submit_asset_audit", periodic: "add_periodic_maintenance", checklist: "save_checklist_audit", faultnote: "update_fault", issue: "work_on_issue", fire: "report_fire_issue" }[p.kind]!;
+        rpcCalls.push({ fn, body: p.kind === "faultnote" ? { p_fault: p.body.fault_id, p_status: p.body.status, p_note: p.body.note } : p.kind === "issue" ? { p_issue: p.body.issue_id, p_status: p.body.status, p_note: p.body.note }
+          : { p: { client_id: p.client_id, ...p.body, ...(p.kind === "checklist" ? { submit: true } : {}) } } });
+      }
       if (fn === "submit_inspection") return json({ id: "11111111-1111-1111-1111-111111111111", code: "INS-TEST-0001", overall: "warn", issues: [{ equipment: "p6", priority: "medium" }], replayed: false });
       if (["save_store_quantities", "admin_save_store"].includes(fn)) return json(fn === "save_store_quantities" ? 1 : null);   // tests/sql/99u checks the real functions
       if (rpcRefuse[fn]) return json({ code: "P0001", message: rpcRefuse[fn] }, 400);
@@ -280,6 +309,18 @@ export async function mockSupabase(page: Page, who: keyof typeof USERS) {
           candidates[String(tm.id)].forEach((x) => seen.add(x));
         }
         return json({ candidates, people: Object.fromEntries(all.filter((s) => seen.has(String(s.id))).map((s) => [s.id, { name: s.full_name, role: s.role, active: s.active }])) });
+      }
+      if (["fire_branch", "report_fire_issue"].includes(fn) && missingRpc.has(fn)) return json({ code: "PGRST202", message: `Could not find the function public.${fn}` }, 404);
+      if (fn === "fire_branch") {
+        const store = String((rpcCalls[rpcCalls.length - 1].body as { p_store: string }).p_store);
+        return json({ equipment: ["p6", "co2", "hc", "al"], issues: fireIssues[store] ?? [] });
+      }
+      if (fn === "report_fire_issue") {
+        const { p } = rpcCalls[rpcCalls.length - 1].body as { p: Row & { store_code: string; photos: string[] } };
+        const was = (fireIssues[p.store_code] ?? []).find((x) => x.id === p.issue_id && x.status !== "resolved");
+        if (was) { was.seen_count = Number(was.seen_count) + 1; (was.events as Row[]).push({ id: 99, from_status: was.status, to_status: was.status, note: p.description, at: "2026-12-20T10:00:00+00:00", by: "Hany" }); return json({ id: was.id, code: was.issue_code, same: true }); }
+        const row = { ...fireIssues.DS5[0], id: "f1000009-0000-4000-8000-000000000000", issue_code: "FIR-261220-NEW001", store_code: p.store_code, equipment: p.equipment, description: p.description, status: "open", priority: p.urgent ? "high" : "medium", seen_count: 1, assignee: null, events: [], photos: p.photos.map((path) => ({ path, slot: "report" })) };
+        (fireIssues[p.store_code] ??= []).push(row); return json({ id: row.id, code: row.issue_code, same: false });
       }
       if (fn === "my_fire_issues") return json(myFireIssues[who] ?? []);
       if (fn === "work_on_issue") {
@@ -642,4 +683,19 @@ function assetTimeline(uid: string, p: Row): Row | { error: string } {
   if (p.before_at) e = e.filter((x) => Date.parse(x.at) < Date.parse(String(p.before_at)) || (Date.parse(x.at) === Date.parse(String(p.before_at)) && x.rid < String(p.before_id)));
   const page = e.slice(0, limit); const more = e.length > limit;
   return { entries: page, has_more: more, next: more ? { before_at: page[page.length - 1].at, before_id: page[page.length - 1].rid } : null };
+}
+
+/** removes what the device keeps for opening without internet (src/lib/deviceCache.ts), as after a day or on a new device */
+export const forgetCopy = (page: Page) => page.evaluate(() => new Promise<void>((ok) => {
+  const o = indexedDB.open("keyval-store"); o.onsuccess = () => {
+    const s = o.result.transaction("keyval", "readwrite").objectStore("keyval"); const q = s.getAllKeys();
+    q.onsuccess = () => { q.result.filter((k) => /^off(q:|staff)/.test(String(k))).forEach((k) => s.delete(k)); s.transaction.oncomplete = () => { o.result.close(); ok(); }; };
+  };
+}));
+
+/** On a phone the lists of a filter are behind one button: open it. On a wide screen they are always in view. */
+export async function openFilters(page: Page) {
+  await page.locator(".fbox-btn").first().waitFor({ state: "attached" });
+  const b = page.locator('.fbox-btn[aria-expanded="false"]:visible').first();
+  if (await b.count()) await b.click();
 }

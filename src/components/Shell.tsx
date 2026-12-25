@@ -14,7 +14,7 @@ import { useTeamMembers, useTeamSettings } from "../lib/teams";
 import { BUILTIN_PERMS, useCan, useMyAccess } from "../lib/access";
 import { SCREENS, mayOpen, type Screen } from "../lib/screens";
 import { PasswordDialog } from "./PasswordForm";
-import { OutboxBar } from "./OutboxBar";
+import { OldDataBar, OutboxBar } from "./OutboxBar";
 
 type Item = { to: string; key: TKey; icon: string; sec?: TKey };
 /** admin navigation, grouped by area so no single discipline owns the menu */
@@ -43,7 +43,8 @@ const ADMIN: Item[] = [
   { to: "/admin/audit", key: "audit", icon: "audit", sec: "sec_admin" },
 ];
 /** short names for the phone's bottom bar (the full name stays the button's accessible name) */
-const SHORT: Partial<Record<TKey, TKey>> = { dashboard: "ui_home", issues: "ui_fireIssues", fridgeFaults: "ac_faults", managerHome: "ui_home", w_maintDue: "ui_due", techPerformance: "ui_perf" };
+const SHORT: Partial<Record<TKey, TKey>> = { dashboard: "ui_home", issues: "ui_fireIssues", fridgeFaults: "ac_faults", managerHome: "ui_home", w_maintDue: "ui_due", techPerformance: "ui_perf",
+  rfFaults: "ac_faults", acFaults: "ac_faults", es_title: "ui_search", notifications: "ui_alerts", branchAudits: "checklistAudits", reportFault: "ui_report", fr_nav: "fr_navShort", history: "ac_history" };
 /** the four admin items on the phone's bottom bar; everything else is under "More" */
 const ADMIN_MOBILE = ["/admin", "/admin/stores", "/admin/issues", "/faults"];
 const TECH: Item[] = [
@@ -58,7 +59,7 @@ const ROLE_NAV: Partial<Record<Role, Item[]>> = {
   custom: [{ to: "/m", key: "ac_myWork", icon: "dashboard" }, { to: "/inbox", key: "notifications", icon: "bell" }],
   branch_manager: [
     { to: "/m", key: "myBranch", icon: "stores" }, { to: "/faults/new", key: "reportFault", icon: "issues" },
-    { to: "/faults", key: "myReports", icon: "report" }, { to: "/audits", key: "branchAudits", icon: "inspections" },
+    { to: "/faults", key: "myReports", icon: "report" }, { to: "/fire", key: "fr_nav", icon: "flame" }, { to: "/audits", key: "branchAudits", icon: "inspections" },
     { to: "/equipment-search", key: "es_title", icon: "search" }, { to: "/inbox", key: "notifications", icon: "bell" },
   ],
   maintenance_manager: [
@@ -148,7 +149,7 @@ function AccountSheet({ onClose, onPin, onPassword }: { onClose: () => void; onP
         <div className="acct-who">
           <div className="av">{(staff?.full_name ?? "?").slice(0, 2).toUpperCase()}</div>
           <div style={{ minWidth: 0 }}>
-            <b className="ellip">{staff?.full_name}</b>
+            <b className="whole-name" dir="auto">{staff?.full_name}</b>
             <span className="code">{staff ? t(`role_${staff.role}` as TKey) : ""}</span>
           </div>
         </div>
@@ -258,6 +259,7 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
             </button>
           </div>
         </header>
+        <OldDataBar />
         <OutboxBar />
         {children}
       </main>

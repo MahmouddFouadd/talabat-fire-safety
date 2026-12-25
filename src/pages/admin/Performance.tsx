@@ -57,7 +57,7 @@ export default function Performance() {
   return (
     <Shell title={title}>
       <Crumbs items={[{ to: home, label: t(role === "admin" ? "dashboard" : role === "maintenance_manager" ? "managerHome" : "ac_myWork") }, { label: title }]} />
-      <p className="muted" style={{ marginTop: 0 }}>{t("perfHint")}</p>
+      <p className="muted desk-only" style={{ marginTop: 0 }}>{t("perfHint")}</p>
       <FilterBar sources={["assets"]} store={false} testId="perf-filter" />
       <div className="card glass" style={{ padding: 12, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
         <div className="segpills" role="group" aria-label={t("period")} style={{ padding: 0 }} data-testid="perf-periods">
@@ -104,10 +104,10 @@ function TechCard({ r, from, to }: { r: TechPerf; from: string; to: string }) {
         <b style={{ fontSize: 16 }}>{r.name}</b>
         {!r.active && <span className="pill p-none">{t("inactiveTech")}</span>}
         <span className="code">{r.zones.join(" · ")}</span>
-        <Link className="btn" style={{ marginInlineStart: "auto" }} to={faultsLink} data-testid="perf-faults"><Icon name="wrench" size={14} />{t("pfOpenFaults")}</Link>
+        <Link className="btn sm" style={{ marginInlineStart: "auto" }} to={faultsLink} data-testid="perf-faults"><Icon name="wrench" size={14} />{t("pfOpenFaults")}</Link>
       </div>
       {idle && <div className="banner warn" style={{ margin: 0 }} data-testid="perf-idle">{t("pfNoActivity")}</div>}
-      <div className="stats" style={{ margin: 0 }}>
+      <div className="stats three" style={{ margin: 0 }}>
         <div className="stat"><b className="num" data-testid="pf-resolved">{nf(r.resolved)}</b><span>{t("pfResolved")}</span></div>
         <div className="stat"><b className="num" data-testid="pf-avg">{hours}</b><span>{t("pfAvg")}</span></div>
         <div className="stat"><b className="num">{nf(r.started)}</b><span>{t("pfStarted")}</span></div>

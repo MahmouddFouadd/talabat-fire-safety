@@ -15,6 +15,8 @@ export interface InspectionPayload {
         battery_rmk?: string; detectors_rmk?: string; mcp_rmk?: string; sounders_rmk?: string };
   fp: { available: boolean; running: string; tested: string; rmk?: string };
   /** custom equipment added by admins: count → good/dmg/miss, check → ok */
+  /** equipment whose defect is not the one already open for it (migration 44); left out = the same defect */
+  new_issues?: string[];
   items?: Record<string, { good?: number; dmg?: number; miss?: number; ok?: boolean; rmk?: string }>;
   general_remarks?: string;
   override?: boolean;
@@ -59,7 +61,7 @@ export function refused(item: Pick<OutboxItem, "lastError">): boolean {
 }
 
 /** `issues` is missing when the server answers a repeated request (the inspection was saved the first time) */
-export type SubmitResult = { id: string; code: string; overall: "ok" | "warn"; issues?: { equipment: string; priority: string }[]; replayed: boolean };
+export type SubmitResult = { id: string; code: string; overall: "ok" | "warn"; issues?: { equipment: string; priority: string; code?: string; /** written on the issue that was already open */ same?: boolean }[]; replayed: boolean };
 
 /** Submit once. Network failures keep the item queued; business errors are returned so the user can fix them. */
 export async function submitPayload(payload: InspectionPayload): Promise<SubmitResult> {

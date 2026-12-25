@@ -38,10 +38,10 @@ export default function NotificationMonitor() {
               <tr key={r.recipient_id} className="click" onClick={() => setSp({ recipient: r.recipient_id, days: String(days) })} tabIndex={0}
                 onKeyDown={(e) => { if (e.key === "Enter") setSp({ recipient: r.recipient_id, days: String(days) }); }} aria-label={`${r.recipient_name}: ${r.unread} ${t("unread")}`}>
                 <td><b>{r.recipient_name}</b> <span className="code">{t(`role_${r.recipient_role}` as TKey)}</span>{!r.recipient_active && <span className="pill p-none">{t("inactive")}</span>}</td>
-                <td className="num">{nf(r.total)}</td>
-                <td className="num">{nf(r.unread)}</td>
-                <td className="num">{r.unread_over_24h > 0 ? <span className="pill p-bad">{nf(r.unread_over_24h)}</span> : "0"}</td>
-                <td className="num">{when(r.last_read_at)}</td>
+                <td className="num" data-l={t("total")}>{nf(r.total)}</td>
+                <td className="num" data-l={t("unread")}>{nf(r.unread)}</td>
+                <td className="num" data-l={t("notSeen24h")}>{r.unread_over_24h > 0 ? <span className="pill p-bad">{nf(r.unread_over_24h)}</span> : "0"}</td>
+                <td className="num" data-l={t("lastRead")}>{when(r.last_read_at)}</td>
               </tr>
             ))}</tbody>
           </table></div>
@@ -51,9 +51,9 @@ export default function NotificationMonitor() {
       <Loaded of={[all]}>{() => !rows.length ? <Empty text={t("noNotifications")} /> : (
         <div className="rowlist" data-testid="notif-all">
           {rows.map((n) => (
-            <Link key={n.id} to={n.issue_id ? issueLink(n.store_code, true) : n.audit_id ? `/audits/${n.audit_id}` : n.fault_id ? `/faults/${n.fault_id}` : n.asset_id ? `/asset/${n.asset_id}` : "#"} className="rowitem">
-              <span style={{ minWidth: 0 }}><b>{txt.title(n.title)}</b><br /><span className="code">{when(n.created_at)} · {nameOf(n.recipient_id) ?? ""}</span></span>
-              <span className={`pill ${n.read_at ? "p-ok" : "p-warn"}`}>{n.read_at ? t("read") : t("unread")}</span>
+            <Link key={n.id} to={n.issue_id ? issueLink(n.store_code, true) : n.audit_id ? `/audits/${n.audit_id}` : n.fault_id ? `/faults/${n.fault_id}` : n.asset_id ? `/asset/${n.asset_id}` : "#"} className="rowitem one">
+              <span className="rowhead"><b dir="auto">{txt.title(n.title)}</b><span className={`pill ${n.read_at ? "p-ok" : "p-warn"}`}>{n.read_at ? t("read") : t("unread")}</span></span>
+              <span className="code">{when(n.created_at)} · {nameOf(n.recipient_id) ?? ""}</span>
             </Link>
           ))}
           {all.hasNextPage && <button className="btn" style={{ justifySelf: "center" }} disabled={all.isFetchingNextPage} onClick={() => all.fetchNextPage()} data-testid="notif-more">{all.isFetchingNextPage ? t("loading") : t("es_more")}</button>}

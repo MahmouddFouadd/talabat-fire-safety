@@ -47,7 +47,7 @@ export interface Inspection {
   fp_available: boolean | null; fp_running: string | null; fp_tested: string | null; fp_status: string; fp_rmk: string | null;
   overall_status: "ok" | "warn"; general_remarks: string | null; duplicate_override: boolean; override_reason: string | null;
 }
-export interface Issue { id: string; issue_code: string; inspection_id: string | null; store_code: string; equipment: string; description: string; priority: Priority; status: IssueStatus; assigned_to: string | null; created_at: string; resolved_at: string | null; resolution_notes: string | null; }
+export interface Issue { id: string; issue_code: string; inspection_id: string | null; store_code: string; equipment: string; description: string; priority: Priority; status: IssueStatus; assigned_to: string | null; created_at: string; resolved_at: string | null; resolution_notes: string | null; /** migration 44 */ seen_count?: number; }
 export interface AuditRow { id: number; at: string; actor_staff: string | null; action: string; entity: string; entity_id: string | null; detail: unknown; /** migration 41 */ store_code?: string | null; unit_label?: string | null; }
 export interface Dashboard {
   week_start: string; week_end?: string; today: string; stores: number; by_status: Partial<Record<StoreStatus, number>>; no_base: number; flagged: number;

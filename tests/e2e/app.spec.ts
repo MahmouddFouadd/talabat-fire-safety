@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { DB, dashViews, login, setLang, tap, missingColumns, missingRpc, missingTables, mockSupabase, myFireIssues, permsOverride, removed, resetDashViews, rpcCalls, slowTables, uploads, withDeptSettings, withElectrical, writes } from "./mock";
+import { DB, dashViews, forgetCopy, login, openFilters, setLang, tap, missingColumns, missingRpc, missingTables, mockSupabase, myFireIssues, permsOverride, removed, resetDashViews, rpcCalls, slowTables, uploads, withDeptSettings, withElectrical, writes } from "./mock";
 
 async function noHorizontalOverflow(page: Page) {
   const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
@@ -311,7 +311,7 @@ test("branch manager reports a fault: type → number → comment → photo", as
 
 test("branch manager: a failed report removes the uploaded photos", async ({ page }) => {
   await login(page, "bm");
-  await page.route(/rest\/v1\/rpc\/report_fault/, (r) => r.fulfill({ status: 400, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+  await page.route(/rest\/v1\/rpc\/submit_work/, (r) => r.fulfill({ status: 400, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
     body: JSON.stringify({ code: "P0001", message: "PHOTO_NOT_UPLOADED" }) }));
   await page.goto("./#/faults/new");
   await page.getByTestId("fault-type").getByRole("button", { name: /تلاجة تجميد/ }).click();
@@ -830,6 +830,7 @@ test("admin faults list: filters live in the URL and export only the filtered ro
 test("admin audit log: filter by person from the staff page", async ({ page }) => {
   await login(page, "admin");
   await page.goto("./#/admin/audit?actor=b0363663-9676-4595-a92e-4696139c524a");
+  await openFilters(page); 
   await expect(page.getByTestId("audit-actor")).toHaveValue("b0363663-9676-4595-a92e-4696139c524a");
   await expect(page.locator("main table")).toContainText("DS2");
   await page.getByTestId("audit-actor").selectOption("131d2d1e-4afc-48f8-8142-fc8394bf8f0e");
@@ -1262,6 +1263,7 @@ test("technician performance: per section and period, each figure opens the tech
   await page.screenshot({ path: `test-results/shots/${info.project.name}-performance.png`, fullPage: true });
 
   // AC section, last 30 days
+  await openFilters(page); 
   await page.getByTestId("perf-filter-dept-ac").click();
   await page.getByTestId("pp-30").click();
   await expect(page).toHaveURL(/dept=ac/);
@@ -1443,7 +1445,7 @@ test("admin: maintenance manager scope by section, zone, branch and specific tec
 test("one department filter everywhere: department → zone → branch, kept in the URL, cleared in one tap", async ({ page }) => {
   await login(page, "admin");
   await page.goto("./#/faults?status=all");
-  const bar = page.getByTestId("faults-filter");
+  const bar = page.getByTestId("faults-filter"); await openFilters(page); 
   await expect(bar.getByTestId("faults-filter-dept-fire")).toHaveCount(0);                    // faults belong to unit departments only
   await bar.getByTestId("faults-filter-dept-ac").click();
   await expect(page).toHaveURL(/dept=ac/);
@@ -2299,6 +2301,7 @@ test("signing in after a long break works the first time", async ({ page }) => {
 });
 test("opened without a server: retry or sign out, and sign out really reaches the login screen", async ({ page }) => {
   await login(page, "tech");
+  await page.waitForTimeout(1500); await forgetCopy(page);                                       // nothing kept on this device (see v131-offline for the rest)
   await page.route(DB, (r) => r.abort());
   await page.reload();
   await expect(page.getByTestId("start-failed")).toBeVisible({ timeout: 20_000 });                 // the client repeats a read for some seconds first
@@ -2310,6 +2313,7 @@ test("opened without a server and with an old token: still not shown as signed o
   test.skip(info.project.name !== "desktop-1440", "waits for the 30 s renewal attempts of supabase-js; the same code on every size");
   test.setTimeout(120_000);
   await login(page, "tech");
+  await page.waitForTimeout(1500); await forgetCopy(page);                                       // nothing kept on this device (see v131-offline for the rest)
   await page.route(DB, (r) => r.abort());
   const expire = () => page.evaluate(() => { const s = JSON.parse(localStorage.getItem("fs-auth")!); s.expires_at = Math.floor(Date.now() / 1000) - 60; localStorage.setItem("fs-auth", JSON.stringify(s)); });
   await expire(); await page.reload();
@@ -2318,25 +2322,23 @@ test("opened without a server and with an old token: still not shown as signed o
   await page.getByTestId("start-failed").locator(".btn.pri").click();
   await expect(page.locator("main h1")).toBeVisible({ timeout: 20_000 });
 });
-test("a report resent after a lost answer keeps its id; a changed one is a new report", async ({ page }) => {
+test("after a lost answer the same unit can be reported again: that is a report of its own", async ({ page }) => {
   await login(page, "bm");
-  await page.goto("./#/faults/new");
-  await page.getByTestId("fault-type").getByRole("button", { name: /تلاجة تبريد/ }).click();
-  await page.getByTestId("fault-number").getByRole("button", { name: "RE-2" }).click();
-  await page.getByTestId("fault-desc").fill("التلاجة مش بتبرد");
-  await page.getByTestId("fault-photos-input").setInputFiles(JPEG);
-  await expect(page.getByTestId("fault-photos").locator("img")).toHaveCount(1);
-  const sent: { client_id: string; asset_id: string }[] = [];
-  await page.route(/rpc\/report_fault/, (r) => { if (r.request().method() !== "POST") return r.fallback(); sent.push(JSON.parse(r.request().postData()!).p); return r.abort(); });
-  for (let i = 1; i <= 3; i++) {
-    if (i === 3) await page.getByTestId("fault-number").getByRole("button", { name: "RE-1" }).click();
+  const sent: { client_id: string; body: { asset_id: string } }[] = [];
+  await page.route(/rpc\/submit_work/, (r) => { if (r.request().method() !== "POST") return r.fallback(); sent.push(JSON.parse(r.request().postData()!).p); return r.abort(); });
+  for (const i of [1, 2]) {
+    await page.goto("./#/faults/new");
+    await page.getByTestId("fault-type").getByRole("button", { name: /تلاجة تبريد/ }).click();
+    await page.getByTestId("fault-number").getByRole("button", { name: "RE-2" }).click();
+    if (i === 2) await expect(page.getByTestId("waiting-here")).toBeVisible();                     // the first one is shown, so it is not repeated by mistake
+    await page.getByTestId("fault-desc").fill("التلاجة مش بتبرد");
+    await page.getByTestId("fault-photos-input").setInputFiles(JPEG);
+    await expect(page.getByTestId("fault-photos").locator("img")).toHaveCount(1);
     await page.getByTestId("fault-send").click();
-    await expect.poll(() => sent.length).toBe(i);
-    await expect(page.getByTestId("fault-send")).toBeEnabled();
+    await expect(page).toHaveURL(/#\/faults$/);
+    await expect(page.getByTestId("outbox-bar")).toContainText(String(i));
   }
-  expect(sent[1].client_id).toBe(sent[0].client_id);
-  expect(sent[2].asset_id).not.toBe(sent[0].asset_id);
-  expect(sent[2].client_id).not.toBe(sent[0].client_id);
+  expect(new Set(sent.map((x) => x.client_id)).size).toBe(2);
 });
 test("template editor: the limits move with their question", async ({ page }) => {
   await login(page, "admin");
@@ -2362,6 +2364,7 @@ test("a custom role gets the weekly check button only with the permission the se
     await page.route(/rest\/v1\/departments/, (r) => r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify([
       { code: "electrical", name_ar: "الكهرباء", name_en: "Electrical", icon: "bolt", sort: 1, active: true, unit_check: "weekly_audit", weekly_target: true, fault_prefix: null, zone_techs: false, zone_tech_limit: null, builtin_role: null, notify_name_ar: null }]) }));
     await page.goto("./#/asset/a00000e1-0000-4000-8000-000000000000");
+    await expect(page.getByTestId("history-head")).toBeVisible();   // only the # changed: let it load before reloading
     await page.reload();
     await expect(page.getByTestId("history-head")).toBeVisible();
     await expect(page.getByTestId("do-service")).toHaveCount(0);

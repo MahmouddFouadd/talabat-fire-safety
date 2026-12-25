@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
+import { FilterBox } from "../../components/FilterBar";
 import { Empty, ErrorBox, Loading, OverallPill, Pager, useErrorToast } from "../../components/ui";
 import { InspectionDetail } from "../../components/InspectionDetail";
 import { Icon } from "../../components/icons";
@@ -53,6 +54,7 @@ export default function Inspections({ techMode = false }: { techMode?: boolean }
     <Shell title={techMode ? t("history") : t("inspections")} actions={!techMode && <button className="btn" disabled={busy} onClick={exportCsv}><Icon name="download" size={16} />{t("export")}</button>}>
       <div className="filters">
         <input className="input" placeholder={t("code")} value={f.store ?? ""} onChange={(e) => set("store", e.target.value)} aria-label={t("store")} dir="ltr" />
+        <FilterBox count={[f.tech, f.zone, f.status, f.from, f.to].filter(Boolean).length} onClear={() => setF({ page: 0, store: f.store, exact: f.exact })} testId="ins-filter">
         {!techMode && <select className="input" value={f.tech ?? ""} onChange={(e) => set("tech", e.target.value)} aria-label={t("tech")}>
           <option value="">{t("tech")}: {t("all")}</option>{staff.data?.map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}</select>}
         {!techMode && <select className="input" value={f.zone ?? ""} onChange={(e) => set("zone", e.target.value)} aria-label={t("zone")}>
@@ -61,6 +63,7 @@ export default function Inspections({ techMode = false }: { techMode?: boolean }
           <option value="">{t("status")}: {t("all")}</option><option value="ok">{t("ov_ok")}</option><option value="warn">{t("ov_warn")}</option></select>
         <label className="datebox"><span>{t("fi_from")}</span><input className="input" type="date" value={f.from ?? ""} max={f.to} onChange={(e) => set("from", e.target.value)} /></label>
         <label className="datebox"><span>{t("fi_to")}</span><input className="input" type="date" value={f.to ?? ""} min={f.from} onChange={(e) => set("to", e.target.value)} /></label>
+        </FilterBox>
       </div>
       {list.isLoading || instead !== null ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={() => list.refetch()} /> : !list.data?.rows.length ? <Empty /> : (
         <div className="card glass" style={{ padding: "6px 16px" }}>
@@ -71,10 +74,10 @@ export default function Inspections({ techMode = false }: { techMode?: boolean }
                 {list.data.rows.map((r) => (
                   <tr key={r.id} className="click" onClick={() => setOpen(r.id)}>
                     <td><b>{r.store_name_snapshot}</b><div className="code num">{r.store_code} · {r.inspection_code}</div></td>
-                    <td className="mh">{r.tech_name_snapshot}</td>
-                    <td className="mh num">{df(r.week_start)}</td>
-                    <td className="num">{df(r.submitted_at, true)}</td>
-                    <td><OverallPill s={r.overall_status} /></td>
+                    <td data-l={t("tech")}>{r.tech_name_snapshot}</td>
+                    <td className="num" data-l={t("weekOf")}>{df(r.week_start)}</td>
+                    <td className="num" data-l={t("date")}>{df(r.submitted_at, true)}</td>
+                    <td className="st"><OverallPill s={r.overall_status} /></td>
                   </tr>
                 ))}
               </tbody>

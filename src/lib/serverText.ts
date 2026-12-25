@@ -16,6 +16,8 @@ const PART: Record<string, string> = {
 /** The description of a fire issue: "1 تالفة · من إجمالي 5 · what the technician typed" */
 export function issueText(text: string, lang: Lang): string {
   if (lang === "ar" || !text) return text;
+  const again = /^لسه موجودة في الفحص (\S+): (.*)$/s.exec(text);   // the same defect in a later inspection
+  if (again) return `Still there in inspection ${again[1]}: ${issueText(again[2], lang)}`;
   return text.split(" · ").map((s) => {
     let m;
     if ((m = /^(\d+) تالفة$/.exec(s))) return `${m[1]} damaged`;

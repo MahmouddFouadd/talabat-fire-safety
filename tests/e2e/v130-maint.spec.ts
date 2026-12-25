@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import { test, expect, type Page, type Route } from "@playwright/test";
-import { login, permsOverride, rpcCalls, setLang, tap, uploads } from "./mock";
+import { login, openFilters, permsOverride, rpcCalls, setLang, tap, uploads } from "./mock";
 
 /* Maintenance screens, 1.30: faults, unit history, weekly check, inbox, due list, photos. */
 test.beforeEach(({ page: _page }, info) => {
@@ -96,25 +96,13 @@ test("a report sent again after a lost answer does not upload its photo twice", 
   await login(page, "bm"); await chooseUnit(page);
   await page.getByTestId("fault-photos-input").setInputFiles(JPEG);
   let sent: string[] = [];
-  await page.route(/rpc\/report_fault/, (r) => { if (r.request().method() !== "POST" || sent.length) return r.fallback(); sent = (JSON.parse(r.request().postData()!) as { p: { photos: string[] } }).p.photos; return r.abort(); });
+  await page.route(/rpc\/submit_work/, (r) => { if (r.request().method() !== "POST" || sent.length) return r.fallback(); sent = (JSON.parse(r.request().postData()!) as { p: { body: { photos: string[] } } }).p.body.photos; return r.abort(); });
   uploads.length = 0; rpcCalls.length = 0;
-  await tap(page.getByTestId("fault-send")); await expect(page.getByText("مفيش اتصال بالإنترنت.")).toBeVisible();
-  await tap(page.getByTestId("fault-send")); await expect(page).toHaveURL(/#\/faults\/f0000001/);
+  await tap(page.getByTestId("fault-send")); await expect(page.getByTestId("outbox-bar")).toBeVisible();
+  await expect(page).toHaveURL(/#\/faults$/);                                              // the first try is over
+  await page.getByTestId("outbox-open").click(); await page.getByTestId("sync-now").click(); await expect(page.getByTestId("outbox-bar")).toHaveCount(0);
   expect(uploads).toEqual(sent); expect(sent).toHaveLength(1);
   expect((rpcCalls.find((c) => c.fn === "report_fault")!.body.p as { photos: string[] }).photos).toEqual(sent);
-});
-
-test("a changed report after a lost answer is a new one, with its own photo address (the first may have been saved)", async ({ page }) => {
-  await login(page, "bm"); await chooseUnit(page);
-  await page.getByTestId("fault-photos-input").setInputFiles(JPEG);
-  let sent: string[] = [];
-  await page.route(/rpc\/report_fault/, (r) => { if (r.request().method() !== "POST" || sent.length) return r.fallback(); sent = (JSON.parse(r.request().postData()!) as { p: { photos: string[] } }).p.photos; return r.abort(); });
-  rpcCalls.length = 0;
-  await tap(page.getByTestId("fault-send")); await expect(page.getByText("مفيش اتصال بالإنترنت.")).toBeVisible();
-  await page.getByTestId("fault-desc").fill("مش بتبرد خالص");
-  await tap(page.getByTestId("fault-send")); await expect(page).toHaveURL(/#\/faults\/f0000001/);
-  const again = (rpcCalls.find((c) => c.fn === "report_fault")!.body.p as { photos: string[] }).photos;
-  expect(again).toHaveLength(1); expect(again[0]).not.toBe(sent[0]);
 });
 
 test("weekly check with a problem says that no fault report is opened", async ({ page }) => {
@@ -173,6 +161,7 @@ test("search: a type chosen right after typing is kept", async ({ page }) => {
   await page.goto("./#/equipment-search");
   await expect(page.getByTestId("es-type").locator("option[value=RE]")).toBeAttached();
   await page.getByTestId("es-q").fill("1");
+  await openFilters(page); 
   await page.getByTestId("es-type").selectOption("RE");
   await expect(page).toHaveURL(/q=1/);
   await expect(page).toHaveURL(/type=RE/);
@@ -243,22 +232,4 @@ test("performance: the custom dates have their own names", async ({ page }) => {
   await page.goto("./#/admin/performance");
   await page.getByTestId("pp-custom").click();
   await expect(page.getByLabel("From date")).toBeVisible(); await expect(page.getByLabel("To date")).toBeVisible();
-});
-
-test("a repair changed after a lost answer: says that only the first version was saved, and can be added as a new record", async ({ page }) => {
-  await login(page, "rf");
-  await page.goto("./#/faults/f0000001-0000-4000-8000-000000000000");
-  await page.getByTestId("fault-actions").getByRole("button", { name: /تسجيل إصلاح/ }).click();
-  const ids: string[] = [];
-  await page.route(/rpc\/add_repair/, (r) => {
-    if (r.request().method() !== "POST") return r.fallback();
-    ids.push((JSON.parse(r.request().postData()!) as { p: { client_id: string } }).p.client_id);
-    return ids.length === 1 ? r.abort() : answer(r, { id: "m1", replayed: ids.filter((x) => x === ids.at(-1)).length > 1 });
-  });
-  await page.getByTestId("repair-notes").fill("مروحة"); await page.getByTestId("repair-save").click();
-  await expect(page.locator(".toast.bad")).toBeVisible();
-  await page.getByTestId("repair-notes").fill("مروحة وغاز"); await page.getByTestId("repair-save").click();
-  await expect(page.getByTestId("first-version-kept")).toBeVisible(); await expect(page.getByTestId("repair-notes")).toHaveValue("مروحة وغاز");
-  await page.getByTestId("repair-save").click(); await expect(page.getByTestId("repair-notes")).toHaveCount(0);
-  expect(ids).toHaveLength(3); expect(ids[1]).toBe(ids[0]); expect(ids[2]).not.toBe(ids[0]);
 });

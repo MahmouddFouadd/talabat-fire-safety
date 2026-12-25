@@ -4,6 +4,8 @@ import { Shell } from "../../components/Shell";
 import { Loaded, Loading, useConfirm } from "../../components/ui";
 import { useEquipmentTypes, useInvalidate, useSettings, useStoreEquipment, useStoreItems, useStoreStatus } from "../../lib/api";
 import { latinDigits, useAuth } from "../../lib/auth";
+import { isOpen, useFireBranch } from "../../lib/fireIssues";
+import { useServerText } from "../../lib/useServerText";
 import { useI18n, type TKey } from "../../lib/i18n";
 import { drafts, enqueue, listOutbox, refused, submitPayload, type Draft, type InspectionPayload, type OutboxItem, type SubmitResult } from "../../lib/offline";
 import { useOutbox } from "../../lib/outbox";
@@ -42,7 +44,7 @@ export default function Inspect() {
   const store = st.data?.find((s) => s.store_code === code);
   const base = eq.data?.find((e) => e.store_code === code);
   const active = useMemo(() => new Set((types.data ?? []).filter((x) => x.active).map((x) => x.code)), [types.data]);
-  const storeItems = useStoreItems();
+  const storeItems = useStoreItems(); const fire = useFireBranch(code); const txt = useServerText();
   // custom equipment (added by admins) present at this store, in admin-defined order
   const customs = useMemo(() => (types.data ?? []).filter((x) => x.active && (x.kind === "count" || x.kind === "check"))
     .map((x) => ({ type: x, qty: storeItems.data?.find((i) => i.store_code === code && i.type_code === x.code)?.qty ?? 0 }))
@@ -145,6 +147,10 @@ export default function Inspect() {
   const item = (c: string) => p.items?.[c] ?? {};
   const setItem = (c: string, patch: Record<string, unknown>) => upd({ items: { ...(p.items ?? {}), [c]: { ...item(c), ...patch } } });
   const customBad = (c: string) => { const x = customOf(c); const v = item(c); return !!x && x.type.kind === "count" && (v.good ?? 0) + (v.dmg ?? 0) + (v.miss ?? 0) !== x.qty; };
+  /** open issues of this equipment: an inspection writes on the newest one unless the person says it is another defect */
+  const openOf = (c: string) => (fire.data?.issues ?? []).filter((i) => i.equipment === c && isOpen(i)).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  const isNew = (c: string) => !!p.new_issues?.includes(c);
+  const setNew = (c: string, on: boolean) => upd({ new_issues: on ? [...new Set([...(p.new_issues ?? []), c])] : (p.new_issues ?? []).filter((x) => x !== c) });
   const hasIssue = (k: string): boolean => {
     const cu = customOf(k);
     if (cu) { const v = item(k); return cu.type.kind === "count" ? (v.dmg ?? 0) + (v.miss ?? 0) > 0 : v.ok === false; }
@@ -182,7 +188,7 @@ export default function Inspect() {
     // overall alarm status follows the items; comments are sent only for items with a fault
     const al = { ...p!.al, system: alBad(p!.al) ? "fault" : "ok" };
     AL_ITEMS.forEach(([k]) => { if (!alItemBad(al, k)) delete al[`${k}_rmk`]; });
-    const payload: InspectionPayload = { ...p!, al, override: doneThisWeek && isAdmin ? true : undefined };
+    const payload: InspectionPayload = { ...p!, al, new_issues: p!.new_issues?.filter((c) => issues.includes(c) && openOf(c)), override: doneThisWeek && isAdmin ? true : undefined };
     submitting.current = true; setBusy(true); setErr("");
     try {
       const skipped = installed ? untouchedSections(p!, steps.filter((s) => s !== "rev"), touched, installed) : [];
@@ -201,7 +207,7 @@ export default function Inspect() {
     try {
       const r = await submitPayload(payload);
       await drafts.remove(staff!.id, code);
-      await inv("store-status", "inspections", "issues", "dashboard", "latest-per-store");
+      await inv("store-status", "inspections", "issues", "dashboard", "latest-per-store", "fire-branch");
       setResult(r);
     } catch (e) {
       // NETWORK also covers "the server may have saved it but the answer never arrived" (timeout):
@@ -335,7 +341,16 @@ export default function Inspect() {
         ))}
       </div>
       <div className="q" style={{ marginTop: 18 }}>{issues.length ? t("willOpen") : t("noIssuesFound")}</div>
-      {issues.map((s) => <div key={s} className="banner warn" style={{ marginBottom: 6 }}>{typeName(s)}</div>)}
+      {issues.map((s) => { const was = openOf(s); return (
+        <div key={s} className="banner warn" style={{ marginBottom: 6, display: "grid", gap: 6 }} data-testid={`rev-issue-${s}`}>
+          <b>{typeName(s)}</b>
+          {was && <>
+            <span>{t("fr_openHere")} {txt.issue(was.description)} <span className="code num">{was.issue_code}</span></span>
+            <span className="chips" role="radiogroup" aria-label={typeName(s)} style={{ margin: 0 }}>
+              {([[false, "fr_sameShort"], [true, "fr_newShort"]] as const).map(([v, k]) => <button key={k} type="button" role="radio" aria-checked={isNew(s) === v} aria-pressed={isNew(s) === v} className="chip" onClick={() => setNew(s, v)}>{t(k)}</button>)}
+            </span>
+          </>}
+        </div>); })}
       <div className="q">{t("generalRemarks")}</div>
       <textarea className="input" maxLength={2000} aria-label={t("generalRemarks")} value={p.general_remarks ?? ""} onChange={(e) => upd({ general_remarks: e.target.value })} />
       {doneThisWeek && (isAdmin
@@ -390,7 +405,7 @@ function ResultView({ title, shown, waiting }: { title: string; shown: SubmitRes
   const { t, nf, lang } = useI18n(); const nav = useNavigate();
   const queued = shown === "queued";
   // a repeated answer has no list of issues: show the saved overall state instead of "no issues"
-  const opened = queued ? 0 : shown.issues?.length ?? 0; const warn = !queued && shown.overall === "warn";
+  const all = queued ? [] : shown.issues ?? []; const opened = all.filter((i) => !i.same).length; const added = all.length - opened; const warn = !queued && shown.overall === "warn";
   return (
     <Shell title={title}>
       <div className="panel glass" style={{ textAlign: "center", padding: "32px 16px" }} data-testid="inspection-result">
@@ -398,7 +413,7 @@ function ResultView({ title, shown, waiting }: { title: string; shown: SubmitRes
         <h2>{queued ? t("pendingSync") : t("submitted")}</h2>
         <p className="muted2">{queued ? t("queued") : `${t("inspectionCode")}: ${shown.code}`}</p>
         {queued && waiting && refused(waiting) && <div className="banner bad" role="alert"><span>{errorText(new Error(waiting.lastError), lang)}</span></div>}
-        {!queued && <p><span className={`pill ${opened || warn ? "p-warn" : "p-ok"}`}>{opened ? `${nf(opened)} ${t("fi_opened")}` : warn ? t("ov_warn") : t("noIssuesFound")}</span></p>}
+        {!queued && <p><span className={`pill ${opened || warn ? "p-warn" : "p-ok"}`}>{opened || added ? [opened && `${nf(opened)} ${t("fi_opened")}`, added && `${nf(added)} ${t("fr_addedCount")}`].filter(Boolean).join(" · ") : warn ? t("ov_warn") : t("noIssuesFound")}</span></p>}
         <button className="btn pri lg" onClick={() => nav("/tech")}>{t("backToStores")}</button>
       </div>
     </Shell>

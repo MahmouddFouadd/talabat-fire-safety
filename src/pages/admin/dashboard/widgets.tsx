@@ -64,7 +64,7 @@ function Wait<T>({ q, children }: { q: UseQueryResult<T>; children: (d: T) => Re
 function BarRow({ to, label, value, max, text }: { to: string; label: ReactNode; value: number; max: number; text: string }) {
   return (
     <Link className="row drill" to={to}>
-      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
+      <span style={{ overflowWrap: "break-word", minWidth: 0 }}>{label}</span>
       <div className="track"><i style={{ width: `${max ? Math.max(value ? 2 : 0, (value / max) * 100) : 0}%` }} /></div>
       <span className="num" style={{ textAlign: "end" }}>{text}</span>
     </Link>
@@ -254,9 +254,9 @@ function RecentFaults({ c }: { c: Ctx }) {
   return <Wait q={c.maint}>{(m) => !m.recent.length ? <p className="muted">{t("noFaults")}</p> : (
     <div className="rowlist">
       {m.recent.map((f) => (
-        <Link key={f.id} to={`/faults/${f.id}`} className="rowitem">
-          <span style={{ minWidth: 0 }}><b className="num">{f.asset_label}</b> · <span className="code num">{f.store_code}</span><br /><span className="code">{f.description.slice(0, 60)} · {when(f.reported_at)}</span></span>
-          <FaultStatusPill s={f.status} />
+        <Link key={f.id} to={`/faults/${f.id}`} className="rowitem one">
+          <span className="rowhead"><span><b className="num">{f.asset_label}</b> · <span className="code num">{f.store_code}</span></span><FaultStatusPill s={f.status} /></span>
+          <span className="clamp" dir="auto">{f.description}</span><span className="code">{when(f.reported_at)}</span>
         </Link>
       ))}
       <Link className="btn" style={{ justifySelf: "start" }} to={link("/faults", { category: cat(c) }, c.zone)}>{t("openList")}</Link>

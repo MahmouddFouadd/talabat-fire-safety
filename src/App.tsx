@@ -47,6 +47,8 @@ const PlansPage = lazy(() => import("./pages/admin/MaintenanceSettings").then((m
 const Access = lazy(() => import("./pages/admin/Access"));
 const MyStores = lazy(() => import("./pages/tech/MyStores"));
 const Inspect = lazy(() => import("./pages/tech/Inspect"));
+const FireIssues = lazy(() => import("./pages/maint/FireIssues"));
+const FireReport = lazy(() => import("./pages/maint/FireReport"));
 const MyIssues = lazy(() => import("./pages/tech/MyIssues"));
 
 /** Route guard: the rule is explained in lib/screens.ts */
@@ -113,10 +115,10 @@ function PageFailed() {
 }
 
 export default function App() {
-  const { session, staff, loading, mustChangePassword, startFailed } = useAuth();
+  const { session, staff, loading, mustChangePassword, startFailed, offline } = useAuth();
   if (loading) return <Loading />;
   if (startFailed && !staff) return <StartFailed />;
-  if (!session || !staff) return <Login />;
+  if ((!session && !offline) || !staff) return <Login />;
   if (mustChangePassword) return <ChangePassword />;
   const home = homeOf(staff.role);
   return (
@@ -153,6 +155,8 @@ export default function App() {
           <Route path="/my-issues" element={<Only {...SCREENS["/my-issues"]}><MyIssues /></Only>} />
           <Route path="/m" element={<MaintOnly><MaintHome /></MaintOnly>} />
           <Route path="/faults" element={<FridgeFaults><Faults /></FridgeFaults>} />
+          <Route path="/fire" element={<Only {...SCREENS["/fire"]}><FireIssues /></Only>} />
+          <Route path="/fire/new" element={<Only {...SCREENS["/fire/new"]}><FireReport /></Only>} />
           <Route path="/faults/new" element={<Only {...SCREENS["/faults/new"]}><ReportFault /></Only>} />
           <Route path="/faults/:id" element={<FridgeFaults><FaultPage /></FridgeFaults>} />
           <Route path="/equipment-search" element={<Only {...SCREENS["/equipment-search"]}><EquipmentSearch /></Only>} />

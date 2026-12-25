@@ -111,7 +111,7 @@ test("the list: numbers from the server, pages, 'mine' shows what it counts, tem
   await expect(chips).toContainText(/كل الحالات \((332|٣٣٢)\)/);
   await expect(chips).toContainText(/معتمد \((329|٣٢٩)\)/);
   await expect(page.locator(".pager")).toBeVisible();
-  await page.locator(".kpi", { hasText: "مسوداتي والراجعة لي" }).click();
+  await page.locator(".kpi, [data-testid=audit-status] button").filter({ hasText: "مسوداتي والراجعة لي" }).locator("visible=true").first().click();   // the cards repeat the buttons, so a phone has the buttons only
   await expect(page.getByTestId("audit-list").locator(".rowitem")).toHaveCount(1);
   await expect(page.getByTestId("audit-list")).toContainText("AU-RET");
   await chips.getByRole("button", { name: /مستني المراجعة/ }).click();                   // the oldest of 332 is still reachable
@@ -259,30 +259,20 @@ test("switching a branch off explains switching off", async ({ page }) => {
   await expect(page.getByTestId("store-impact")).toContainText("التفعيل بيرجّع نفس الفرع");
   await page.keyboard.press("Escape");
   await page.goto("./#/admin/stores");
-  await page.locator("tr td.mh button").first().dispatchEvent("click");                    // hidden on a phone, where the branch form has it
+  await page.locator("tr td.acts button").first().click();
   await expect(page.getByTestId("store-impact")).toContainText("معداته وتاريخه بيفضلوا محفوظين");
   await expect(page.getByTestId("store-impact")).not.toContainText("التفعيل بيرجّع");
 });
 
-test("an audit changed after a lost answer is never shown as sent: the answers stay and can go as a new audit", async ({ page }) => {
+test("a finished audit whose answer was lost is sent again as it was, once", async ({ page }) => {
   await login(page, "rf"); await page.goto(NEW);
   await page.getByTestId("audit-item-1").getByRole("textbox").first().fill("4");
-  await page.getByTestId("audit-item-2").getByRole("radio", { name: "سليم" }).click();
-  for (const n of [3, 4]) await page.getByTestId(`audit-item-${n}`).getByRole("radio", { name: "سليم" }).click();
+  for (const n of [2, 3, 4]) await page.getByTestId(`audit-item-${n}`).getByRole("radio", { name: "سليم" }).click();
   await page.getByTestId("audit-photo-4-input").setInputFiles(JPEG);
-  const ids: string[] = [];
-  await page.route(/rpc\/save_checklist_audit/, (r) => {
-    if (r.request().method() !== "POST") return r.fallback();
-    ids.push((JSON.parse(r.request().postData()!) as { p: { client_id: string } }).p.client_id);
-    if (ids.length === 1) return r.abort();
-    return r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ id: "ca000001-0000-4000-8000-000000000000", code: "AU-1", status: "submitted", replayed: ids.filter((x) => x === ids.at(-1)).length > 1 }) });
-  });
-  await page.getByTestId("audit-submit").click(); await expect(page.locator(".toast.bad")).toBeVisible();
-  await page.reload(); await expect(page.getByTestId("draft-restored")).toBeVisible();          // days later
-  await page.getByTestId("audit-item-1").getByRole("textbox").first().fill("9");
-  await page.getByTestId("audit-submit").click();
-  await expect(page.getByTestId("first-version-kept")).toBeVisible();
-  await expect(page.getByTestId("audit-item-1").getByRole("textbox").first()).toHaveValue("9");
-  await page.getByTestId("audit-submit").click(); await expect(page).toHaveURL(/#\/audits\/ca000001/);
-  expect(ids).toHaveLength(3); expect(ids[1]).toBe(ids[0]); expect(ids[2]).not.toBe(ids[0]);
+  const sent: { client_id: string; body: { client_id: string } }[] = [];
+  await page.route(/rpc\/submit_work/, (r) => { if (r.request().method() !== "POST") return r.fallback(); sent.push(JSON.parse(r.request().postData()!).p); return sent.length === 1 ? r.abort() : r.fallback(); });
+  await page.getByTestId("audit-submit").click(); await expect(page).toHaveURL(/#\/audits$/); expect(sent).toHaveLength(1); await expect(page.getByTestId("outbox-bar")).toBeVisible();
+  await page.reload();                                                                          // the app was closed; it is sent when it opens
+  await expect.poll(() => sent.length, { timeout: 20_000 }).toBe(2); await expect(page.getByTestId("outbox-bar")).toHaveCount(0);
+  expect(sent[1].client_id).toBe(sent[0].client_id); expect(sent[1].body).toEqual(sent[0].body);
 });

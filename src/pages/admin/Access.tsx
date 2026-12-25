@@ -46,7 +46,7 @@ export default function Access() {
   return (
     <Shell title={t("ac_title")}>
       <p className="muted" style={{ marginTop: 0 }}>{t("ac_hint")}</p>
-      <div className="segpills" role="tablist" style={{ marginBottom: 12 }}>
+      <div className="segpills tabs" role="tablist" style={{ marginBottom: 12 }}>
         <button role="tab" aria-selected={tab === "roles"} aria-pressed={tab === "roles"} onClick={() => setSp({})} data-testid="tab-roles"><Icon name="staff" size={18} />{t("ac_roles")}</button>
         <button role="tab" aria-selected={tab === "users"} aria-pressed={tab === "users"} onClick={() => setSp({ tab: "users" })} data-testid="tab-users"><Icon name="staff" size={18} />{t("ac_users")}</button>
         <button role="tab" aria-selected={tab === "history"} aria-pressed={tab === "history"} onClick={() => setSp({ tab: "history" })} data-testid="tab-history"><Icon name="history" size={18} />{t("ac_history")}</button>
@@ -466,7 +466,7 @@ function Preview({ staffId }: { staffId: string }) {
           {(p.data?.permissions ?? []).map((x) => (
             <tr key={x.code} data-code={x.code} data-effective={x.effective}>
               <td>{nm(x)}<br /><span className="code">{x.code}</span></td>
-              <td><span className={`pill ${x.effective === "allow" ? "p-ok" : x.effective === "deny" ? "p-bad" : ""}`}>{t(`ac_eff_${x.effective}` as TKey)}</span></td>
+              <td className="st"><span className={`pill ${x.effective === "allow" ? "p-ok" : x.effective === "deny" ? "p-bad" : ""}`}>{t(`ac_eff_${x.effective}` as TKey)}</span></td>
               <td className="code wide">{[
                 x.builtin && t("ac_fromBuiltin"),
                 ...x.roles.map((r) => `${r.effect === "deny" ? t("ac_deniedBy") : t("ac_fromRole")} ${nm(r)}${r.active ? "" : ` (${t("inactive")})`}`),
@@ -521,9 +521,9 @@ function History() {
       <tbody>
         {h.data.map((r) => (
           <tr key={r.id}>
-            <td className="code">{df(r.at, true)}</td><td>{r.actor}</td>
+            <td className="code st">{df(r.at, true)}</td><td className="lead">{r.actor}</td>
             <td className="wide"><b>{t(`ac_ent_${r.entity}` as TKey)}</b> · {t(`ac_act_${r.action}` as TKey)}<br /><span className="code" style={{ overflowWrap: "anywhere" }}>{summary(r.detail)}</span></td>
-            <td className="wide">{String(r.detail?.reason ?? "—")}</td>
+            <td className="wide" data-l={t("ac_reason")}>{String(r.detail?.reason ?? "—")}</td>
           </tr>
         ))}
       </tbody>

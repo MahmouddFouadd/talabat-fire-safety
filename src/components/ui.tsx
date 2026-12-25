@@ -67,7 +67,7 @@ export function Modal({ title, onClose, children, wide, footer, dirty }: { title
   useEffect(() => {
     const el = ref.current!;
     const prev = opener?.isConnected ? opener : document.activeElement as HTMLElement | null;
-    if (!el.contains(document.activeElement)) el.querySelector<HTMLElement>("input,select,textarea,button")?.focus();
+    if (!el.contains(document.activeElement)) (el.querySelector<HTMLElement>("input,select,textarea,button:not(.modal-x)") ?? el.querySelector<HTMLElement>("button"))?.focus();
     const isTop = () => [...document.querySelectorAll(".modal")].pop() === el;
     // Escape closes only the top dialog (a confirmation opened over another dialog must not close both)
     const onKey = (e: KeyboardEvent) => {
@@ -96,7 +96,8 @@ export function Modal({ title, onClose, children, wide, footer, dirty }: { title
   return <>{createPortal(
     <div className="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) void leave(); }}>
       <div ref={ref} className={`modal glass ${wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
-        <h3>{title}</h3>
+        {footer ? <h3>{title}</h3> : <div className="modal-head"><h3>{title}</h3>
+          <button type="button" className="iconbtn modal-x" onClick={() => void leave()} aria-label={t("ui_closeWin")} title={t("ui_closeWin")}><Icon name="x" size={18} /></button></div>}
         {children}
         {footer && <div className="actions">{footer}</div>}
       </div>

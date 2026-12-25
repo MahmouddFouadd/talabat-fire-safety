@@ -1,11 +1,12 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
 import { Empty, Loaded, Modal, useErrorToast } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { useMarkRead, useNotifications } from "../../lib/maint";
-import { useIssue, useMyIssues } from "../../lib/fireIssues";
+import { useIssue, useIssuePhotos, useMyIssues } from "../../lib/fireIssues";
 import { useStores } from "../../lib/api";
+import { IssuePhotos } from "../../components/FireIssueCard";
 import { useEq } from "../../components/EqIcon";
 import { useI18n, type TKey } from "../../lib/i18n";
 import { useServerText } from "../../lib/useServerText";
@@ -13,9 +14,9 @@ import { useAuth } from "../../lib/auth";
 import { useWhen } from "./Faults";
 
 /** Where a fire-safety issue notification opens: the admin's issue list for that branch, the assignee's own issue, or
-    (a technician who only covers the branch) the issue itself to read, over the inbox. */
-export const issueLink = (store: string | null, admin: boolean, mine = "", id = "") =>
-  mine ? `/my-issues?issue=${mine}` : admin ? `/admin/issues${store ? `?status=&store=${encodeURIComponent(store)}` : ""}` : `/inbox?issue=${id}`;
+    (a technician who only covers the branch) the issue itself to read, over the inbox; the branch manager: the branch's list. */
+export const issueLink = (store: string | null, admin: boolean, mine = "", id = "", branch = false) =>
+  branch ? `/fire?issue=${id}` : mine ? `/my-issues?issue=${mine}` : admin ? `/admin/issues${store ? `?status=&store=${encodeURIComponent(store)}` : ""}` : `/inbox?issue=${id}`;
 
 /** Persistent notification history (read ones stay). */
 export default function Inbox() {
@@ -29,11 +30,13 @@ export default function Inbox() {
   /** the issue id when it is assigned to this person; other roles have no inspection screen, so they always go to their list */
   const mineOf = (id: string) => (!admin && (staff?.role !== "technician" || issues.data?.some((i) => i.id === id)) ? id : "");
   const nav = useNavigate();
+  const ask = useRef(0);
   async function openIssue(store: string | null, id: string) {
     let mine = mineOf(id);
+    const asked = ++ask.current; const here = location.hash;
     // assigned a moment ago: the saved list may not have it yet
     if (!mine && !admin && navigator.onLine) mine = (await issues.refetch()).data?.some((i) => i.id === id) ? id : "";
-    nav(issueLink(store, admin, mine, id));
+    if (asked === ask.current && here === location.hash) nav(issueLink(store, admin, mine, id, staff?.role === "branch_manager"));   // another page or message opened meanwhile stays
   }
   const when = useWhen();
   const unread = (n.data ?? []).filter((x) => !x.read_at).length;
@@ -65,7 +68,7 @@ export default function Inbox() {
 /** A fire issue to read; the work on it belongs to the person it is assigned to. */
 function IssueDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const { t } = useI18n(); const nav = useNavigate(); const when = useWhen(); const eq = useEq();
-  const { staff } = useAuth(); const q = useIssue(id); const stores = useStores(); const i = q.data;
+  const { staff } = useAuth(); const q = useIssue(id); const photos = useIssuePhotos([id]); const stores = useStores(); const i = q.data;
   return (
     <Modal title={i ? `${t("mnt_issue")} — ${i.issue_code}` : t("mnt_issue")} onClose={onClose}
       footer={<><button className="btn" onClick={onClose}>{t("close")}</button>
@@ -74,6 +77,7 @@ function IssueDialog({ id, onClose }: { id: string; onClose: () => void }) {
         <div style={{ display: "grid", gap: 8 }} data-testid="issue-read">
           <div><b>{eq.name(i.equipment)}</b> · {stores.data?.find((s) => s.store_code === i.store_code)?.name ?? ""} <span className="code num">{i.store_code}</span></div>
           <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{i.description}</p>
+          <IssuePhotos photos={photos.data?.[i.id]} />
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             <span className={`pill ${i.priority === "critical" ? "p-bad" : i.priority === "low" ? "p-none" : "p-warn"}`}>{t(`pr_${i.priority}` as TKey)}</span>
             <b>{t(`is_${i.status}` as TKey)}</b> <span className="code">{when(i.created_at)}</span>

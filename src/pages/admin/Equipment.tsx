@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Shell } from "../../components/Shell";
+import { FilterBox } from "../../components/FilterBar";
 import { Empty, Loaded, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { EqIcon, useEq } from "../../components/EqIcon";
 import { rpc, useInvalidate, useStoreEquipment, useStoreItems, useStores, useZones } from "../../lib/api";
@@ -86,19 +87,23 @@ export default function Equipment() {
     } finally { setBusy(false); }
   }
 
+  // on a phone Save stays above the menu bar while the list is scrolled; exactly one of the two places shows
+  const saveButtons = <>{dirtyCount > 0 && <button className="btn" disabled={busy} onClick={undo} data-testid="eq-undo">{t("org_eqUndo")}</button>}<button className="btn pri" disabled={!ready || !dirtyCount || hasInvalid || busy} onClick={saveAll}>{t("save")}{dirtyCount ? ` (${nf(dirtyCount)})` : ""}</button></>;
   return (
-    <Shell title={t("equipment")} actions={<>{dirtyCount > 0 && <button className="btn" disabled={busy} onClick={undo} data-testid="eq-undo">{t("org_eqUndo")}</button>}<button className="btn pri" disabled={!ready || !dirtyCount || hasInvalid || busy} onClick={saveAll}>{t("save")}{dirtyCount ? ` (${nf(dirtyCount)})` : ""}</button></>}>
+    <Shell title={t("equipment")} actions={<div className={`flow ${dirtyCount ? "desk-only" : ""}`}>{saveButtons}</div>}>
       {confirm.node}
-      <p className="muted" style={{ marginTop: -8 }}>{t("eqHint")}</p>
+      <p className="muted" style={{ marginTop: 0 }}>{t("eqHint")}</p>
       {moved.length > 0 && <div className="banner warn" role="alert" data-testid="qty-moved"><span>{t("qtyMoved")} {moved.map((m) => `${m.store_code} ${name(m.type_code)}: ${nf(m.was ?? 0)} ← ${nf(m.from ?? 0)}`).join("، ")}</span></div>}
       {restored && dirtyCount > 0 && <div className="banner warn" role="status" data-testid="eq-restored"><span>{t("org_eqRestored")}</span></div>}
       <div className="filters">
         <input className="input" placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("search")} />
+        <FilterBox count={[zone, missing].filter(Boolean).length} onClear={() => { setZone(""); setMissing(false); }} testId="eq-filter">
         <select className="input" value={zone} onChange={(e) => setZone(e.target.value)} aria-label={t("zone")}>
           <option value="">{t("allZones")}</option>{zones.data?.map((z) => <option key={z.id} value={z.id}>{lang === "ar" ? z.name_ar : z.name_en}</option>)}
           <option value="none">{t("noZone")}</option>
         </select>
         <label className="check"><input type="checkbox" checked={missing} onChange={(e) => setMissing(e.target.checked)} />{t("missingBaseOnly")}</label>
+        </FilterBox>
       </div>
       {hidden.length > 0 && <div className="banner warn" data-testid="eq-hidden"><span>{t("org_eqHidden")} {hidden.join("، ")}</span>
         <button className="btn" onClick={() => { setQ(""); setZone(""); setMissing(false); }}>{t("org_eqShow")}</button></div>}
@@ -113,7 +118,7 @@ export default function Equipment() {
       <Loaded of={need}>{() => rows.length === 0 ? <Empty /> : (
         <div className="card glass" style={{ padding: "6px 16px" }}>
           <div className="tw">
-            <table className="t sticky1 fit" style={{ minWidth: 210 + cols.length * 78 }}>
+            <table className="t sticky1 fit qtys" style={{ minWidth: 210 + cols.length * 78 }}>
               <thead><tr><th>{t("store")}</th>{cols.map((c) => <th key={c.code} title={name(c.code)} style={{ textAlign: "center" }}><span className="th-eq"><EqIcon code={c.code} icon={c.icon} size={18} /><span>{name(c.code)}</span></span></th>)}<th>{t("date")}</th></tr></thead>
               <tbody>
                 {rows.map((s) => {
@@ -123,6 +128,7 @@ export default function Equipment() {
                       <td><b>{s.name}</b><div className="code num">{s.store_code}{!has && <span style={{ color: "var(--alarm)" }}> · {t("noBase")}</span>}</div></td>
                       {cols.map((c) => { const v = value(s.store_code, c.code); return (
                         <td key={c.code} style={{ textAlign: "center" }}>
+                          <span className="qty-l bn-only" aria-hidden="true"><EqIcon code={c.code} icon={c.icon} size={16} />{name(c.code)}</span>
                           {c.check
                             ? <input type="checkbox" style={{ width: 22, height: 22, accentColor: "var(--ember)" }} checked={v > 0} onChange={(e) => setVal(s.store_code, c.code, e.target.checked ? 1 : 0)} aria-label={`${s.store_code} ${name(c.code)}`} />
                             : <input className="input num qty" style={{ minHeight: 40, textAlign: "center", borderColor: badQty(v) ? "var(--alarm)" : undefined }}
@@ -130,7 +136,7 @@ export default function Equipment() {
                                 aria-label={`${s.store_code} ${name(c.code)}`} onChange={(e) => setVal(s.store_code, c.code, readQty(e.target.value))} />}
                         </td>
                       ); })}
-                      <td className="code">{dirty.has(s.store_code) ? t("changed") : has ? df(has.updated_at) : "—"}</td>
+                      <td className="code qty-end">{dirty.has(s.store_code) ? t("changed") : has ? df(has.updated_at) : "—"}</td>
                     </tr>
                   );
                 })}
@@ -140,6 +146,7 @@ export default function Equipment() {
         </div>
       )}</Loaded>
       </fieldset>
+      {dirtyCount > 0 && <div className="savebar" data-testid="eq-savebar">{saveButtons}</div>}
     </Shell>
   );
 }

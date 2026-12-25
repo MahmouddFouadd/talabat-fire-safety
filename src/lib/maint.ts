@@ -131,28 +131,14 @@ export const useAssetHistory = (id: string | null | undefined) => useQuery({
   enabled: !!id, queryKey: ["asset-history", id], queryFn: () => q<AssetHistoryFull>(supabase.rpc("asset_history_full", { p_asset: id })),
 });
 
+/** Reports, repairs, notes and checks go through lib/work.ts: they are kept on the device until sent. */
 export function useFaultMutations() {
   const inv = useInvalidate();
   const done = () => inv("faults", "fault", "asset-history", "asset-overview", "asset-timeline", "equipment-search", "notifications", "maint-dashboard");
   return {
-    report: useMutation({
-      mutationFn: (p: { client_id: string; asset_id: string; description: string; photos: string[] }) =>
-        q<{ id: string; code: string; replayed: boolean }>(supabase.rpc("report_fault", { p })),
-      onSuccess: done,
-    }),
-    update: useMutation({
-      mutationFn: (a: { id: string; status: FaultStatus | null; note: string | null }) =>
-        q(supabase.rpc("update_fault", { p_fault: a.id, p_status: a.status, p_note: a.note })),
-      onSuccess: done,
-    }),
     reviewClose: useMutation({
       mutationFn: (a: { id: string; decision: "approve" | "return"; note: string | null }) =>
         q(supabase.rpc("review_fault_close", { p_fault: a.id, p_decision: a.decision, p_note: a.note })),
-      onSuccess: done,
-    }),
-    repair: useMutation({
-      mutationFn: (p: { client_id: string; fault_id: string | null; asset_id: string; notes: string; photos: string[]; before_photos?: string[] }) =>
-        q<{ id: string; replayed?: boolean }>(supabase.rpc("add_repair", { p })),
       onSuccess: done,
     }),
   };
@@ -199,18 +185,6 @@ export interface AuditPayload {
   client_id: string; asset_id: string; condition: "ok" | "problem"; temp_reading: string; digital_reading: string; cleaning_notes: string; notes: string | null;
   temp_photos: string[]; digital_photos: string[]; cleaning_photos: string[];
 }
-export function useServiceMutations() {
-  const inv = useInvalidate();
-  const done = () => inv("asset-history", "asset-overview", "asset-timeline", "maint-due", "maint-dashboard", "weekly");
-  return {
-    audit: useMutation({ mutationFn: (p: AuditPayload) => q<{ id: string; replayed: boolean }>(supabase.rpc("submit_asset_audit", { p })), onSuccess: done }),
-    periodic: useMutation({
-      mutationFn: (p: { client_id: string; asset_id: string; notes: string | null; photos: string[] }) => q<{ id: string; replayed?: boolean }>(supabase.rpc("add_periodic_maintenance", { p })),
-      onSuccess: done,
-    }),
-  };
-}
-
 /* ── weekly achievement (Saturday → Friday, Cairo) ── */
 export const useWeekly = (week: string | null) => useQuery({
   queryKey: ["weekly", week ?? "current"], queryFn: () => q<WeeklyAchievement>(supabase.rpc("weekly_achievement", { p_week: week })),

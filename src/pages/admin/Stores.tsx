@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { z } from "zod";
 import { Shell } from "../../components/Shell";
+import { FilterBox } from "../../components/FilterBar";
 import { Empty, ErrorBox, Field, Loaded, Loading, Modal, StatusPill, useConfirm, useErrorToast, useToast } from "../../components/ui";
 import { rpc, useInvalidate, useSaveStore, useStaff, useStoreEquipment, useStoreStatus, useStores, useZones, logEvent } from "../../lib/api";
 import { useI18n, type TKey } from "../../lib/i18n";
@@ -58,6 +59,7 @@ export default function Stores() {
     <Shell title={`${t("stores")} (${nf(rows.length)})`} actions={<><button className="btn" onClick={exportCsv}><Icon name="download" size={16} />{t("export")}</button><button className="btn pri" onClick={() => setEdit("new")}><Icon name="plus" size={16} />{t("addStore")}</button></>}>
       <div className="filters">
         <input className="input" placeholder={t("search")} value={q} onChange={(e) => setParam("q", e.target.value)} aria-label={t("search")} />
+        <FilterBox count={[zf, sf, tf, flagged, showInactive].filter(Boolean).length} onClear={() => { const n = new URLSearchParams(sp); ["zone", "status", "tech", "flagged", "inactive"].forEach((k) => n.delete(k)); setSp(n, { replace: true }); }} testId="stores-filter">
         <select className="input" value={zf} onChange={(e) => setParam("zone", e.target.value)} aria-label={t("zone")}>
           <option value="">{t("allZones")}</option>{zones.data?.map((z) => <option key={z.id} value={z.id}>{lang === "ar" ? z.name_ar : z.name_en}</option>)}
           <option value="none">{t("noZone")}</option>
@@ -72,6 +74,7 @@ export default function Stores() {
         </select>
         <label className="check"><input type="checkbox" checked={flagged} onChange={(e) => setParam("flagged", e.target.checked ? "1" : "")} />{t("flaggedOnly")}</label>
         <label className="check"><input type="checkbox" checked={showInactive} onChange={(e) => setParam("inactive", e.target.checked ? "1" : "")} />{t("org_showInactive")}</label>
+        </FilterBox>
       </div>
       {loading ? <Loading /> : status.error ? <ErrorBox error={status.error} onRetry={() => status.refetch()} /> : rows.length === 0 ? <Empty /> : (
         <div className="card glass" style={{ padding: "6px 16px" }}>
@@ -86,12 +89,12 @@ export default function Stores() {
                       <td><b>{s.name}</b> {s.flagged && <span className="pill p-warn">{t("flagged")}</span>} {!s.active && <span className="pill p-none">{t("inactive")}</span>}
                         <div className="code num">{s.store_code}{!s.has_base && <span style={{ color: "var(--alarm)" }}> · {t("noBase")}</span>}
                           {" · "}{full && <><button type="button" className="linklike" onClick={(e) => { e.stopPropagation(); setEdit(full); }} aria-label={`${t("edit")} ${s.name}`} data-testid={`store-edit-${s.store_code}`}>{t("edit")}</button>{" · "}</>}<Link to={`/admin/branch/${s.store_code}`} onClick={(e) => e.stopPropagation()} data-testid={`branch-link-${s.store_code}`}>{t("details")}</Link></div></td>
-                      <td className="mh">{zoneName(s.zone_id)}</td>
-                      <td className="mh">{techName(s.assigned_tech_id)} {tech(s.assigned_tech_id)?.active === false && <span className="pill p-warn">{t("inactive")}</span>}</td>
-                      <td className="mh num">{df(s.last_date)}</td>
-                      <td className="mh num">{s.open_issues ? nf(s.open_issues) : "—"}</td>
-                      <td><StatusPill s={s.status} /></td>
-                      <td className="mh" onClick={(e) => e.stopPropagation()}>{full && <button className="btn" onClick={() => toggleActive(full)}>{t(full.active ? "deactivate" : "activate")}</button>}</td>
+                      <td data-l={t("zone")}>{zoneName(s.zone_id)}</td>
+                      <td data-l={t("tech")}>{techName(s.assigned_tech_id)} {tech(s.assigned_tech_id)?.active === false && <span className="pill p-warn">{t("inactive")}</span>}</td>
+                      <td className="num" data-l={t("lastInspection")}>{df(s.last_date)}</td>
+                      <td className="num" data-l={t("openIssues")}>{s.open_issues ? nf(s.open_issues) : "—"}</td>
+                      <td className="st"><StatusPill s={s.status} /></td>
+                      <td className="acts" onClick={(e) => e.stopPropagation()}>{full && <button className="btn" onClick={() => toggleActive(full)}>{t(full.active ? "deactivate" : "activate")}</button>}</td>
                     </tr>
                   );
                 })}

@@ -32,7 +32,7 @@ export default function Assets() {
   const tab = asked && allowed[asked] ? asked : (["equipment", "catalog", "techs", "plans"] as const).find((x) => allowed[x]) ?? "equipment";
   return (
     <Shell title={t("maintEquipment")}>
-      <div className="segpills" role="tablist" style={{ marginBottom: 12 }}>
+      <div className="segpills tabs" role="tablist" style={{ marginBottom: 12 }}>
         {allowed.equipment && <button role="tab" aria-selected={tab === "equipment"} aria-pressed={tab === "equipment"} onClick={() => setParams({ store: params.get("store") ?? "" })}><Icon name="fridge" size={18} />{t("maintEquipment")}</button>}
         {allowed.techs && <button role="tab" aria-selected={tab === "techs"} aria-pressed={tab === "techs"} onClick={() => setParams({ tab: "techs" })}><Icon name="staff" size={18} />{t("zoneTechs")}</button>}
         {allowed.catalog && <button role="tab" aria-selected={tab === "catalog"} aria-pressed={tab === "catalog"} onClick={() => setParams({ tab: "catalog" })} data-testid="tab-catalog"><Icon name="settings" size={18} />{t("cat_tab")}</button>}
@@ -79,7 +79,7 @@ function Registry() {
         <FilterBar sources={["assets"]} store={false} testId="assets-filter" />
         <input className="input" type="search" aria-label={t("search")} placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 10 }} />
         {all.error && !all.data && <ErrorBox error={all.error} onRetry={() => all.refetch()} />}
-        {storeList.length === 0 ? <Empty text={t("reg_noBranches")} /> : <div className="pick-list" data-testid="branch-list">
+        {storeList.length === 0 ? <Empty text={t("reg_noBranches")} /> : <div className="pick-list all" data-testid="branch-list">
           {storeList.map((s) => (
             <button key={s.store_code} className="pick-row" style={{ textAlign: "start" }} onClick={() => setParams(Object.fromEntries(Object.entries({ store: s.store_code, dept: scope.dept, zone: scope.zone }).filter(([, v]) => v)) as Record<string, string>)}>
               <span style={{ minWidth: 0 }}><b>{s.name}</b> <span className="code num">{s.store_code}</span>{!s.active && <> <span className="pill p-warn">{t("inactive")}</span></>}</span>

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import fs from "node:fs";
-import { login, mockSupabase, permsOverride, rpcCalls, rpcRefuse, setLang, tap, tempPassword } from "./mock";
+import { login, openFilters, mockSupabase, permsOverride, rpcCalls, rpcRefuse, setLang, tap, tempPassword } from "./mock";
 
 /* Access, sign-in and settings fixes (migration 41). The database side is tests/sql/99v. */
 test.beforeEach(({}, info) => {
@@ -130,6 +130,7 @@ test("audit log: branch and unit beside the record, and a branch filter", async 
     body: JSON.stringify([{ id: 1, at: "2026-12-20T10:00:00+00:00", actor_staff: null, action: "update", entity: "asset_plan_overrides", entity_id: "a0000002-0000-4000-8000-000000000000", store_code: "DS5", unit_label: "RE-2", detail: { active: { from: true, to: false } } }]) }));
   await page.goto("./#/admin/audit");
   await expect(page.locator("main tbody tr").first()).toContainText("RE-2 · DS5");
+  await openFilters(page); 
   const [req] = await Promise.all([page.waitForRequest((q) => q.url().includes("audit_logs") && q.url().includes("DS5")), page.getByTestId("audit-store").selectOption("DS5")]);
   expect(decodeURIComponent(req.url())).toContain("or=(store_code.eq.DS5,entity_id.eq.DS5)");
   await fits(page);
