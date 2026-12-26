@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { FilterBar } from "../../components/FilterBar";
 import { unitDepts, useDepartments, useScope } from "../../lib/filters";
@@ -39,7 +40,14 @@ export default function Performance() {
   // team filter (migration 35): technicians who were members of the chosen team at any time in the report period
   // (membership history is kept, so a past period still shows the people who were in the team then)
   const teams = useTeams(); const members = useTeamMembers();
-  const team = (teams.data ?? []).find((x) => x.id === sp.get("team")) ?? null;
+  // a team belongs to one department: a team of another department is not a filter of this list
+  const team = (teams.data ?? []).find((x) => x.id === sp.get("team") && (!disc || x.department === disc)) ?? null;
+  useEffect(() => {
+    const id = sp.get("team");
+    if (id && teams.data && !teams.data.some((x) => x.id === id && x.active && (!disc || x.department === disc))) {
+      const n = new URLSearchParams(sp); n.delete("team"); setSp(n, { replace: true });
+    }
+  }, [sp, teams.data, disc, setSp]);
   const inTeam = (id: string) => !team || (members.data ?? []).some((m) => m.team_id === team.id && m.staff_id === id
     && membershipOverlaps(m, from, to));
   const zoneCode = zones.data?.find((z) => z.id === scope.zone)?.code ?? null;
@@ -58,7 +66,7 @@ export default function Performance() {
     <Shell title={title}>
       <Crumbs items={[{ to: home, label: t(role === "admin" ? "dashboard" : role === "maintenance_manager" ? "managerHome" : "ac_myWork") }, { label: title }]} />
       <p className="muted desk-only" style={{ marginTop: 0 }}>{t("perfHint")}</p>
-      <FilterBar sources={["assets"]} store={false} testId="perf-filter" />
+      <FilterBar sources={["assets"]} store={false} testId="perf-filter" moreCount={team ? 1 : 0} moreKeys={["team"]} />
       <div className="card glass" style={{ padding: 12, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
         <div className="segpills" role="group" aria-label={t("period")} style={{ padding: 0 }} data-testid="perf-periods">
           {PRESETS.map((p) => (

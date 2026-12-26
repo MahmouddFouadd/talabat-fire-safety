@@ -50,7 +50,7 @@ export default function Issues() {
         <Kpi dot="ok" label={t("fi_done")} value={n("done")} onClick={() => set("status", "done")} />
       </div>
       {counts.error && !list.error ? <ErrorBox error={counts.error} onRetry={() => counts.refetch()} /> : null}
-      <FilterBar sources={["fire"]} testId="issues-filter" moreCount={[f.status !== "active", f.priority].filter(Boolean).length} moreKeys={["status", "priority"]} more={<>
+      <FilterBar sources={["fire"]} testId="issues-filter" moreCount={[f.status !== "active", f.priority, f.equipment].filter(Boolean).length} moreKeys={["status", "priority", "equipment"]} more={<>
         <select className="input" value={f.status} onChange={(e) => set("status", e.target.value)} aria-label={t("status")}>
           <option value="active">{t("openIssues")}</option><option value="">{t("all")}</option>
           {(["open", "assigned", "in_progress", "resolved", "closed"] as IssueStatus[]).map((s) => <option key={s} value={s}>{t(`is_${s}` as TKey)}</option>)}
