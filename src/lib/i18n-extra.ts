@@ -18,7 +18,8 @@ export const arExtra = {
   refrigerationTechs: "فنيين التبريد", acTechs: "فنيين التكييف", zoneLimitReached: "المنطقة دي وصلت للحد الأقصى لفنيين القسم. تقدر تغيّر الحد من إعدادات الزون (للتبريد) أو إعدادات القسم.", maxRfTechs: "أقصى عدد فنيين تبريد", noLimit: "بدون حد", maxShort: "الحد", emptyNoLimit: "سيبها فاضية = بدون حد. مينفعش تقل عن عدد الفنيين المتعيّنين حاليًا.", addTech: "إضافة فني", removeTech: "إزالة",
   noTechs: "مفيش فني متعيّن", assignedZones: "المناطق المتعيّنة لك", noAssignment: "لسه مفيش منطقة متعيّنة لك. كلّم مدير النظام.", noBranch: "حسابك مش مربوط بفرع. كلّم مدير النظام.",
   myBranch: "فرعي", myZone: "منطقتي", equipmentOf: "معدات", noEquipment: "مفيش معدات مسجّلة للفرع ده لسه.",
-  weekRange: "الأسبوع", weekFrom: "من Saturday", weekTo: "للجمعة",
+  weekRange: "الأسبوع", weekFrom: "من السبت", weekTo: "للجمعة",
+  // faults, photos, history, notifications
   reportFault: "بلّغ عن عطل", myReports: "بلاغاتي", fridgeFaults: "أعطال المعدات", acFaults: "أعطال التكييف", rfFaults: "أعطال التبريد", notifications: "الإشعارات",
   addPhoto: "صورة", removePhoto: "شيل الصورة", uploading: "بيرفع الصور…", sending: "بيبعت…", faultSent: "البلاغ اتبعت للفني والإدارة",
   chooseFridgeType: "اختار نوع الجهاز", chooseFridgeNumber: "اختار رقم الجهاز", faultDetails: "اكتب المشكلة وصوّرها", faultDesc: "المشكلة (كومنت)",
