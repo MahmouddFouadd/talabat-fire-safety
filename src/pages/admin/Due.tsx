@@ -32,7 +32,7 @@ export default function Due() {
   return (
     <Shell title={t("w_maintDue")}>
       <Crumbs items={[role === "admin" ? { to: zone ? `/admin?zone=${zone}` : "/admin", label: t("dashboard") } : { to: "/m", label: t(role === "maintenance_manager" ? "managerHome" : "ac_myWork") }, { label: t("w_maintDue") }]} />
-      <FilterBar sources={["assets"]} testId="due-filter" />
+      <FilterBar sources={["assets"]} testId="due-filter" moreCount={status ? 1 : 0} moreKeys={["status"]} />
       <div className="segpills" role="group" aria-label={t("status")} style={{ marginBottom: 8 }}>
         <button aria-pressed={!status} onClick={() => set("status", null)}>{t("all")}</button>
         {STATUSES.map((s) => <button key={s} aria-pressed={status === s} onClick={() => set("status", s)}>{t(`due_${s}` as TKey)}</button>)}
