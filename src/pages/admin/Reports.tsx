@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Loaded } from "../../components/ui";
 import { InspectionDetail } from "../../components/InspectionDetail";
@@ -16,8 +17,15 @@ export default function Reports() {
   const customTypes = (types.data ?? []).filter((x) => (x.kind === "count" || x.kind === "check") && x.active);
   const ids = useMemo(() => (latest.data ?? []).map((r) => r.id), [latest.data]);
   const itemsQ = useInspectionItems(ids);
-  const [tab, setTab] = useState<string>("p6");
-  const isCustom = !TABS.includes(tab as EqCode); const [onlyIssues, setOnlyIssues] = useState(true); const [open, setOpen] = useState<string | null>(null);
+  // the tab and "only branches with a problem" live in the URL, like every other filter, so a reload or "back" keeps them
+  const [sp, setSp] = useSearchParams();
+  const asked = sp.get("tab") ?? "p6";
+  const tab = TABS.includes(asked as EqCode) || customTypes.some((c) => c.code === asked) ? asked : "p6";
+  const setTab = (k: string) => { const n = new URLSearchParams(sp); if (k === "p6") n.delete("tab"); else n.set("tab", k); setSp(n); };
+  const isCustom = !TABS.includes(tab as EqCode);
+  const onlyIssues = sp.get("all") !== "1";
+  const setOnlyIssues = (v: boolean) => { const n = new URLSearchParams(sp); if (v) n.delete("all"); else n.set("all", "1"); setSp(n, { replace: true }); };
+  const [open, setOpen] = useState<string | null>(null);
   const name = (c: string) => { const x = types.data?.find((y) => y.code === c); return x ? (lang === "ar" ? x.name_ar : x.name_en) : t(`eq_${c}` as TKey); };
   const v = (x: string | null) => (x ? t(`v_${x}` as TKey) : "—");
   const itemOf = (r: Inspection) => itemsQ.data?.find((i) => i.inspection_id === r.id && i.type_code === tab);

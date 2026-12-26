@@ -45,8 +45,25 @@ export default function AuditList() {
   const reviews = staff?.role === "admin" || staff?.role === "maintenance_manager" || (!performs && can("audits.approve"));
   const view = (["mine", ...AUDIT_STATUSES] as const).find((v) => v === sp.get("status")) ?? null;
   const page = Math.max(0, Math.trunc(Number(sp.get("page"))) || 0);
-  const [qtext, setQ] = useState(""); const [search, setSearch] = useState("");
-  useEffect(() => { const id = setTimeout(() => setSearch(qtext.trim()), 300); return () => clearTimeout(id); }, [qtext]);
+  // the search lives in the URL (?q=) together with the other filters, so a reload or "back" keeps it
+  const urlQ = sp.get("q") ?? "";
+  const [qtext, setQ] = useState(urlQ); const [search, setSearch] = useState(urlQ);
+  const qApplied = useRef(urlQ); const latestSp = useRef(sp); latestSp.current = sp;
+  useEffect(() => {
+    if (qApplied.current === urlQ) return;
+    qApplied.current = urlQ; setQ(urlQ); setSearch(urlQ);
+  }, [urlQ]);
+  useEffect(() => {
+    const v = qtext.trim();
+    if (v === qApplied.current) return;
+    const id = setTimeout(() => {
+      qApplied.current = v; setSearch(v);
+      const cur = latestSp.current; const n = new URLSearchParams(cur);
+      if (v) n.set("q", v); else n.delete("q");
+      if (n.toString() !== cur.toString()) setSp(n, { replace: true });
+    }, 300);
+    return () => clearTimeout(id);
+  }, [qtext]);
   const depts = useDepartments();
   const scope = useScope(unitDepts(depts.data, true).map((d) => d.code));
   const where = { category: scope.dept, zone: scope.zone, store: scope.store, asset: scope.asset }; const me = staff?.id ?? "";
@@ -61,7 +78,7 @@ export default function AuditList() {
   const title = staff?.role === "branch_manager" ? t("branchAudits") : t("checklistAudits");
   return (
     <Shell title={title} actions={performs ? <Link className="btn pri" to="/audits/new" data-testid="new-audit"><Icon name="plus" size={16} />{t("newAudit")}</Link> : undefined}>
-      {staff?.role !== "branch_manager" && <FilterBar sources={["assets"]} testId="audits-filter" />}
+      {staff?.role !== "branch_manager" && <FilterBar sources={["assets"]} testId="audits-filter" moreCount={view ? 1 : 0} moreKeys={["status"]} />}
       {!!counts.error && <ErrorBox error={counts.error} onRetry={() => counts.refetch()} />}
       {/* a phone shows the same counts once, on the status buttons under them */}
       <div className="grid g4 desk-only" style={{ marginBottom: 12 }}>

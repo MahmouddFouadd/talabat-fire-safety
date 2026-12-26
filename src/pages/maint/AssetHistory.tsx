@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { TypeName } from "../../components/TypeName";
 import { Shell } from "../../components/Shell";
 import { Empty, ErrorBox, Field, Loaded, Loading, Modal, useErrorToast, useToast } from "../../components/ui";
@@ -333,7 +333,10 @@ function UnitHistory({ id, o }: { id: string; o: ReturnType<typeof useAssetOverv
   const { staff } = useAuth(); const dinfo = useDeptInfo(); const can = useCan();
   const moves = useAssetTransfers(id);
   const [moving, setMoving] = useState(false); const [moved, setMoved] = useState(false);
-  const [f, setF] = useState<TimelineFilter>("all");
+  // the chosen timeline filter lives in the URL (?f=), so a reload or "back" from a fault keeps it
+  const [sp, setSp] = useSearchParams();
+  const f = (FILTERS.some((x) => x.f === sp.get("f")) ? sp.get("f") : "all") as TimelineFilter;
+  const setF = (v: TimelineFilter) => { const n = new URLSearchParams(sp); if (v === "all") n.delete("f"); else n.set("f", v); setSp(n, { replace: true }); };
   const tl = useAssetTimeline(id, f, !!o.data);
   const when = useWhen();
   const title = t("unitHistory");

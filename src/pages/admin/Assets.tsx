@@ -30,13 +30,15 @@ export default function Assets() {
   };
   const asked = (["equipment", "techs", "plans", "catalog"] as const).find((x) => x === (params.get("tab") ?? "equipment"));
   const tab = asked && allowed[asked] ? asked : (["equipment", "catalog", "techs", "plans"] as const).find((x) => allowed[x]) ?? "equipment";
+  // switching tabs keeps the branch / department / zone filters of the register
+  const setTab = (next: "equipment" | "techs" | "catalog" | "plans") => { const n = new URLSearchParams(params); if (next === "equipment") n.delete("tab"); else n.set("tab", next); setParams(n); };
   return (
     <Shell title={t("maintEquipment")}>
       <div className="segpills tabs" role="tablist" style={{ marginBottom: 12 }}>
-        {allowed.equipment && <button role="tab" aria-selected={tab === "equipment"} aria-pressed={tab === "equipment"} onClick={() => setParams({ store: params.get("store") ?? "" })}><Icon name="fridge" size={18} />{t("maintEquipment")}</button>}
-        {allowed.techs && <button role="tab" aria-selected={tab === "techs"} aria-pressed={tab === "techs"} onClick={() => setParams({ tab: "techs" })}><Icon name="staff" size={18} />{t("zoneTechs")}</button>}
-        {allowed.catalog && <button role="tab" aria-selected={tab === "catalog"} aria-pressed={tab === "catalog"} onClick={() => setParams({ tab: "catalog" })} data-testid="tab-catalog"><Icon name="settings" size={18} />{t("cat_tab")}</button>}
-        {allowed.plans && <button role="tab" aria-selected={tab === "plans"} aria-pressed={tab === "plans"} onClick={() => setParams({ tab: "plans" })}><Icon name="timeline" size={18} />{t("plans")}</button>}
+        {allowed.equipment && <button role="tab" aria-selected={tab === "equipment"} aria-pressed={tab === "equipment"} onClick={() => setTab("equipment")}><Icon name="fridge" size={18} />{t("maintEquipment")}</button>}
+        {allowed.techs && <button role="tab" aria-selected={tab === "techs"} aria-pressed={tab === "techs"} onClick={() => setTab("techs")}><Icon name="staff" size={18} />{t("zoneTechs")}</button>}
+        {allowed.catalog && <button role="tab" aria-selected={tab === "catalog"} aria-pressed={tab === "catalog"} onClick={() => setTab("catalog")} data-testid="tab-catalog"><Icon name="settings" size={18} />{t("cat_tab")}</button>}
+        {allowed.plans && <button role="tab" aria-selected={tab === "plans"} aria-pressed={tab === "plans"} onClick={() => setTab("plans")}><Icon name="timeline" size={18} />{t("plans")}</button>}
       </div>
       {tab === "equipment" ? <Registry /> : tab === "techs" ? <ZoneTechs /> : tab === "catalog" ? <CatalogEditor /> : <Plans />}
     </Shell>
@@ -52,7 +54,9 @@ function Registry() {
   const m = useAssetMutations();
   const [open, setOpen] = useState<Asset | null>(null);
   const [reg, setReg] = useState<{ ty: CatalogNode; number: number; choose: boolean } | null>(null);
-  const [q, setQ] = useState("");
+  // the branch search lives in the URL together with the department and the zone
+  const q = params.get("q") ?? "";
+  const setQ = (v: string) => { const n = new URLSearchParams(params); if (v) n.set("q", v); else n.delete("q"); setParams(n, { replace: true }); };
   const byKey = useMemo(() => new Map((assets.data ?? []).map((a) => [`${a.type_code}-${a.number}`, a])), [assets.data]);
   const cat = useCatalog(); const depts = useDepartments(); const { lang } = useI18n();
   const unitDepts = (depts.data ?? []).filter((d) => d.active && d.source === "assets");

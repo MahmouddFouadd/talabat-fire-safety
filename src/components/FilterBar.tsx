@@ -18,7 +18,7 @@ export function FilterBox({ count, onClear, children, testId }: { count: number;
       <button type="button" className="btn fbox-btn" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} data-testid={testId ? `${testId}-open` : undefined}>
         <Icon name="filter" size={16} />{t("filters")}{count > 0 && <b className="num fbox-n">{nf(count)}</b>}
       </button>
-      {count > 0 && onClear && <button type="button" className="btn ghost sm fbox-clear" onClick={onClear}><Icon name="x" size={14} />{t("clearFilters")}</button>}
+      {count > 0 && onClear && <button type="button" className="btn ghost sm fbox-clear" onClick={onClear} data-testid={testId ? `${testId}-clear` : undefined}><Icon name="x" size={14} />{t("clearFilters")}</button>}
       <div id={id} className={`fbox-body ${open ? "open" : ""}`}>{children}</div>
     </div>
   );
