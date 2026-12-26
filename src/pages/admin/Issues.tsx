@@ -23,8 +23,19 @@ export default function Issues() {
   // filters in the URL so dashboard / branch links open a filtered list and "back" keeps it
   const [sp, setSp] = useSearchParams();
   const f = { status: sp.get("status") ?? "active", priority: sp.get("priority") ?? "", zone: sp.get("zone") ?? "", store: sp.get("store") ?? "", equipment: sp.get("equipment") ?? "", page: Number(sp.get("page") ?? 0) || 0 };
-  const setF = (n: typeof f) => setSp(Object.fromEntries(Object.entries(n).filter(([k, v]) => (v !== "" || k === "status") && !(k === "page" && !v) && !(k === "status" && v === "active"))
-    .map(([k, v]) => [k, String(v)])), { replace: true });
+  const setF = (n: typeof f) => {
+    // rebuild from the current address so a filter change never drops the department / unit / other filters that live in the URL
+    const p = new URLSearchParams(sp);
+    ["status", "priority", "zone", "store", "equipment", "page", "exact"].forEach((k) => p.delete(k));
+    for (const [k, v] of Object.entries(n)) {
+      if (v === undefined || v === null) continue;
+      if (v === "" && k !== "status") continue;
+      if (k === "page" && !v) continue;
+      if (k === "status" && v === "active") continue;
+      p.set(k, String(v));
+    }
+    setSp(p, { replace: true });
+  };
   const list = useIssues(f); const photos = useIssuePhotos((list.data?.rows ?? []).map((i) => i.id)); const staff = useStaff(); const counts = useIssueCounts(f);
   const eqm = useEq(); const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast(); const { ask, node } = useConfirm();
   async function removeIssue(i: Issue) {
@@ -104,7 +115,7 @@ export default function Issues() {
 
 function ActDialog({ act, current, onClose }: { act: Act; current: string; onClose: () => void }) {
   const { t } = useI18n();
-  const staff = useIssueAssignees(act.issue.id, act.to === "assigned" || act.to === "in_progress"); const upd = useUpdateIssue(); const toast = useToast(); const toastErr = useErrorToast();
+  const staff = useIssueAssignees(act.issue.id, act.to === "assigned" || act.to === "in_progress"); const upd = useUpdateIssue(); const toast = useToast(); const toastErr = useErrorToast(); const { ask, node } = useConfirm();
   const owner = act.issue.assigned_to;
   const [who, setWho] = useState(owner ?? "");
   // only closing continues the text of the solution; a reopening or a new solution needs its own words

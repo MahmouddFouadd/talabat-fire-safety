@@ -72,7 +72,9 @@ export interface Scope { dept: string | null; zone: string | null; store: string
 export function useScope(allowed?: readonly string[]) {
   const [sp, setSp] = useSearchParams();
   const raw = DEPT_KEYS.map((k) => sp.get(k)).find((v) => !!v && v !== "all") ?? null;
-  const dept = raw && (!allowed || allowed.includes(raw)) ? raw : null;
+  // while the department list is still loading `allowed` is empty: keep the value from the address so a
+  // reload or a link that carries a department is not dropped on the first render (production data is slower than the mock)
+  const dept = raw && (!allowed || allowed.length === 0 || allowed.includes(raw)) ? raw : null;
   const scope: Scope = { dept, zone: sp.get("zone"), store: sp.get("store"), asset: sp.get("asset") };
   const write = (n: URLSearchParams) => { n.delete("page"); setSp(n, { replace: true }); };
   const set = (k: keyof Scope, v: string | null) => {
