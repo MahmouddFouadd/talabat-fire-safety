@@ -48,7 +48,7 @@ export default function Faults() {
   const repeat = sp.get("repeat") === "1";
   // any unit department of the catalog (refrigeration, AC, electrical, future ones): a fault belongs to its unit type's department
   const depts = useDepartments(); const cat = useCatalog();
-  const scope = useScope((depts.data ?? []).filter((d) => d.source === "assets").map((d) => d.code));
+  const scope = useScope(depts.isLoading ? undefined : (depts.data ?? []).filter((d) => d.source === "assets").map((d) => d.code));
   const deptTypes = scope.dept ? (cat.data ?? []).filter((n) => n.kind === "type" && n.department === scope.dept).map((n) => n.code) : null;
   const f = { status: status === "all" || repeat ? null : status, store: scope.store, zone: scope.zone, asset: scope.asset, type: sp.get("type"), types: deptTypes,
     from: repeat ? cairoDaysAgo(60) : sp.get("from"), to: repeat ? null : sp.get("to"), by: sp.get("by"), rfrom: sp.get("rfrom"), rto: sp.get("rto") };
@@ -204,7 +204,7 @@ export function FaultPage() {
               {repairer && (f.status === "open" || f.status === "in_progress") && <button className="chip" onClick={() => setAct("repair")}><Icon name="wrench" size={16} /> {t("addRepair")}</button>}
               {worker && (f.status === "open" || f.status === "in_progress") && <button className="chip" onClick={() => setAct("resolved")} data-testid="resolve">
                 <Icon name="check" size={16} /> {t(policy === "direct" ? "markResolved" : "requestClose")}</button>}
-              {approver && <button className="chip c-ok" onClick={() => setAct("approve")} data-testid="approve-close"><Icon name="check" size={16} /> {t("approveClose")}</button>}
+              {approver && <button className="chip c-ok" onClick={() => setAct("approve")} data-testid="approve-close"><Icon name="check" size={16} />{t("approveClose")}</button>}
               {approver && <button className="chip c-bad" onClick={() => setAct("return")} data-testid="return-close">{t("returnClose")}</button>}
               {f.status === "pending_close" && f.close_requested_by === staff?.id && worker && <button className="chip" onClick={() => setAct("in_progress")} data-testid="withdraw-close">{t("withdrawClose")}</button>}
               {f.status === "resolved" && canReopen && <button className="chip" onClick={() => setAct("open")}>{t("reopen")}</button>}

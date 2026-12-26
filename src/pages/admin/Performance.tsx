@@ -35,7 +35,7 @@ export default function Performance() {
   const depts = useDepartments();
   const units = unitDepts(depts.data).filter((d) => d.configurable !== false || d.code === "refrigeration" || d.code === "ac");
   const SECTIONS = units.map((d) => d.code);
-  const scope = useScope(SECTIONS); const zones = useZones();
+  const scope = useScope(depts.isLoading ? undefined : SECTIONS); const zones = useZones();
   const disc = scope.dept;
   // team filter (migration 35): technicians who were members of the chosen team at any time in the report period
   // (membership history is kept, so a past period still shows the people who were in the team then)
