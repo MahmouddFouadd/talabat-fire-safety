@@ -20,6 +20,7 @@ type Item = { to: string; key: TKey; icon: string; sec?: TKey };
 /** admin navigation, grouped by area so no single discipline owns the menu */
 const ADMIN: Item[] = [
   { to: "/admin", key: "dashboard", icon: "dashboard", sec: "sec_general" },
+  { to: "/equipment", key: "equipmentHub", icon: "equipment", sec: "sec_general" },
   { to: "/admin/stores", key: "stores", icon: "stores", sec: "sec_general" },
   { to: "/admin/zones", key: "zones", icon: "zones", sec: "sec_general" },
   { to: "/admin/staff", key: "staff", icon: "staff", sec: "sec_general" },
@@ -30,7 +31,6 @@ const ADMIN: Item[] = [
   { to: "/admin/equipment", key: "equipment", icon: "equipment", sec: "sec_fire" },
   { to: "/admin/reports", key: "reports", icon: "reports", sec: "sec_fire" },
   { to: "/admin/assets", key: "maintEquipment", icon: "fridge", sec: "sec_cold" },
-  { to: "/equipment-search", key: "es_title", icon: "search", sec: "sec_cold" },
   { to: "/faults", key: "fridgeFaults", icon: "wrench", sec: "sec_cold" },
   { to: "/audits", key: "checklistAudits", icon: "inspections", sec: "sec_cold" },
   { to: "/admin/audit-templates", key: "auditTemplates", icon: "audit", sec: "sec_cold" },
@@ -60,28 +60,28 @@ const ROLE_NAV: Partial<Record<Role, Item[]>> = {
   branch_manager: [
     { to: "/m", key: "myBranch", icon: "stores" }, { to: "/faults/new", key: "reportFault", icon: "issues" },
     { to: "/faults", key: "myReports", icon: "report" }, { to: "/fire", key: "fr_nav", icon: "flame" }, { to: "/audits", key: "branchAudits", icon: "inspections" },
-    { to: "/equipment-search", key: "es_title", icon: "search" }, { to: "/inbox", key: "notifications", icon: "bell" },
+    { to: "/equipment", key: "equipmentHub", icon: "equipment" }, { to: "/inbox", key: "notifications", icon: "bell" },
   ],
   maintenance_manager: [
     { to: "/m", key: "managerHome", icon: "dashboard" }, { to: "/faults", key: "fridgeFaults", icon: "wrench" },
     { to: "/audits", key: "checklistAudits", icon: "inspections" }, { to: "/due", key: "w_maintDue", icon: "timeline" },
-    { to: "/equipment-search", key: "es_title", icon: "search" },
+    { to: "/equipment", key: "equipmentHub", icon: "equipment" },
     { to: "/performance", key: "techPerformance", icon: "reports" }, { to: "/inbox", key: "notifications", icon: "bell" },
   ],
   refrigeration_tech: [
     { to: "/m", key: "myZone", icon: "fridge" }, { to: "/audits", key: "checklistAudits", icon: "inspections" }, { to: "/faults", key: "rfFaults", icon: "wrench" },
-    { to: "/equipment-search", key: "es_title", icon: "search" }, { to: "/inbox", key: "notifications", icon: "bell" },
+    { to: "/equipment", key: "equipmentHub", icon: "equipment" }, { to: "/inbox", key: "notifications", icon: "bell" },
   ],
   ac_tech: [
     { to: "/m", key: "myZone", icon: "ac" }, { to: "/audits", key: "checklistAudits", icon: "inspections" }, { to: "/faults", key: "acFaults", icon: "wrench" },
-    { to: "/equipment-search", key: "es_title", icon: "search" }, { to: "/inbox", key: "notifications", icon: "bell" },
+    { to: "/equipment", key: "equipmentHub", icon: "equipment" }, { to: "/inbox", key: "notifications", icon: "bell" },
   ],
 };
 /** screens a permission can open for any role */
 const OPENED: Item[] = [
   { to: "/faults/new", key: "reportFault", icon: "issues" },
   { to: "/faults", key: "ac_faults", icon: "wrench" },
-  { to: "/equipment-search", key: "es_title", icon: "search" },
+  { to: "/equipment", key: "equipmentHub", icon: "equipment" },
   { to: "/audits", key: "checklistAudits", icon: "inspections" },
   { to: "/due", key: "w_maintDue", icon: "timeline" },
   { to: "/performance", key: "techPerformance", icon: "reports" },
