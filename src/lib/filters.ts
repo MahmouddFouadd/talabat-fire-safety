@@ -72,7 +72,10 @@ export interface Scope { dept: string | null; zone: string | null; store: string
 export function useScope(allowed?: readonly string[]) {
   const [sp, setSp] = useSearchParams();
   const raw = DEPT_KEYS.map((k) => sp.get(k)).find((v) => !!v && v !== "all") ?? null;
-  const dept = raw && (!allowed || allowed.includes(raw)) ? raw : null;
+  // `allowed` is the list of departments the user may actually use.
+  //   undefined  → the department list has not loaded yet: keep the value from the address (do not drop it on first render).
+  //   an array    → loading is finished: an empty array is a real "no departments", so a value not in it is dropped.
+  const dept = raw && (allowed === undefined || allowed.includes(raw)) ? raw : null;
   const scope: Scope = { dept, zone: sp.get("zone"), store: sp.get("store"), asset: sp.get("asset") };
   const write = (n: URLSearchParams) => { n.delete("page"); setSp(n, { replace: true }); };
   const set = (k: keyof Scope, v: string | null) => {

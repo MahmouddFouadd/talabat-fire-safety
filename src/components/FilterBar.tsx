@@ -38,7 +38,8 @@ export function FilterBar({ sources = ["fire", "assets"], zone = true, store = t
 }) {
   const { t, lang } = useI18n(); const { staff } = useAuth();
   const depts = useDeptOptions(sources);
-  const s = useScope(depts.map((d) => d.code));
+  const deptQuery = useDepartments();
+  const s = useScope(deptQuery.isLoading ? undefined : depts.map((d) => d.code));
   const zones = useZones(); const stores = useStores();
   const inScope = new Set((stores.data ?? []).map((x) => x.zone_id));
   const zoneList = (zones.data ?? []).filter((z) => staff?.role === "admin" || inScope.has(z.id) || z.id === s.zone);

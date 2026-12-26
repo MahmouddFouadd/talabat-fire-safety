@@ -42,7 +42,7 @@ export default function Dashboard() {
   // sections: fire safety + every equipment department (before migration 34 only refrigeration / AC, which the database accepts then)
   const units = unitDepts(depts.data).filter((d) => d.configurable !== false || d.code === "refrigeration" || d.code === "ac");
   const sections: Section[] = ["fire", ...units.map((d) => d.code)];
-  const scope = useScope(sections);
+  const scope = useScope(depts.isLoading ? undefined : sections);
   const section = scope.dept as Section | null;
   const deptName = (c: string) => { const d = depts.data?.find((x) => x.code === c); return d ? (lang === "ar" ? d.name_ar : d.name_en) : t(`tab_${c}` as TKey); };
   const deptIcon = (c: string) => (c === "fire" ? "flame" : units.find((d) => d.code === c)?.icon ?? "wrench");

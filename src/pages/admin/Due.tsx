@@ -21,7 +21,7 @@ export default function Due() {
   const [sp, setSp] = useSearchParams(); const when = useWhen(); const role = useAuth().staff?.role;
   const [shown, setShown] = useState(PAGE);
   const depts = useDepartments();
-  const scope = useScope(unitDepts(depts.data, true).map((d) => d.code));
+  const scope = useScope(depts.isLoading ? undefined : unitDepts(depts.data, true).map((d) => d.code));
   const category = scope.dept;
   const status = STATUSES.includes(sp.get("status") as DueStatus) ? (sp.get("status") as DueStatus) : null;
   const zone = scope.zone;

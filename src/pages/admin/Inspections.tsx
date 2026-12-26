@@ -24,8 +24,16 @@ export default function Inspections({ techMode = false }: { techMode?: boolean }
   const [sp, setSp] = useSearchParams();
   const f: InspectionFilter = { page: Number(sp.get("page") ?? 0) || 0 };
   for (const k of ["store", "exact", "tech", "zone", "status", "from", "to"] as const) { const v = sp.get(k); if (v) f[k] = v; }
-  const setF = (n: InspectionFilter) => setSp(Object.fromEntries(Object.entries(n)
-    .filter(([k, v]) => v !== undefined && v !== "" && !(k === "page" && !v)).map(([k, v]) => [k, String(v)])), { replace: true });
+  const setF = (n: InspectionFilter) => {
+    const p = new URLSearchParams(sp);
+    ["store", "exact", "tech", "zone", "status", "from", "to", "page"].forEach((k) => p.delete(k));
+    for (const [k, v] of Object.entries(n)) {
+      if (v === undefined || v === null || v === "") continue;
+      if (k === "page" && !v) continue;
+      p.set(k, String(v));
+    }
+    setSp(p, { replace: true });
+  };
   const list = useInspections(f); const staff = useStaff(!techMode); const zones = useZones();
   const [open, setOpen] = useState<string | null>(null); const [busy, setBusy] = useState(false); const toastErr = useErrorToast();
   const set = (k: keyof InspectionFilter, v: string) => setF({ ...f, [k]: v || undefined, ...(k === "store" ? { exact: undefined } : {}), page: 0 });

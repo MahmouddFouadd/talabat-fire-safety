@@ -65,7 +65,7 @@ export default function AuditList() {
     return () => clearTimeout(id);
   }, [qtext]);
   const depts = useDepartments();
-  const scope = useScope(unitDepts(depts.data, true).map((d) => d.code));
+  const scope = useScope(depts.isLoading ? undefined : unitDepts(depts.data, true).map((d) => d.code));
   const where = { category: scope.dept, zone: scope.zone, store: scope.store, asset: scope.asset }; const me = staff?.id ?? "";
   const list = useAuditPage(where, view, search, page, me); const counts = useAuditCounts(where, me);
   const count = (v: AuditStatus | "mine" | "all") => (counts.error ? null : counts.data?.[v] ?? null);
