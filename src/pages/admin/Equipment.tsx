@@ -22,10 +22,14 @@ let kept: { who: string; edits: QtyEdits } | null = null;
 
 export default function Equipment() {
   const { t, nf, df, lang } = useI18n();
-  const [sp] = useSearchParams();
+  const [sp, setSp] = useSearchParams();
   const stores = useStores(); const eq = useStoreEquipment(); const items = useStoreItems(); const zones = useZones(); const { types, name, query: typesQ } = useEq();
   const qc = useQueryClient(); const inv = useInvalidate(); const toast = useToast(); const toastErr = useErrorToast(); const confirm = useConfirm();
-  const [q, setQ] = useState(""); const [zone, setZone] = useState(sp.get("zone") ?? ""); const [missing, setMissing] = useState(sp.get("missing") === "1");
+  // the search, the zone and the "missing base data" choice live in the URL, like every other filter, so a reload or "back" keeps them
+  const q = sp.get("q") ?? ""; const zone = sp.get("zone") ?? ""; const missing = sp.get("missing") === "1";
+  const setParam = (k: string, v: string) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n, { replace: true }); };
+  const setQ = (v: string) => setParam("q", v); const setZone = (v: string) => setParam("zone", v); const setMissing = (v: boolean) => setParam("missing", v ? "1" : "");
+  const clearFilters = () => { const n = new URLSearchParams(sp); n.delete("q"); n.delete("zone"); n.delete("missing"); setSp(n, { replace: true }); };
   const who = useAuth().staff?.id ?? ""; const [restored, setRestored] = useState(() => kept?.who === who);
   const [edits, setEdits] = useState<QtyEdits>(() => (kept?.who === who ? kept.edits : {})); const [busy, setBusy] = useState(false); const [moved, setMoved] = useState<Moved>([]);
   const custom = types.filter((x) => (x.kind === "count" || x.kind === "check") && x.active);
@@ -97,7 +101,7 @@ export default function Equipment() {
       {restored && dirtyCount > 0 && <div className="banner warn" role="status" data-testid="eq-restored"><span>{t("org_eqRestored")}</span></div>}
       <div className="filters">
         <input className="input" placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("search")} />
-        <FilterBox count={[zone, missing].filter(Boolean).length} onClear={() => { setZone(""); setMissing(false); }} testId="eq-filter">
+        <FilterBox count={[zone, missing, q.trim()].filter(Boolean).length} onClear={clearFilters} testId="eq-filter">
         <select className="input" value={zone} onChange={(e) => setZone(e.target.value)} aria-label={t("zone")}>
           <option value="">{t("allZones")}</option>{zones.data?.map((z) => <option key={z.id} value={z.id}>{lang === "ar" ? z.name_ar : z.name_en}</option>)}
           <option value="none">{t("noZone")}</option>
@@ -106,7 +110,7 @@ export default function Equipment() {
         </FilterBox>
       </div>
       {hidden.length > 0 && <div className="banner warn" data-testid="eq-hidden"><span>{t("org_eqHidden")} {hidden.join("، ")}</span>
-        <button className="btn" onClick={() => { setQ(""); setZone(""); setMissing(false); }}>{t("org_eqShow")}</button></div>}
+        <button className="btn" onClick={clearFilters}>{t("org_eqShow")}</button></div>}
       <fieldset className="plain" disabled={busy}>
       <div className="card glass bulkbar">
         <select className="input" value={bulk.code} onChange={(e) => setBulk({ ...bulk, code: e.target.value })} aria-label={t("bulkType")}>
