@@ -42,7 +42,7 @@ export default function Dashboard() {
   // sections: fire safety + every equipment department (before migration 34 only refrigeration / AC, which the database accepts then)
   const units = unitDepts(depts.data).filter((d) => d.configurable !== false || d.code === "refrigeration" || d.code === "ac");
   const sections: Section[] = ["fire", ...units.map((d) => d.code)];
-  const scope = useScope(sections);
+  const scope = useScope(depts.isLoading ? undefined : sections);
   const section = scope.dept as Section | null;
   const deptName = (c: string) => { const d = depts.data?.find((x) => x.code === c); return d ? (lang === "ar" ? d.name_ar : d.name_en) : t(`tab_${c}` as TKey); };
   const deptIcon = (c: string) => (c === "fire" ? "flame" : units.find((d) => d.code === c)?.icon ?? "wrench");
@@ -207,7 +207,7 @@ export default function Dashboard() {
           const def = WIDGETS[s.w];
           if (!def || (s.hidden && !editing)) return null;
           return (
-            <section key={s.w} className={`card glass widget w-${s.size} ${s.hidden ? "is-hidden" : ""} ${over === i ? "drop" : ""}`} data-testid={`w-${s.w}`} aria-label={t(def.title)}
+            <section key={s.w} className={`card glass widget w-${s.size} ${s.hidden ? "is-hidden" : ""}`} data-testid={`w-${s.w}`} aria-label={t(def.title)}
               draggable={editing} onDragStart={(e) => { dragFrom.current = i; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", s.w); }}
               onDragOver={(e) => { if (editing && dragFrom.current !== null) { e.preventDefault(); setOver(i); } }} onDragLeave={() => setOver(null)}
               onDrop={(e) => { e.preventDefault(); if (dragFrom.current !== null) move(dragFrom.current, i); dragFrom.current = null; setOver(null); }}

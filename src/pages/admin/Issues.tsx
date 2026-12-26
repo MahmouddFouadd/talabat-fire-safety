@@ -115,7 +115,7 @@ export default function Issues() {
 
 function ActDialog({ act, current, onClose }: { act: Act; current: string; onClose: () => void }) {
   const { t } = useI18n();
-  const staff = useIssueAssignees(act.issue.id, act.to === "assigned" || act.to === "in_progress"); const upd = useUpdateIssue(); const toast = useToast(); const toastErr = useErrorToast(); const { ask, node } = useConfirm();
+  const staff = useIssueAssignees(act.issue.id, act.to === "assigned" || act.to === "in_progress"); const upd = useUpdateIssue(); const toast = useToast(); const toastErr = useErrorToast();
   const owner = act.issue.assigned_to;
   const [who, setWho] = useState(owner ?? "");
   // only closing continues the text of the solution; a reopening or a new solution needs its own words
