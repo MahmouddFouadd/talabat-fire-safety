@@ -2199,7 +2199,7 @@ for (const who of ["admin", "bm", "rf", "ac", "mm"] as const) {
     await login(page, who);
     await page.goto("./#/equipment-search");
     await expect(page.getByTestId("es-form")).toBeVisible();
-    expect(await page.locator("a[href='#/equipment-search']").count()).toBeGreaterThan(0);
+    expect(await page.locator("a[href='#/equipment']").count()).toBeGreaterThan(0);
   });
 }
 
