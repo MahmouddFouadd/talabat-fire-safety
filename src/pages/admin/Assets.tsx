@@ -60,7 +60,7 @@ function Registry() {
   const byKey = useMemo(() => new Map((assets.data ?? []).map((a) => [`${a.type_code}-${a.number}`, a])), [assets.data]);
   const cat = useCatalog(); const depts = useDepartments(); const { lang } = useI18n();
   const unitDepts = (depts.data ?? []).filter((d) => d.active && d.source === "assets");
-  const scope = useScope(unitDepts.map((d) => d.code));
+  const scope = useScope(depts.isLoading ? undefined : unitDepts.map((d) => d.code));
   // every active department with units, its active types (and switched-off ones that still have units here), in catalog order
   const groups = unitDepts.filter((d) => !scope.dept || d.code === scope.dept).map((d) => ({
     dept: d,
