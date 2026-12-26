@@ -97,7 +97,7 @@ function Registry() {
   return (
     <>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
-        <button className="btn" onClick={() => setParams(Object.fromEntries(Object.entries({ dept: scope.dept, zone: scope.zone }).filter(([, v]) => v) as Record<string, string>))}>{t("back")}</button>
+        <button className="btn" onClick={() => setParams(Object.fromEntries(Object.entries({ dept: scope.dept, zone: scope.zone }).filter(([, v]) => v)) as Record<string, string>)}>{t("back")}</button>
         <h2 style={{ margin: 0 }}>{cur.name} <span className="code num">{cur.store_code}</span></h2>
       </div>
       <p className="code">{t("regHint")}</p>
