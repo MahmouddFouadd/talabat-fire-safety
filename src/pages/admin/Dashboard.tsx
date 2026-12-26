@@ -1,305 +1,254 @@
-aW1wb3J0IHsgdXNlRWZmZWN0LCB1c2VNZW1vLCB1c2VSZWYsIHVzZVN0YXRlIH0gZnJvbSAicmVh
-Y3QiOwppbXBvcnQgeyBMaW5rLCB1c2VTZWFyY2hQYXJhbXMgfSBmcm9tICJyZWFjdC1yb3V0ZXIt
-ZG9tIjsKaW1wb3J0IHsgdW5pdERlcHRzLCB1c2VEZXBhcnRtZW50cywgdXNlU2NvcGUgfSBmcm9t
-ICIuLi8uLi9saWIvZmlsdGVycyI7CmltcG9ydCB7IFNoZWxsIH0gZnJvbSAiLi4vLi4vY29tcG9u
-ZW50cy9TaGVsbCI7CmltcG9ydCB7IEVycm9yQm94LCBGaWVsZCwgTW9kYWwsIHVzZUNvbmZpcm0s
-IHVzZUVycm9yVG9hc3QsIHVzZVRvYXN0IH0gZnJvbSAiLi4vLi4vY29tcG9uZW50cy91aSI7Cmlt
-cG9ydCB7IEljb24gfSBmcm9tICIuLi8uLi9jb21wb25lbnRzL2ljb25zIjsKaW1wb3J0IHsgUXVp
-Y2tFcXVpcG1lbnRTZWFyY2ggfSBmcm9tICIuLi8uLi9jb21wb25lbnRzL1F1aWNrRXF1aXBtZW50
-U2VhcmNoIjsKaW1wb3J0IHsgdXNlRGFzaGJvYXJkLCB1c2VTdG9yZVN0YXR1cywgdXNlWm9uZXMg
-fSBmcm9tICIuLi8uLi9saWIvYXBpIjsKaW1wb3J0IHsgdXNlQ2FwdHVyZVdlZWtzLCB1c2VXZWVr
-bHkgfSBmcm9tICIuLi8uLi9saWIvbWFpbnQiOwppbXBvcnQgeyB1c2VBdXRoIH0gZnJvbSAiLi4v
-Li4vbGliL2F1dGgiOwppbXBvcnQgeyBjbGVhbkxheW91dCwgdXNlRGFzaFZpZXdNdXRhdGlvbnMs
-IHVzZURhc2hWaWV3cywgdXNlTWFpbnREYXNoYm9hcmQsIHR5cGUgRGFzaFZpZXcsIHR5cGUgU2l6
-ZSwgdHlwZSBTbG90IH0gZnJvbSAiLi4vLi4vbGliL2Rhc2hib2FyZCI7CmltcG9ydCB7IHVzZUkx
-OG4sIHR5cGUgVEtleSB9IGZyb20gIi4uLy4uL2xpYi9pMThuIjsKaW1wb3J0IHsgYWRkRGF5cyB9
-IGZyb20gIi4uLy4uL2xpYi93ZWVrIjsKaW1wb3J0IHsgREVGQVVMVF9MQVlPVVQsIEdST1VQUywg
-V0lER0VUUywgc2VjdGlvbkxheW91dCwgdHlwZSBDdHgsIHR5cGUgU2VjdGlvbiB9IGZyb20gIi4v
-ZGFzaGJvYXJkL3dpZGdldHMiOwoKY29uc3QgS05PV04gPSBuZXcgU2V0KE9iamVjdC5rZXlzKFdJ
-REdFVFMpKTsKY29uc3QgU0laRVM6IFNpemVbXSA9IFsicyIsICJtIiwgImwiXTsKbGV0IHdlZWtz
-Q2FwdHVyZWQgPSBmYWxzZTsKCnR5cGUgRHJhZnQgPSB7IHZpZXc6IHN0cmluZyB8IG51bGw7IGxh
-eW91dDogU2xvdFtdIH07CmNvbnN0IGRyYWZ0S2V5ID0gKHN0YWZmOiBzdHJpbmcgfCB1bmRlZmlu
-ZWQpID0+IGBmcy1kYXNoLWRyYWZ0LSR7c3RhZmZ9YDsKZnVuY3Rpb24gcmVhZERyYWZ0KHN0YWZm
-OiBzdHJpbmcgfCB1bmRlZmluZWQpOiBEcmFmdCB8IG51bGwgewogIHRyeSB7CiAgICBjb25zdCBk
-ID0gSlNPTi5wYXJzZShzZXNzaW9uU3RvcmFnZS5nZXRJdGVtKGRyYWZ0S2V5KHN0YWZmKSkgPz8g
-Im51bGwiKSBhcyBEcmFmdCB8IG51bGw7CiAgICByZXR1cm4gZCAmJiBBcnJheS5pc0FycmF5KGQu
-bGF5b3V0KSA/IHsgdmlldzogZC52aWV3LCBsYXlvdXQ6IGNsZWFuTGF5b3V0KGQubGF5b3V0LCBL
-Tk9XTikgfSA6IG51bGw7CiAgfSBjYXRjaCB7IHJldHVybiBudWxsOyB9Cn0KZnVuY3Rpb24ga2Vl
-cERyYWZ0KHN0YWZmOiBzdHJpbmcgfCB1bmRlZmluZWQsIGQ6IERyYWZ0IHwgbnVsbCkgewogIHRy
-eSB7IGlmIChkKSBzZXNzaW9uU3RvcmFnZS5zZXRJdGVtKGRyYWZ0S2V5KHN0YWZmKSwgSlNPTi5z
-dHJpbmdpZnkoZCkpOyBlbHNlIHNlc3Npb25TdG9yYWdlLnJlbW92ZUl0ZW0oZHJhZnRLZXkoc3Rh
-ZmYpKTsgfSBjYXRjaCB7IC8qIHN0b3JhZ2UgYmxvY2tlZDogdGhlIGRyYWZ0IGxpdmVzIG9uIHRo
-aXMgc2NyZWVuIG9ubHkgKi8gfQp9CgovKiogQWRtaW4gZGFzaGJvYXJkIGJ1aWx0IGZyb20gd2lk
-Z2V0cy4gVmlld3MgKHdoaWNoIHdpZGdldHMsIG9yZGVyLCBzaXplLCBoaWRkZW4pIGFyZSBzYXZl
-ZCBwZXIgdXNlciBpbiB0aGUgZGF0YWJhc2UsCiAgICBzbyB0aGV5IGZvbGxvdyB0aGUgdXNlciB0
-byBldmVyeSBkZXZpY2UuIENoYW5naW5nIGEgdmlldyBuZXZlciBjaGFuZ2VzIG9wZXJhdGlvbmFs
-IGRhdGEuCiAgICBVUkw6ID96b25lPTxpZD4gKGZpbHRlciwga2VwdCBieSBldmVyeSBkcmlsbC1k
-b3duIGxpbmspICYgdmlldz08aWQ+ICYgc2VjdGlvbj1maXJlfHJlZnJpZ2VyYXRpb258YWMgKG9u
-bHkgdGhhdCBzZWN0aW9uJ3Mgd2lkZ2V0cykuICovCmV4cG9ydCBkZWZhdWx0IGZ1bmN0aW9uIERh
-c2hib2FyZCgpIHsKICBjb25zdCB7IHQsIGRmLCBsYW5nIH0gPSB1c2VJMThuKCk7CiAgY29uc3Qg
-W3NwLCBzZXRTcF0gPSB1c2VTZWFyY2hQYXJhbXMoKTsKICBjb25zdCB6b25lcyA9IHVzZVpvbmVz
-KCk7CiAgY29uc3Qgem9uZUlkID0gc3AuZ2V0KCJ6b25lIik7CiAgY29uc3Qgem9uZSA9IHpvbmVz
-LmRhdGE/LmZpbmQoKHopID0+IHouaWQgPT09IHpvbmVJZCkgPz8gbnVsbDsKICBjb25zdCBkZXB0
-cyA9IHVzZURlcGFydG1lbnRzKCk7CiAgLy8gc2VjdGlvbnM6IGZpcmUgc2FmZXR5ICsgZXZlcnkg
-ZXF1aXBtZW50IGRlcGFydG1lbnQgKGJlZm9yZSBtaWdyYXRpb24gMzQgb25seSByZWZyaWdlcmF0
-aW9uIC8gQUMsIHdoaWNoIHRoZSBkYXRhYmFzZSBhY2NlcHRzIHRoZW4pCiAgY29uc3QgdW5pdHMg
-PSB1bml0RGVwdHMoZGVwdHMuZGF0YSkuZmlsdGVyKChkKSA9PiBkLmNvbmZpZ3VyYWJsZSAhPT0g
-ZmFsc2UgfHwgZC5jb2RlID09PSAicmVmcmlnZXJhdGlvbiIgfHwgZC5jb2RlID09PSAiYWMiKTsK
-ICBjb25zdCBzZWN0aW9uczogU2VjdGlvbltdID0gWyJmaXJlIiwgLi4udW5pdHMubWFwKChkKSA9
-PiBkLmNvZGUpXTsKICBjb25zdCBzY29wZSA9IHVzZVNjb3BlKGRlcHRzLmlzTG9hZGluZyA/IHVu
-ZGVmaW5lZCA6IHNlY3Rpb25zKTsKICBjb25zdCBzZWN0aW9uID0gc2NvcGUuZGVwdCBhcyBTZWN0
-aW9uIHwgbnVsbDsKICBjb25zdCBkZXB0TmFtZSA9IChjOiBzdHJpbmcpID0+IHsgY29uc3QgZCA9
-IGRlcHRzLmRhdGE/LmZpbmQoKHgpID0+IHguY29kZSA9PT0gYyk7IHJldHVybiBkID8gKGxhbmcg
-PT09ICJhciIgPyBkLm5hbWVfYXIgOiBkLm5hbWVfZW4pIDogdChgdGFiXyR7Y31gIGFzIFRLZXkp
-OyB9OwogIGNvbnN0IGRlcHRJY29uID0gKGM6IHN0cmluZykgPT4gKGMgPT09ICJmaXJlIiA/ICJm
-bGFtZSIgOiB1bml0cy5maW5kKChkKSA9PiBkLmNvZGUgPT09IGMpPy5pY29uID8/ICJ3cmVuY2gi
-KTsKICBjb25zdCB7IHN0YWZmIH0gPSB1c2VBdXRoKCk7CiAgLy8gbm9uLW51bGwgPSBlZGl0IG1v
-ZGUuIEtlcHQgZm9yIHRoaXMgdGFiIHVudGlsIHNhdmVkIG9yIGNhbmNlbGxlZDogb3BlbmluZyBh
-bm90aGVyIHNjcmVlbiwgImJhY2siIG9yIGEgcmVmcmVzaCBtdXN0IG5vdCBsb3NlIGl0CiAgY29u
-c3QgW2VkaXQsIHNldEVkaXRdID0gdXNlU3RhdGU8RHJhZnQgfCBudWxsPigoKSA9PiByZWFkRHJh
-ZnQoc3RhZmY/LmlkKSk7CiAgY29uc3QgZHJhZnQgPSBlZGl0Py5sYXlvdXQgPz8gbnVsbDsKICBj
-b25zdCBmaXJlID0gdXNlRGFzaGJvYXJkKHpvbmVJZCk7IGNvbnN0IG1haW50ID0gdXNlTWFpbnRE
-YXNoYm9hcmQoem9uZUlkLCB0cnVlLCAhZHJhZnQgJiYgc2VjdGlvbiAmJiBzZWN0aW9uICE9PSAi
-ZmlyZSIgPyBzZWN0aW9uIDogbnVsbCk7IGNvbnN0IHN0b3JlcyA9IHVzZVN0b3JlU3RhdHVzKCk7
-IGNvbnN0IHdlZWtseSA9IHVzZVdlZWtseShudWxsKTsKICAvLyBmaW5pc2hlZCB3ZWVrcyBhcmUg
-YXJjaGl2ZWQgd2hlbiB0aGUgYWRtaW4gb3BlbnMgdGhlIGFwcCwgb25jZSBwZXIgYXBwIHN0YXJ0
-IChXZWVrbHkgZG9lcyBpdCBvbiBldmVyeSB2aXNpdCkKICBjb25zdCBjYXB0dXJlID0gdXNlQ2Fw
-dHVyZVdlZWtzKCk7CiAgdXNlRWZmZWN0KCgpID0+IHsgaWYgKCF3ZWVrc0NhcHR1cmVkKSB7IHdl
-ZWtzQ2FwdHVyZWQgPSB0cnVlOyBjYXB0dXJlLm11dGF0ZSh1bmRlZmluZWQsIHsgb25FcnJvcjog
-KCkgPT4geyB3ZWVrc0NhcHR1cmVkID0gZmFsc2U7IH0gfSk7IH0gfSwgW10pOwogIGNvbnN0IHZp
-ZXdzID0gdXNlRGFzaFZpZXdzKCk7IGNvbnN0IG11dCA9IHVzZURhc2hWaWV3TXV0YXRpb25zKCk7
-CiAgY29uc3QgdG9hc3QgPSB1c2VUb2FzdCgpOyBjb25zdCB0b2FzdEVyciA9IHVzZUVycm9yVG9h
-c3QoKTsgY29uc3QgeyBhc2ssIG5vZGU6IGNvbmZpcm1Ob2RlIH0gPSB1c2VDb25maXJtKCk7Cgog
-IGNvbnN0IHZpZXc6IERhc2hWaWV3IHwgbnVsbCA9IHVzZU1lbW8oKCkgPT4gewogICAgY29uc3Qg
-bCA9IHZpZXdzLmRhdGEgPz8gW107CiAgICBpZiAoZWRpdCkgcmV0dXJuIGwuZmluZCgodikgPT4g
-di5pZCA9PT0gZWRpdC52aWV3KSA/PyBudWxsOyAgICAgIC8vIGEgZHJhZnQgYmVsb25ncyB0byB0
-aGUgdmlldyBpdCB3YXMgc3RhcnRlZCBmcm9tCiAgICByZXR1cm4gbC5maW5kKCh2KSA9PiB2Lmlk
-ID09PSBzcC5nZXQoInZpZXciKSkgPz8gbC5maW5kKCh2KSA9PiB2LmlzX2RlZmF1bHQpID8/IGxb
-MF0gPz8gbnVsbDsKICB9LCBbdmlld3MuZGF0YSwgc3AsIGVkaXRdKTsKICBjb25zdCBzYXZlZDog
-U2xvdFtdID0gdXNlTWVtbygoKSA9PiAodmlldyA/IGNsZWFuTGF5b3V0KHZpZXcubGF5b3V0LCBL
-Tk9XTikgOiBERUZBVUxUX0xBWU9VVCksIFt2aWV3XSk7CgogIGNvbnN0IHNldERyYWZ0ID0gKGQ6
-IFNsb3RbXSB8IG51bGwgfCAoKHg6IFNsb3RbXSB8IG51bGwpID0+IFNsb3RbXSkpID0+IHNldEVk
-aXQoKGUpID0+IHsKICAgIGNvbnN0IGxheW91dCA9IHR5cGVvZiBkID09PSAiZnVuY3Rpb24iID8g
-ZChlPy5sYXlvdXQgPz8gbnVsbCkgOiBkOwogICAgcmV0dXJuIGxheW91dCAmJiB7IHZpZXc6IGUg
-PyBlLnZpZXcgOiB2aWV3Py5pZCA/PyBudWxsLCBsYXlvdXQgfTsKICB9KTsKICBjb25zdCBbcHJl
-dmlldywgc2V0UHJldmlld10gPSB1c2VTdGF0ZShmYWxzZSk7CiAgY29uc3QgW25hbWluZywgc2V0
-TmFtaW5nXSA9IHVzZVN0YXRlPG51bGwgfCAibmV3IiB8ICJyZW5hbWUiPihudWxsKTsKICBjb25z
-dCBlZGl0aW5nID0gZHJhZnQgIT09IG51bGwgJiYgIXByZXZpZXc7CiAgY29uc3QgbGF5b3V0ID0g
-ZHJhZnQgPz8gc2F2ZWQ7CiAgY29uc3QgZGlydHkgPSBkcmFmdCAhPT0gbnVsbCAmJiBKU09OLnN0
-cmluZ2lmeShkcmFmdCkgIT09IEpTT04uc3RyaW5naWZ5KHNhdmVkKTsKICAvLyB3aXRob3V0IHRo
-ZSBzYXZlZCB2aWV3cywgInNhdmUiIHdvdWxkIGNyZWF0ZSBhIHNlY29uZCBkZWZhdWx0IHZpZXc6
-IG5vIGN1c3RvbWl6aW5nIHVudGlsIHRoZXkgaGF2ZSBsb2FkZWQKICBjb25zdCBjYW5FZGl0ID0g
-dmlld3MuZGF0YSAhPT0gdW5kZWZpbmVkOwogIGNvbnN0IGdvbmUgPSAhIWVkaXQ/LnZpZXcgJiYg
-Y2FuRWRpdCAmJiAhdmlld3MuZGF0YSEuc29tZSgodikgPT4gdi5pZCA9PT0gZWRpdC52aWV3KTsg
-ICAvLyBpdHMgdmlldyB3YXMgZGVsZXRlZCBtZWFud2hpbGUKICB1c2VFZmZlY3QoKCkgPT4geyBp
-ZiAoZ29uZSkgc2V0RWRpdChudWxsKTsgfSwgW2dvbmVdKTsKICB1c2VFZmZlY3QoKCkgPT4geyBr
-ZWVwRHJhZnQoc3RhZmY/LmlkLCBkaXJ0eSA/IGVkaXQgOiBudWxsKTsgfSwgW3N0YWZmPy5pZCwg
-ZGlydHksIGVkaXRdKTsKICB1c2VFZmZlY3QoKCkgPT4gewogICAgaWYgKCFkaXJ0eSkgcmV0dXJu
-OwogICAgY29uc3Qgc3RheSA9IChlOiBCZWZvcmVVbmxvYWRFdmVudCkgPT4geyBlLnByZXZlbnRE
-ZWZhdWx0KCk7IH07CiAgICB3aW5kb3cuYWRkRXZlbnRMaXN0ZW5lcigiYmVmb3JldW5sb2FkIiwg
-c3RheSk7CiAgICByZXR1cm4gKCkgPT4gd2luZG93LnJlbW92ZUV2ZW50TGlzdGVuZXIoImJlZm9y
-ZXVubG9hZCIsIHN0YXkpOwogIH0sIFtkaXJ0eV0pOwoKICBjb25zdCBzZXRQYXJhbSA9IChrOiBz
-dHJpbmcsIHY6IHN0cmluZyB8IG51bGwpID0+IHsgY29uc3QgbiA9IG5ldyBVUkxTZWFyY2hQYXJh
-bXMoc3ApOyBpZiAodikgbi5zZXQoaywgdik7IGVsc2Ugbi5kZWxldGUoayk7IHNldFNwKG4sIHsg
-cmVwbGFjZTogdHJ1ZSB9KTsgfTsKICBjb25zdCBjdHg6IEN0eCA9IHsgem9uZSwgZmlyZSwgbWFp
-bnQsIHN0b3Jlcywgem9uZXM6IHpvbmVzLmRhdGEgPz8gW10sIHdlZWtseSwgZGlzYzogZHJhZnQg
-PyBudWxsIDogc2VjdGlvbiwgdW5pdHMgfTsKICAvLyBhIHNlY3Rpb24gc2hvd3Mgb25seSBpdHMg
-b3duIHdpZGdldHM7IGN1c3RvbWl6aW5nIGFsd2F5cyB3b3JrcyBvbiB0aGUgd2hvbGUgdmlldwog
-IGNvbnN0IHNob3duID0gc2VjdGlvbiAmJiAhZHJhZnQgPyBzZWN0aW9uTGF5b3V0KGxheW91dCwg
-c2VjdGlvbikgOiBsYXlvdXQ7CgogIC8vIOKUgOKUgCBlZGl0IG9wZXJhdGlvbnMgKGFsbCBvbiB0
-aGUgZHJhZnQ7IG5vdGhpbmcgaXMgc3RvcmVkIHVudGlsIFNhdmUpIOKUgOKUgAogIGNvbnN0IHVw
-ZCA9IChmOiAobDogU2xvdFtdKSA9PiBTbG90W10pID0+IHNldERyYWZ0KChkKSA9PiBmKFsuLi4o
-ZCA/PyBzYXZlZCldKSk7CiAgY29uc3QgbW92ZSA9IChpOiBudW1iZXIsIHRvOiBudW1iZXIpID0+
-IHVwZCgobCkgPT4geyBpZiAodG8gPCAwIHx8IHRvID49IGwubGVuZ3RoKSByZXR1cm4gbDsgY29u
-c3QgW3hdID0gbC5zcGxpY2UoaSwgMSk7IGwuc3BsaWNlKHRvLCAwLCB4KTsgcmV0dXJuIGw7IH0p
-OwogIGNvbnN0IHBhdGNoID0gKGk6IG51bWJlciwgcDogUGFydGlhbDxTbG90PikgPT4gdXBkKChs
-KSA9PiB7IGxbaV0gPSB7IC4uLmxbaV0sIC4uLnAgfTsgcmV0dXJuIGw7IH0pOwogIGNvbnN0IHJl
-bW92ZSA9IChpOiBudW1iZXIpID0+IHVwZCgobCkgPT4geyBsLnNwbGljZShpLCAxKTsgcmV0dXJu
-IGw7IH0pOwogIGNvbnN0IGFkZCA9ICh3OiBzdHJpbmcpID0+IHVwZCgobCkgPT4gWy4uLmwsIHsg
-dywgc2l6ZTogV0lER0VUU1t3XS5zaXplLCBoaWRkZW46IGZhbHNlIH1dKTsKICBjb25zdCBtaXNz
-aW5nID0gT2JqZWN0LmtleXMoV0lER0VUUykuZmlsdGVyKCh3KSA9PiAhbGF5b3V0LnNvbWUoKHMp
-ID0+IHMudyA9PT0gdykpOwoKICBmdW5jdGlvbiBsZWF2ZUVkaXQoKSB7CiAgICAvLyBhIHJlc3Rv
-cmVkIGRyYWZ0IG1heSBiZSBvZiBhbm90aGVyIHZpZXcgdGhhbiB0aGUgb25lIHRoZSBhZGRyZXNz
-IHBpY2tzOiBzdGF5IG9uIGl0CiAgICBpZiAoZWRpdD8udmlldyAmJiB2aWV3ICYmICF2aWV3Lmlz
-X2RlZmF1bHQgJiYgc3AuZ2V0KCJ2aWV3IikgIT09IHZpZXcuaWQpIHNldFBhcmFtKCJ2aWV3Iiwg
-dmlldy5pZCk7CiAgICBzZXREcmFmdChudWxsKTsgc2V0UHJldmlldyhmYWxzZSk7CiAgfQogIGFz
-eW5jIGZ1bmN0aW9uIHNhdmUoYXNOZXc6IHN0cmluZyB8IG51bGwpIHsKICAgIGlmICghZHJhZnQp
-IHJldHVybjsKICAgIHRyeSB7CiAgICAgIGNvbnN0IGlkID0gYXdhaXQgbXV0LnNhdmUubXV0YXRl
-QXN5bmMoeyBpZDogYXNOZXcgIT09IG51bGwgPyBudWxsIDogdmlldz8uaWQgPz8gbnVsbCwgbmFt
-ZTogYXNOZXcgPz8gdmlldz8ubmFtZSA/PyB0KCJtYWluVmlldyIpLCBsYXlvdXQ6IGRyYWZ0LCBt
-YWtlRGVmYXVsdDogYXNOZXcgPT09IG51bGwgJiYgIXZpZXcgfSk7CiAgICAgIGxlYXZlRWRpdCgp
-OyBzZXROYW1pbmcobnVsbCk7CiAgICAgIGlmIChhc05ldyAhPT0gbnVsbCkgc2V0UGFyYW0oInZp
-ZXciLCBpZCk7CiAgICAgIHRvYXN0KHQoInZpZXdTYXZlZCIpLCAib2siKTsKICAgIH0gY2F0Y2gg
-KGUpIHsgdG9hc3RFcnIoZSk7IH0KICB9CiAgYXN5bmMgZnVuY3Rpb24gY2FuY2VsKCkgewogICAg
-aWYgKGRpcnR5ICYmICEoYXdhaXQgYXNrKHQoImRpc2NhcmRDaGFuZ2VzIikpKSkgcmV0dXJuOwog
-ICAgbGVhdmVFZGl0KCk7CiAgfQogIGFzeW5jIGZ1bmN0aW9uIHJlc2V0KCkgewogICAgaWYgKCEo
-YXdhaXQgYXNrKHQoInJlc2V0TGF5b3V0USIpKSkpIHJldHVybjsKICAgIHNldERyYWZ0KERFRkFV
-TFRfTEFZT1VULm1hcCgocykgPT4gKHsgLi4ucyB9KSkpOwogIH0KICBhc3luYyBmdW5jdGlvbiBk
-ZWxldGVWaWV3KCkgewogICAgaWYgKCF2aWV3IHx8ICEoYXdhaXQgYXNrKGAke3QoImRlbGV0ZVZp
-ZXdRIil9IMKrJHt2aWV3Lm5hbWV9wrtgLCB0cnVlKSkpIHJldHVybjsKICAgIHRyeSB7IGF3YWl0
-IG11dC5yZW1vdmUubXV0YXRlQXN5bmModmlldy5pZCk7IHNldERyYWZ0KG51bGwpOyBzZXRQcmV2
-aWV3KGZhbHNlKTsgc2V0UGFyYW0oInZpZXciLCBudWxsKTsgdG9hc3QodCgiZGVsZXRlZCIpLCAi
-b2siKTsgfSBjYXRjaCAoZSkgeyB0b2FzdEVycihlKTsgfQogIH0KICBhc3luYyBmdW5jdGlvbiBy
-ZW5hbWUobmFtZTogc3RyaW5nKSB7CiAgICBpZiAoIXZpZXcpIHJldHVybjsKICAgIHRyeSB7IGF3
-YWl0IG11dC5zYXZlLm11dGF0ZUFzeW5jKHsgaWQ6IHZpZXcuaWQsIG5hbWUsIGxheW91dDogc2F2
-ZWQgfSk7IHNldE5hbWluZyhudWxsKTsgdG9hc3QodCgidmlld1NhdmVkIiksICJvayIpOyB9IGNh
-dGNoIChlKSB7IHRvYXN0RXJyKGUpOyB9CiAgfQoKICAvLyDilIDilIAgZHJhZyBhbmQgZHJvcCAo
-bW91c2UgLyB0b3VjaC1jYXBhYmxlIGJyb3dzZXJzKTsgYXJyb3cgYnV0dG9ucyBkbyB0aGUgc2Ft
-ZSBmcm9tIHRoZSBrZXlib2FyZCDilIDilIAKICBjb25zdCBkcmFnRnJvbSA9IHVzZVJlZjxudW1i
-ZXIgfCBudWxsPihudWxsKTsKICBjb25zdCBbb3Zlciwgc2V0T3Zlcl0gPSB1c2VTdGF0ZTxudW1i
-ZXIgfCBudWxsPihudWxsKTsKCiAgY29uc3Qgem4gPSAoejogeyBuYW1lX2FyOiBzdHJpbmc7IG5h
-bWVfZW46IHN0cmluZyB9KSA9PiAobGFuZyA9PT0gImFyIiA/IHoubmFtZV9hciA6IHoubmFtZV9l
-bik7CiAgY29uc3QgdG9vbGJhciA9ICgKICAgIDxkaXYgY2xhc3NOYW1lPSJkYXNoLXRvb2xzIG5v
-LXByaW50Ij4KICAgICAgPHNlbGVjdCBjbGFzc05hbWU9ImlucHV0IiB2YWx1ZT17em9uZUlkID8/
-ICIifSBvbkNoYW5nZT17KGUpID0+IHNldFBhcmFtKCJ6b25lIiwgZS50YXJnZXQudmFsdWUgfHwg
-bnVsbCl9IGFyaWEtbGFiZWw9e3QoInpvbmUiKX0gZGF0YS10ZXN0aWQ9ImRhc2gtem9uZSI+CiAg
-ICAgICAgPG9wdGlvbiB2YWx1ZT0iIj57dCgiYWxsWm9uZXMiKX08L29wdGlvbj4KICAgICAgICB7
-em9uZXMuZGF0YT8ubWFwKCh6KSA9PiA8b3B0aW9uIGtleT17ei5pZH0gdmFsdWU9e3ouaWR9Pnt6
-bih6KX08L29wdGlvbj4pfQogICAgICA8L3NlbGVjdD4KICAgICAgeyFkcmFmdCAmJiAodmlld3Mu
-ZGF0YT8ubGVuZ3RoID8/IDApID4gMCAmJiAoCiAgICAgICAgPHNlbGVjdCBjbGFzc05hbWU9Imlu
-cHV0IiB2YWx1ZT17dmlldz8uaWQgPz8gIiJ9IG9uQ2hhbmdlPXsoZSkgPT4gc2V0UGFyYW0oInZp
-ZXciLCBlLnRhcmdldC52YWx1ZSl9IGFyaWEtbGFiZWw9e3QoInZpZXciKX0gZGF0YS10ZXN0aWQ9
-ImRhc2gtdmlldyI+CiAgICAgICAgICB7dmlld3MuZGF0YSEubWFwKCh2KSA9PiA8b3B0aW9uIGtl
-eT17di5pZH0gdmFsdWU9e3YuaWR9Pnt2Lm5hbWV9e3YuaXNfZGVmYXVsdCA/IGAgKCR7dCgiZGVm
-YXVsdFZpZXciKX0pYCA6ICIifTwvb3B0aW9uPil9CiAgICAgICAgPC9zZWxlY3Q+CiAgICAgICl9
-CiAgICAgIHshZHJhZnQgJiYgPGJ1dHRvbiBjbGFzc05hbWU9ImJ0biIgZGlzYWJsZWQ9eyFjYW5F
-ZGl0fSBvbkNsaWNrPXsoKSA9PiBzZXREcmFmdChzYXZlZC5tYXAoKHMpID0+ICh7IC4uLnMgfSkp
-KX0gZGF0YS10ZXN0aWQ9ImRhc2gtZWRpdCI+PEljb24gbmFtZT0ic2V0dGluZ3MiIHNpemU9ezE2
-fSAvPnt0KCJjdXN0b21pemUiKX08L2J1dHRvbj59CiAgICA8L2Rpdj4KICApOwoKICBjb25zdCBm
-dyA9IGZpcmUuZGF0YTsKICByZXR1cm4gKAogICAgPFNoZWxsIHRpdGxlPXt0KCJkYXNoYm9hcmQi
-KX0gYWN0aW9ucz17dG9vbGJhcn0+CiAgICAgIHtjb25maXJtTm9kZX0KICAgICAge3ZpZXdzLmVy
-cm9yICYmICFjYW5FZGl0ICYmIDxFcnJvckJveCBlcnJvcj17dmlld3MuZXJyb3J9IG9uUmV0cnk9
-eygpID0+IHZpZXdzLnJlZmV0Y2goKX0gLz59CiAgICAgIHshZHJhZnQgJiYgPFF1aWNrRXF1aXBt
-ZW50U2VhcmNoIC8+fQogICAgICB7IWRyYWZ0ICYmICgKICAgICAgICA8ZGl2IGNsYXNzTmFtZT0i
-c2VncGlsbHMgdGFicyBkYXNoLXNlY3Rpb25zIiByb2xlPSJ0YWJsaXN0IiBhcmlhLWxhYmVsPXt0
-KCJkYXNoU2VjdGlvbiIpfSBzdHlsZT17eyBtYXJnaW5Cb3R0b206IDEyIH19IGRhdGEtdGVzdGlk
-PSJkYXNoLXNlY3Rpb25zIj4KICAgICAgICAgIHsoW251bGwsIC4uLnNlY3Rpb25zXSBhcyAoU2Vj
-dGlvbiB8IG51bGwpW10pLm1hcCgocykgPT4gKAogICAgICAgICAgICA8YnV0dG9uIGtleT17cyA/
-PyAiYWxsIn0gcm9sZT0idGFiIiBhcmlhLXNlbGVjdGVkPXtzZWN0aW9uID09PSBzfSBhcmlhLXBy
-ZXNzZWQ9e3NlY3Rpb24gPT09IHN9IG9uQ2xpY2s9eygpID0+IHNjb3BlLnNldCgiZGVwdCIsIHMp
-fSBkYXRhLXRlc3RpZD17YHNlY3Rpb24tJHtzID8/ICJhbGwifWB9PgogICAgICAgICAgICAgIDxJ
-Y29uIG5hbWU9e3MgPyBkZXB0SWNvbihzKSA6ICJkYXNoYm9hcmQifSBzaXplPXsxNn0gLz57cyA/
-IGRlcHROYW1lKHMpIDogdCgiYWxsRGVwdHMiKX0KICAgICAgICAgICAgPC9idXR0b24+CiAgICAg
-ICAgICApKX0KICAgICAgICA8L2Rpdj4KICAgICAgKX0KICAgICAge2Z3ICYmIDxwIGNsYXNzTmFt
-ZT0ibXV0ZWQiIHN0eWxlPXt7IG1hcmdpblRvcDogLTEwLCBtYXJnaW5Cb3R0b206IDEyIH19IGRh
-dGEtdGVzdGlkPSJ3ZWVrLXJhbmdlIj57dCgid2Vla1JhbmdlIil9OiB7dCgid2Vla0Zyb20iKX0g
-e2RmKGZ3LndlZWtfc3RhcnQpfSDigJQge3QoIndlZWtUbyIpfSB7ZGYoZncud2Vla19lbmQgPz8g
-YWRkRGF5cyhmdy53ZWtfc3RhcnQsIDYpKX08L3A+CiAgICAgIHt6b25lICYmICgKICAgICAgICA8
-bmF2IGNsYXNzTmFtZT0iY3J1bWJzIiBhcmlhLWxhYmVsPXt0KCJicmVhZGNydW1iIil9PgoKICAg
-ICAgICAgIDxidXR0b24gY2xhc3NOYW1lPSJsaW5rbGlrZSIgb25DbGljaz17KCkgPT4gc2V0UGFy
-YW0oInpvbmUiLCBudWxsKX0+e3QoImFsbFpvbmVzIil9PC9idXR0b24+PHNwYW4gYXJpYS1oaWRk
-ZW4+4qCuPC9zcGFuPgogICAgICAgICAgPExpbmsgdG89e2AuL2FkbWluL3pvbmUvJHt6b25lLmlk
-fWB9IGRhdGEtdGVzdGlkPSJkYXNoLXpvbmUtY3J1bWIiPnt6bih6b25lKX08L0xpbms+CiAgICAg
-ICAgPC9uYXY+CiAgICAgICl9CgogICAgICB7ZHJhZnQgJiYgKAogICAgICAgIDxkaXYgY2xhc3NO
-YW1lPSJjYXJkIGdsYXNzIGRhc2gtZWRpdCBuby1wcmludCIgcm9sZT0icmVnaW9uIiBhcmlhLWxh
-YmVsPXt0KCJjdXN0b21pemUiKX0gZGF0YS10ZXN0aWQ9ImRhc2gtZWRpdGJhciI+CiAgICAgICAg
-ICA8ZGl2IHN0eWxlPXt7IGRpc3BsYXk6ICJmbGV4IiwgZ2FwOiA4LCBmbGV4V3JhcDogIndyYXAi
-LCBhbGlnbkl0ZW1zOiAiY2VudGVyIiB9fT4KICAgICAgICAgICAgPGI+e3ByZXZpZXcgPyB0KCJw
-cmV2aWV3aW5nIikgOiB0KCJlZGl0aW5nVmlldyIpfToge3ZpZXc/Lm5hbWUgPz8gdCgibWFpblZp
-ZXciKX08L2I+CiAgICAgICAgICAgIHtkaXJ0eSAmJiA8c3BhbiBjbGFzc05hbWU9InBpbGwgcC13
-YXJuIj57dCgidW5zYXZlZCIpfTwvc3Bhbj59CiAgICAgICAgICAgIDxzcGFuIHN0eWxlPXt7IGZs
-ZXg6IDEgfX0gLz4KICAgICAgICAgICAgPGJ1dHRvbiBjbGFzc05hbWU9ImJ0biIgYXJpYS1wcmVz
-c2VkPXtwcmV2aWV3fSBvbkNsaWNrPXsoKSA9PiBzZXRQcmV2aWV3KCFwcmV2aWV3KX0gZGF0YS10
-ZXN0aWQ9ImRhc2gtcHJldmlldyI+e3ByZXZpZXcgPyB0KCJiYWNrVG9FZGl0IikgOiB0KCJwcmV2
-aWV3Iil9PC9idXR0b24+CiAgICAgICAgICAgIDxidXR0b24gY2xhc3NOYW1lPSJidG4iIG9uQ2xp
-Y2s9e3Jlc2V0fSBkYXRhLXRlc3RpZD0iZGFzaC1yZXNldCI+e3QoInJlc2V0RGVmYXVsdCIpfTwv
-YnV0dG9uPgogICAgICAgICAgICA8YnV0dG9uIGNsYXNzTmFtZT0iYnRuIiBvbkNsaWNrPXtjYW5j
-ZWx9IGRhdGEtdGVzdGlkPSJkYXNoLWNhbmNlbCI+e3QoImNhbmNlbCIpfTwvYnV0dG9uPgogICAg
-ICAgICAgICA8YnV0dG9uIGNsYXNzTmFtZT0iYnRuIiBkaXNhYmxlZD17IWNhbkVkaXR9IG9uQ2xp
-Y2s9eygpID0+IHNldE5hbWluZygibmV3Iil9IGRhdGEtdGVzdGlkPSJkYXNoLXNhdmUtbmV3Ij57
-dCgic2F2ZUFzTmV3Iil9PC9idXR0b24+CiAgICAgICAgICAgIDxidXR0b24gY2xhc3NOYW1lPSJi
-dG4gcHJpIiBkaXNhYmxlZD17bXV0LnNhdmUuaXNQZW5kaW5nIHx8ICFjYW5FZGl0fSBvbkNsaWNr
-PXsoKSA9PiBzYXZlKG51bGwpfSBkYXRhLXRlc3RpZD0iZGFzaC1zYXZlIj57dCgic2F2ZSIpfTwv
-YnV0dG9uPgogICAgICAgICAgPC9kaXY+CiAgICAgICAgICB7IXByZXZpZXcgJiYgbWlzc2luZy5s
-ZW5ndGggPiAwICYmICgKICAgICAgICAgICAgPGRpdiBjbGFzc05hbWU9ImRhc2gtYWRkIiBkYXRh
-LXRlc3RpZD0iZGFzaC1saWJyYXJ5Ij4KICAgICAgICAgICAgICA8c3BhbiBjbGFzc05hbWU9ImNv
-ZGUiPnt0KCJhZGRXaWRnZXQiKX06PC9zcGFuPgogICAgICAgICAgICAgIHtHUk9VUFMubWFwKChn
-KSA9PiBtaXNzaW5nLmZpbHRlcigodykgPT4gV0lER0VUU1t3XS5ncm91cCA9PT0gZykubWFwKCh3
-KSA9PiAoCiAgICAgICAgICAgICAgICA8YnV0dG9uIGtleT17d30gY2xhc3NOYW1lPSJjaGlwIiBv
-bkNsaWNrPXsoKSA9PiBhZGQodyl9IGRhdGEtdGVzdGlkPXtgYWRkLSR7d31gfT48SWNvbiBuYW1l
-PSJwbHVzIiBzaXplPXsxNH0gLz57dChXSURHRVRTW3ddLnRpdGxlKX08L2J1dHRvbj4KICAgICAg
-ICAgICAgICApKSl9CiAgICAgICAgICAgIDwvZGl2PgogICAgICAgICAgKX0KICAgICAgICAgIHsh
-cHJldmlldyAmJiB2aWV3ICYmICgKICAgICAgICAgICAgPGRpdiBzdHlsZT17eyBkaXNwbGF5OiAi
-ZmxleCIsIGdhcDogOCwgZmxleFdyYXA6ICJ3cmFwIiB9fT4KICAgICAgICAgICAgICA8YnV0dG9u
-IGNsYXNzTmFtZT0iYnRuIiBvbkNsaWNrPXsoKSA9PiBzZXROYW1pbmcoInJlbmFtZSIpfT57dCgi
-cmVuYW1lVmlldyIpfTwvYnV0dG9uPgogICAgICAgICAgICAgIHshdmlldy5pc19kZWZhdWx0ICYm
-IDxidXR0b24gY2xhc3NOYW1lPSJidG4iIG9uQ2xpY2s9eygpID0+IG11dC5tYWtlRGVmYXVsdC5t
-dXRhdGUodmlldy5pZCwgeyBvbkVycm9yOiB0b2FzdEVyciwgb25TdWNjZXNzOiAoKSA9PiB0b2Fz
-dCh0KCJ2aWV3U2F2ZWQiKSwgIm9rIikgfSl9IGRhdGEtdGVzdGlkPSJkYXNoLW1ha2UtZGVmYXVs
-dCI+e3QoIm1ha2VEZWZhdWx0Iil9PC9idXR0b24+fQogICAgICAgICAgICAgIDxidXR0b24gY2xh
-c3NOYW1lPSJidG4gZGFuZ2VyIiBvbkNsaWNrPXtkZWxldGVWaWV3fSBkYXRhLXRlc3RpZD0iZGFz
-aC1kZWxldGUiPnt0KCJkZWxldGVWaWV3Iil9PC9idXR0b24+CiAgICAgICAgICAgIDwvZGl2Pgog
-ICAgICAgICAgKX0KICAgICAgICA8L2Rpdj4KICAgICAgKX0KCiAgICAgIDxkaXYgY2xhc3NOYW1l
-PSJkZ3JpZCIgZGF0YS10ZXN0aWQ9ImRhc2gtZ3JpZCIgZGF0YS1kaXNjPXtzZWN0aW9uID8/IHVu
-ZGVmaW5lZH0+CiAgICAgICAge3Nob3duLm1hcCgocywgaSkgPT4gewogICAgICAgICAgY29uc3Qg
-ZGVmID0gV0lER0VUU1tzLnddOwogICAgICAgICAgaWYgKCFkZWYgfHwgKHMuaGlkZGVuICYmICFl
-ZGl0aW5nKSkgcmV0dXJuIG51bGw7CiAgICAgICAgICByZXR1cm4gKAogICAgICAgICAgICA8c2Vj
-dGlvbiBrZXk9e3Mud30gY2xhc3NOYW1lPXtgY2FyZCBnbGFzcyB3aWRnZXQgdy0ke3Muc2l6ZX0g
-JHtzLmhpZGRlbiA/ICJpcy1oaWRkZW4iIDogIiJ9ICR7b3ZlciA9PT0gaSA/ICJkcm9wIiA6ICIi
-fWB9IGRhdGEtdGVzdGlkPXtgdy0ke3Mud31gfSBhcmlhLWxhYmVsPXt0KGRlZi50aXRsZSl9CiAg
-ICAgICAgICAgICAgZHJhZ2dhYmxlPXtlZGl0aW5nfSBvbkRyYWdTdGFydD17KGUpID0+IHsgZHJh
-Z0Zyb20uY3VycmVudCA9IGk7IGUuZGF0YVRyYW5zZmVyLmVmZmVjdEFsbG93ZWQgPSAibW92ZSI7
-IGUuZGF0YVRyYW5zZmVyLnNldERhdGEoInRleHQvcGxhaW4iLCBzLncpOyB9fQogICAgICAgICAg
-ICAgIG9uRHJhZ092ZXI9eyhlKSA9PiB7IGlmIChlZGl0aW5nICYmIGRyYWdGcm9tLmN1cnJlbnQg
-IT09IG51bGwpIHsgZS5wcmV2ZW50RGVmYXVsdCgpOyBzZXRPdmVyKGkpOyB9IH19IG9uRHJhZ0xl
-YXZlPXsoKSA9PiBzZXRPdmVyKG51bGwpfQogICAgICAgICAgICAgIG9uRHJvcD17KGUpID0+IHsg
-ZS5wcmV2ZW50RGVmYXVsdCgpOyBpZiAoZHJhZ0Zyb20uY3VycmVudCAhPT0gbnVsbCkgbW92ZShk
-cmFnRnJvbS5jdXJyZW50LCBpKTsgZHJhZ0Zyb20uY3VycmVudCA9IG51bGw7IHNldE92ZXIobnVs
-bCk7IH19CiAgICAgICAgICAgICAgb25EcmFnRW5kPXsoKSA9PiB7IGRyYWdGcm9tLmN1cnJlbnQg
-PSBudWxsOyBzZXRPdmVyKG51bGwpOyB9fT4KICAgICAgICAgICAgICA8aDMgY2xhc3NOYW1lPSJ0
-dGwiPntlZGl0aW5nICYmIDxzcGFuIGNsYXNzTmFtZT0iZ3JpcCIgYXJpYS1oaWRkZW4gdGl0bGU9
-e3QoImRyYWdUb01vdmUiKX0+4qC/PC9zcGFuPn08SWNvbiBuYW1lPXtkZWYuaWNvbn0gc2l6ZT17
-MTZ9IC8+IHt0KGRlZi50aXRsZSl9CiAgICAgICAgICAgICAgICB7ZGVmLmRpc2MgIT09ICJhbGwi
-ICYmIDxpIGNsYXNzTmFtZT17YHdkaXNjICR7ZGVmLmRpc2N9YH0gdGl0bGU9e3QoZGVmLmRpc2Mg
-PT09ICJmaXJlIiA/ICJzZWNfZmlyZSIgOiAic2VjX2NvbGQiKX0gYXJpYS1sYWJlbD17dChkZWYu
-ZGlzYyA9PT0gImZpcmUiID8gInNlY19maXJlIiA6ICJzZWNfY29sZCIpfSByb2xlPSJpbWciIC8+
-fQogICAgICAgICAgICAgICAge3MuaGlkZGVuICYmIDxzcGFuIGNsYXNzTmFtZT0icGlsbCBwLW5v
-bmUiPnt0KCJoaWRkZW5XIil9PC9zcGFuPn08L2gzPgogICAgICAgICAgICAgIHtlZGl0aW5nICYm
-ICgKICAgICAgICAgICAgICAgIDxkaXYgY2xhc3NOYW1lPSJ3dG9vbHMiIHJvbGU9InRvb2xiYXIi
-IGFyaWEtbGFiZWw9e2Ake3QoImN1c3RvbWl6ZSIpfTogJHt0KGRlZi50aXRsZSl9YH0+CiAgICAg
-ICAgICAgICAgICAgIDxidXR0b24gY2xhc3NOYW1lPSJpYiIgb25DbGljaz17KCkgPT4gbW92ZShp
-LCBpIC0gMSl9IGRpc2FibGVkPXtpID09PSAwfSBhcmlhLWxhYmVsPXtgJHt0KCJtb3ZlVXAiKX06
-ICR7dChkZWYudGl0bGUpfWB9PuKGkTwvYnV0dG9uPgogICAgICAgICAgICAgICAgICA8YnV0dG9u
-IGNsYXNzTmFtZT0iaWIiIG9uQ2xpY2s9eygpID0+IG1vdmUoaSwgaSArIDEpfSBkaXNhYmxlZD17
-aSA9PT0gbGF5b3V0Lmxlbmd0aCAtIDF9IGFyaWEtbGFiZWw9e2Ake3QoIm1vdmVEb3duIil9OiAk
-e3QoZGVmLnRpdGxlKX1gfT7ihpM8L2J1dHRvbj4KICAgICAgICAgICAgICAgICAgPHNwYW4gY2xh
-c3NOYW1lPSJzZWdtaW5pIiByb2xlPSJncm91cCIgYXJpYS1sYWJlbD17dCgic2l6ZSIpfT4KICAg
-ICAgICAgICAgICAgICAgICB7U0laRVMubWFwKCh6KSA9PiA8YnV0dG9uIGtleT17en0gYXJpYS1w
-cmVzc2VkPXtzLnNpemUgPT09IHp9IG9uQ2xpY2s9eygpID0+IHBhdGNoKGksIHsgc2l6ZTogeiB9
-KX0gYXJpYS1sYWJlbD17YCR7dCgic2l6ZSIpfSAke3QoYHNpemVfJHt6fWAgYXMgVEtleSl9YH0+
-e3QoYHNpemVfJHt6fWAgYXMgVEtleSl9PC9idXR0b24+KX0KICAgICAgICAgICAgICAgICAgPC9z
-cGFuPgogICAgICAgICAgICAgICAgICA8YnV0dG9uIGNsYXNzTmFtZT0iaWIiIG9uQ2xpY2s9eygp
-ID0+IHBhdGNoKGksIHsgaGlkZGVuOiAhcy5oaWRkZW4gfSl9IGFyaWEtcHJlc3NlZD17cy5oaWRk
-ZW59IGFyaWEtbGFiZWw9e2Ake3MuaGlkZGVuID8gdCgic2hvdyIpIDogdCgiaGlkZSIpfTogJHt0
-KGRlZi50aXRsZSl9YH0+e3MuaGlkZGVuID8gIuKXjCIgOiAi4pePIn08L2J1dHRvbj4KICAgICAg
-ICAgICAgICAgICAgPGJ1dHRvbiBjbGFzc05hbWU9ImliIiBvbkNsaWNrPXsoKSA9PiByZW1vdmUo
-aSl9IGFyaWEtbGFiZWw9e2Ake3QoInJlbW92ZVciKX06ICR7dChkZWYudGl0bGUpfWB9IGRhdGEt
-dGVzdGlkPXtgcmVtb3ZlLSR7cy53fWB9PsOXPC9idXR0b24+CiAgICAgICAgICAgICAgICA8L2Rp
-dj4KICAgICAgICAgICAgICApfQogICAgICAgICAgICAgIDxkaXYgY2xhc3NOYW1lPXtlZGl0aW5n
-ID8gIndib2R5IGluZXJ0IiA6ICJ3Ym9keSJ9PntkZWYucmVuZGVyKGN0eCl9PC9kaXY+CiAgICAg
-ICAgICAgIDwvc2VjdGlvbj4KICAgICAgICAgICk7CiAgICAgICAgfSl9CiAgICAgIDwvZGl2Pgog
-ICAgICB7c2hvd24uZXZlcnkoKHMpID0+IHMuaGlkZGVuKSAmJiAhZWRpdGluZyAmJiA8cCBjbGFz
-c05hbWU9Im11dGVkIj57dCgibm9XaWRnZXRzIil9IDxidXR0b24gY2xhc3NOYW1lPSJsaW5rbGlr
-ZSIgZGlzYWJsZWQ9eyFjYW5FZGl0fSBvbkNsaWNrPXsoKSA9PiBzZXREcmFmdChzYXZlZC5tYXAo
-KHMpID0+ICh7IC4uLnMgfSkpKX0+e3QoImN1c3RvbWl6ZSIpfTwvYnV0dG9uPjwvcD59CgogICAg
-ICB7bmFtaW5nICYmIDxOYW1lRGlhbG9nIGluaXRpYWw9e25hbWluZyA9PT0gInJlbmFtZSIgPyB2
-aWV3Py5uYW1lID8/ICIiIDogIiJ9IHRpdGxlPXtuYW1pbmcgPT09ICJyZW5hbWUiID8gdCgicmVu
-YW1lVmlldyIpIDogdCgic2F2ZUFzTmV3Iil9IGJ1c3k9e211dC5zYXZlLmlzUGVuZGluZ30KICAg
-ICAgICBvbkNsb3NlPXsoKSA9PiBzZXROYW1pbmcobnVsbCl9IG9uU2F2ZT17KG4pID0+IChuYW1p
-bmcgPT09ICJyZW5hbWUiID8gcmVuYW1lKG4pIDogc2F2ZShuKSl9IC8+fQogICAgPC9TaGVsbD4K
-ICApOwp9CgpmdW5jdGlvbiBOYW1lRGlhbG9nKHsgaW5pdGlhbCwgdGl0bGUsIGJ1c3ksIG9uQ2xv
-c2UsIG9uU2F2ZSB9OiB7IGluaXRpYWw6IHN0cmluZzsgdGl0bGU6IHN0cmluZzsgYnVzeTogYm9v
-bGVhbjsgb25DbG9zZTogKCkgPT4gdm9pZDsgb25TYXZlOiAobjogc3RyaW5nKSA9PiB2b2lkIH0p
-IHsKICBjb25zdCB7IHQgfSA9IHVzZUkxOG4oKTsKICBjb25zdCBbbmFtZSwgc2V0TmFtZV0gPSB1
-c2VTdGF0ZShpbml0aWFsKTsKICBjb25zdCBvayA9IG5hbWUudHJpbSgpLmxlbmd0aCA+PSAxICYm
-IG5hbWUudHJpbSgpLmxlbmd0aCA8PSA2MDsKICByZXR1cm4gKAogICAgPE1vZGFsIHRpdGxlPXt0
-aXRsZX0gb25DbG9zZT17b25DbG9zZX0KICAgICAgZm9vdGVyPXs8PjxidXR0b24gY2xhc3NOYW1l
-PSJidG4iIG9uQ2xpY2s9e29uQ2xvc2V9Pnt0KCJjYW5jZWwiKX08L2J1dHRvbj48YnV0dG9uIGNs
-YXNzTmFtZT0iYnRuIHByaSIgZGlzYWJsZWQ9eyFvayB8fCBidXN5fSBvbkNsaWNrPXsoKSA9PiBv
-blNhdmUobmFtZS50cmltKCkpfSBkYXRhLXRlc3RpZD0idmlldy1uYW1lLXNhdmUiPnt0KCJzYXZl
-Iil9PC9idXR0b24+PC8+fT4KICAgICAgPEZpZWxkIGxhYmVsPXt0KCJ2aWV3TmFtZSIpfT4KICAg
-ICAgICA8aW5wdXQgY2xhc3NOYW1lPSJpbnB1dCIgYXV0b0ZvY3VzIG1heExlbmd0aD17NjB9IHZh
-bHVlPXtuYW1lfSBvbkNoYW5nZT17KGUpID0+IHNldE5hbWUoZS50YXJnZXQudmFsdWUpfSBkYXRh
-LXRlc3RpZD0idmlldy1uYW1lIgogICAgICAgICAgb25LZXlEb3duPXsoZSkgPT4geyBpZiAoZS5r
-ZXkgPT09ICJFbnRlciIgJiYgb2spIG9uU2F2ZShuYW1lLnRyaW0oKSk7IH19IC8+PC9GaWVsZD4K
-ICAgIDwvTW9kYWw+CiAgKTsKfQo=
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { unitDepts, useDepartments, useScope } from "../../lib/filters";
+import { Shell } from "../../components/Shell";
+import { ErrorBox, Field, Modal, useConfirm, useErrorToast, useToast } from "../../components/ui";
+import { Icon } from "../../components/icons";
+import { QuickEquipmentSearch } from "../../components/QuickEquipmentSearch";
+import { useDashboard, useStoreStatus, useZones } from "../../lib/api";
+import { useCaptureWeeks, useWeekly } from "../../lib/maint";
+import { useAuth } from "../../lib/auth";
+import { cleanLayout, useDashViewMutations, useDashViews, useMaintDashboard, type DashView, type Size, type Slot } from "../../lib/dashboard";
+import { useI18n, type TKey } from "../../lib/i18n";
+import { addDays } from "../../lib/week";
+import { DEFAULT_LAYOUT, GROUPS, WIDGETS, sectionLayout, type Ctx, type Section } from "./dashboard/widgets";
+
+const KNOWN = new Set(Object.keys(WIDGETS));
+const SIZES: Size[] = ["s", "m", "l"];
+let weeksCaptured = false;
+
+type Draft = { view: string | null; layout: Slot[] };
+const draftKey = (staff: string | undefined) => `fs-dash-draft-${staff}`;
+function readDraft(staff: string | undefined): Draft | null {
+  try {
+    const d = JSON.parse(sessionStorage.getItem(draftKey(staff)) ?? "null") as Draft | null;
+    return d && Array.isArray(d.layout) ? { view: d.view, layout: cleanLayout(d.layout, KNOWN) } : null;
+  } catch { return null; }
+}
+function keepDraft(staff: string | undefined, d: Draft | null) {
+  try { if (d) sessionStorage.setItem(draftKey(staff), JSON.stringify(d)); else sessionStorage.removeItem(draftKey(staff)); } catch { /* storage blocked: the draft lives on this screen only */ }
+}
+
+/** Admin dashboard built from widgets. Views (which widgets, order, size, hidden) are saved per user in the database,
+    so they follow the user to every device. Changing a view never changes operational data.
+    URL: ?zone=<id> (filter, kept by every drill-down link) & view=<id> & section=fire|refrigeration|ac (only that section's widgets). */
+export default function Dashboard() {
+  const { t, df, lang } = useI18n();
+  const [sp, setSp] = useSearchParams();
+  const zones = useZones();
+  const zoneId = sp.get("zone");
+  const zone = zones.data?.find((z) => z.id === zoneId) ?? null;
+  const depts = useDepartments();
+  // sections: fire safety + every equipment department (before migration 34 only refrigeration / AC, which the database accepts then)
+  const units = unitDepts(depts.data).filter((d) => d.configurable !== false || d.code === "refrigeration" || d.code === "ac");
+  const sections: Section[] = ["fire", ...units.map((d) => d.code)];
+  const scope = useScope(depts.isLoading ? undefined : sections);
+  const section = scope.dept as Section | null;
+  const deptName = (c: string) => { const d = depts.data?.find((x) => x.code === c); return d ? (lang === "ar" ? d.name_ar : d.name_en) : t(`tab_${c}` as TKey); };
+  const deptIcon = (c: string) => (c === "fire" ? "flame" : units.find((d) => d.code === c)?.icon ?? "wrench");
+  const { staff } = useAuth();
+  // non-null = edit mode. Kept for this tab until saved or cancelled: opening another screen, "back" or a refresh must not lose it
+  const [edit, setEdit] = useState<Draft | null>(() => readDraft(staff?.id));
+  const draft = edit?.layout ?? null;
+  const fire = useDashboard(zoneId); const maint = useMaintDashboard(zoneId, true, !draft && section && section !== "fire" ? section : null); const stores = useStoreStatus(); const weekly = useWeekly(null);
+  // finished weeks are archived when the admin opens the app, once per app start (Weekly does it on every visit)
+  const capture = useCaptureWeeks();
+  useEffect(() => { if (!weeksCaptured) { weeksCaptured = true; capture.mutate(undefined, { onError: () => { weeksCaptured = false; } }); } }, []);
+  const views = useDashViews(); const mut = useDashViewMutations();
+  const toast = useToast(); const toastErr = useErrorToast(); const { ask, node: confirmNode } = useConfirm();
+
+  const view: DashView | null = useMemo(() => {
+    const l = views.data ?? [];
+    if (edit) return l.find((v) => v.id === edit.view) ?? null;      // a draft belongs to the view it was started from
+    return l.find((v) => v.id === sp.get("view")) ?? l.find((v) => v.is_default) ?? l[0] ?? null;
+  }, [views.data, sp, edit]);
+  const saved: Slot[] = useMemo(() => (view ? cleanLayout(view.layout, KNOWN) : DEFAULT_LAYOUT), [view]);
+
+  const setDraft = (d: Slot[] | null | ((x: Slot[] | null) => Slot[])) => setEdit((e) => {
+    const layout = typeof d === "function" ? d(e?.layout ?? null) : d;
+    return layout && { view: e ? e.view : view?.id ?? null, layout };
+  });
+  const [preview, setPreview] = useState(false);
+  const [naming, setNaming] = useState<null | "new" | "rename">(null);
+  const editing = draft !== null && !preview;
+  const layout = draft ?? saved;
+  const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
+  // without the saved views, "save" would create a second default view: no customizing until they have loaded
+  const canEdit = views.data !== undefined;
+  const gone = !!edit?.view && canEdit && !views.data!.some((v) => v.id === edit.view);   // its view was deleted meanwhile
+  useEffect(() => { if (gone) setEdit(null); }, [gone]);
+  useEffect(() => { keepDraft(staff?.id, dirty ? edit : null); }, [staff?.id, dirty, edit]);
+  useEffect(() => {
+    if (!dirty) return;
+    const stay = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener("beforeunload", stay);
+    return () => window.removeEventListener("beforeunload", stay);
+  }, [dirty]);
+
+  const setParam = (k: string, v: string | null) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n, { replace: true }); };
+  const ctx: Ctx = { zone, fire, maint, stores, zones: zones.data ?? [], weekly, disc: draft ? null : section, units };
+  // a section shows only its own widgets; customizing always works on the whole view
+  const shown = section && !draft ? sectionLayout(layout, section) : layout;
+
+  // ── edit operations (all on the draft; nothing is stored until Save) ──
+  const upd = (f: (l: Slot[]) => Slot[]) => setDraft((d) => f([...(d ?? saved)]));
+  const move = (i: number, to: number) => upd((l) => { if (to < 0 || to >= l.length) return l; const [x] = l.splice(i, 1); l.splice(to, 0, x); return l; });
+  const patch = (i: number, p: Partial<Slot>) => upd((l) => { l[i] = { ...l[i], ...p }; return l; });
+  const remove = (i: number) => upd((l) => { l.splice(i, 1); return l; });
+  const add = (w: string) => upd((l) => [...l, { w, size: WIDGETS[w].size, hidden: false }]);
+  const missing = Object.keys(WIDGETS).filter((w) => !layout.some((s) => s.w === w));
+
+  function leaveEdit() {
+    // a restored draft may be of another view than the one the address picks: stay on it
+    if (edit?.view && view && !view.is_default && sp.get("view") !== view.id) setParam("view", view.id);
+    setDraft(null); setPreview(false);
+  }
+  async function save(asNew: string | null) {
+    if (!draft) return;
+    try {
+      const id = await mut.save.mutateAsync({ id: asNew !== null ? null : view?.id ?? null, name: asNew ?? view?.name ?? t("mainView"), layout: draft, makeDefault: asNew === null && !view });
+      leaveEdit(); setNaming(null);
+      if (asNew !== null) setParam("view", id);
+      toast(t("viewSaved"), "ok");
+    } catch (e) { toastErr(e); }
+  }
+  async function cancel() {
+    if (dirty && !(await ask(t("discardChanges")))) return;
+    leaveEdit();
+  }
+  async function reset() {
+    if (!(await ask(t("resetLayoutQ")))) return;
+    setDraft(DEFAULT_LAYOUT.map((s) => ({ ...s })));
+  }
+  async function deleteView() {
+    if (!view || !(await ask(`${t("deleteViewQ")} «${view.name}»`, true))) return;
+    try { await mut.remove.mutateAsync(view.id); setDraft(null); setPreview(false); setParam("view", null); toast(t("deleted"), "ok"); } catch (e) { toastErr(e); }
+  }
+  async function rename(name: string) {
+    if (!view) return;
+    try { await mut.save.mutateAsync({ id: view.id, name, layout: saved }); setNaming(null); toast(t("viewSaved"), "ok"); } catch (e) { toastErr(e); }
+  }
+
+  // ── drag and drop (mouse / touch-capable browsers); arrow buttons do the same from the keyboard ──
+  const dragFrom = useRef<number | null>(null);
+  const [over, setOver] = useState<number | null>(null);
+
+  const zn = (z: { name_ar: string; name_en: string }) => (lang === "ar" ? z.name_ar : z.name_en);
+  const toolbar = (
+    <div className="dash-tools no-print">
+      <select className="input" value={zoneId ?? ""} onChange={(e) => setParam("zone", e.target.value || null)} aria-label={t("zone")} data-testid="dash-zone">
+        <option value="">{t("allZones")}</option>
+        {zones.data?.map((z) => <option key={z.id} value={z.id}>{zn(z)}</option>)}
+      </select>
+      {!draft && (views.data?.length ?? 0) > 0 && (
+        <select className="input" value={view?.id ?? ""} onChange={(e) => setParam("view", e.target.value)} aria-label={t("view")} data-testid="dash-view">
+          {views.data!.map((v) => <option key={v.id} value={v.id}>{v.name}{v.is_default ? ` (${t("defaultView")})` : ""}</option>)}
+        </select>
+      )}
+      {!draft && <button className="btn" disabled={!canEdit} onClick={() => setDraft(saved.map((s) => ({ ...s })))} data-testid="dash-edit"><Icon name="settings" size={16} />{t("customize")}</button>}
+    </div>
+  );
+
+  const fw = fire.data;
+  return (
+    <Shell title={t("dashboard")} actions={toolbar}>
+      {confirmNode}
+      {views.error && !canEdit && <ErrorBox error={views.error} onRetry={() => views.refetch()} />}
+      {!draft && <QuickEquipmentSearch />}
+      {!draft && (
+        <div className="segpills tabs dash-sections" role="tablist" aria-label={t("dashSection")} style={{ marginBottom: 12 }} data-testid="dash-sections">
+          {([null, ...sections] as (Section | null)[]).map((s) => (
+            <button key={s ?? "all"} role="tab" aria-selected={section === s} aria-pressed={section === s} onClick={() => scope.set("dept", s)} data-testid={`section-${s ?? "all"}`}>
+              <Icon name={s ? deptIcon(s) : "dashboard"} size={16} />{s ? deptName(s) : t("allDepts")}
+            </button>
+          ))}
+        </div>
+      )}
+      {fw && <p className="muted" style={{ marginTop: -10, marginBottom: 12 }} data-testid="week-range">{t("weekRange")}: {t("weekFrom")} {df(fw.week_start)} — {t("weekTo")} {df(fw.week_end ?? addDays(fw.week_start, 6))}</p>}
+      {zone && (
+        <nav className="crumbs" aria-label={t("breadcrumb")}>
+          <button className="linklike" onClick={() => setParam("zone", null)}>{t("allZones")}</button><span aria-hidden>›</span>
+          <Link to={`/admin/zone/${zone.id}`} data-testid="dash-zone-crumb">{zn(zone)}</Link>
+        </nav>
+      )}
+
+      {draft && (
+        <div className="card glass dash-edit no-print" role="region" aria-label={t("customize")} data-testid="dash-editbar">
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <b>{preview ? t("previewing") : t("editingView")}: {view?.name ?? t("mainView")}</b>
+            {dirty && <span className="pill p-warn">{t("unsaved")}</span>}
+            <span style={{ flex: 1 }} />
+            <button className="btn" aria-pressed={preview} onClick={() => setPreview(!preview)} data-testid="dash-preview">{preview ? t("backToEdit") : t("preview")}</button>
+            <button className="btn" onClick={reset} data-testid="dash-reset">{t("resetDefault")}</button>
+            <button className="btn" onClick={cancel} data-testid="dash-cancel">{t("cancel")}</button>
+            <button className="btn" disabled={!canEdit} onClick={() => setNaming("new")} data-testid="dash-save-new">{t("saveAsNew")}</button>
+            <button className="btn pri" disabled={mut.save.isPending || !canEdit} onClick={() => save(null)} data-testid="dash-save">{t("save")}</button>
+          </div>
+          {!preview && missing.length > 0 && (
+            <div className="dash-add" data-testid="dash-library">
+              <span className="code">{t("addWidget")}:</span>
+              {GROUPS.map((g) => missing.filter((w) => WIDGETS[w].group === g).map((w) => (
+                <button key={w} className="chip" onClick={() => add(w)} data-testid={`add-${w}`}><Icon name="plus" size={14} />{t(WIDGETS[w].title)}</button>
+              )))}
+            </div>
+          )}
+          {!preview && view && (
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button className="btn" onClick={() => setNaming("rename")}>{t("renameView")}</button>
+              {!view.is_default && <button className="btn" onClick={() => mut.makeDefault.mutate(view.id, { onError: toastErr, onSuccess: () => toast(t("viewSaved"), "ok") })} data-testid="dash-make-default">{t("makeDefault")}</button>}
+              <button className="btn danger" onClick={deleteView} data-testid="dash-delete">{t("deleteView")}</button>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="dgrid" data-testid="dash-grid" data-disc={section ?? undefined}>
+        {shown.map((s, i) => {
+          const def = WIDGETS[s.w];
+          if (!def || (s.hidden && !editing)) return null;
+          return (
+            <section key={s.w} className={`card glass widget w-${s.size} ${s.hidden ? "is-hidden" : ""} ${over === i ? "drop" : ""}`} data-testid={`w-${s.w}`} aria-label={t(def.title)}
+              draggable={editing} onDragStart={(e) => { dragFrom.current = i; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", s.w); }}
+              onDragOver={(e) => { if (editing && dragFrom.current !== null) { e.preventDefault(); setOver(i); } }} onDragLeave={() => setOver(null)}
+              onDrop={(e) => { e.preventDefault(); if (dragFrom.current !== null) move(dragFrom.current, i); dragFrom.current = null; setOver(null); }}
+              onDragEnd={() => { dragFrom.current = null; setOver(null); }}>
+              <h3 className="ttl">{editing && <span className="grip" aria-hidden title={t("dragToMove")}>⠿</span>}<Icon name={def.icon} size={16} /> {t(def.title)}
+                {def.disc !== "all" && <i className={`wdisc ${def.disc}`} title={t(def.disc === "fire" ? "sec_fire" : "sec_cold")} aria-label={t(def.disc === "fire" ? "sec_fire" : "sec_cold")} role="img" />}
+                {s.hidden && <span className="pill p-none">{t("hiddenW")}</span>}</h3>
+              {editing && (
+                <div className="wtools" role="toolbar" aria-label={`${t("customize")}: ${t(def.title)}`}>
+                  <button className="ib" onClick={() => move(i, i - 1)} disabled={i === 0} aria-label={`${t("moveUp")}: ${t(def.title)}`}>↑</button>
+                  <button className="ib" onClick={() => move(i, i + 1)} disabled={i === layout.length - 1} aria-label={`${t("moveDown")}: ${t(def.title)}`}>↓</button>
+                  <span className="segmini" role="group" aria-label={t("size")}>
+                    {SIZES.map((z) => <button key={z} aria-pressed={s.size === z} onClick={() => patch(i, { size: z })} aria-label={`${t("size")} ${t(`size_${z}` as TKey)}`}>{t(`size_${z}` as TKey)}</button>)}
+                  </span>
+                  <button className="ib" onClick={() => patch(i, { hidden: !s.hidden })} aria-pressed={s.hidden} aria-label={`${s.hidden ? t("show") : t("hide")}: ${t(def.title)}`}>{s.hidden ? "◌" : "●"}</button>
+                  <button className="ib" onClick={() => remove(i)} aria-label={`${t("removeW")}: ${t(def.title)}`} data-testid={`remove-${s.w}`}>×</button>
+                </div>
+              )}
+              <div className={editing ? "wbody inert" : "wbody"}>{def.render(ctx)}</div>
+            </section>
+          );
+        })}
+      </div>
+      {shown.every((s) => s.hidden) && !editing && <p className="muted">{t("noWidgets")} <button className="linklike" disabled={!canEdit} onClick={() => setDraft(saved.map((s) => ({ ...s })))}>{t("customize")}</button></p>}
+
+      {naming && <NameDialog initial={naming === "rename" ? view?.name ?? "" : ""} title={naming === "rename" ? t("renameView") : t("saveAsNew")} busy={mut.save.isPending}
+        onClose={() => setNaming(null)} onSave={(n) => (naming === "rename" ? rename(n) : save(n))} />}
+    </Shell>
+  );
+}
+
+function NameDialog({ initial, title, busy, onClose, onSave }: { initial: string; title: string; busy: boolean; onClose: () => void; onSave: (n: string) => void }) {
+  const { t } = useI18n();
+  const [name, setName] = useState(initial);
+  const ok = name.trim().length >= 1 && name.trim().length <= 60;
+  return (
+    <Modal title={title} onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>{t("cancel")}</button><button className="btn pri" disabled={!ok || busy} onClick={() => onSave(name.trim())} data-testid="view-name-save">{t("save")}</button></>}>
+      <Field label={t("viewName")}>
+        <input className="input" autoFocus maxLength={60} value={name} onChange={(e) => setName(e.target.value)} data-testid="view-name"
+          onKeyDown={(e) => { if (e.key === "Enter" && ok) onSave(name.trim()); }} /></Field>
+    </Modal>
+  );
+}
