@@ -118,8 +118,14 @@ select pg_temp.expect((select inspection_date = public.cairo_today() and perform
 select pg_temp.expect(pg_temp.send(:'TECH3', pg_temp.pl('OF8', 'cccccccc-0000-4000-8000-000000000008', '{"offline_seconds": 60}')) ->> 'error' in ('STORE_NOT_ASSIGNED', 'STORE_NOT_FOUND'), 'the branch check is unchanged');
 -- an archived week counts the late one
 insert into public.weekly_snapshots(week_start, staff_id, discipline, staff_name, done, by_me, total, zones)
-  select public.week_start_of(public.cairo_today()) - 7, id, 'fire', full_name, 1, 1, 9, '{}' from public.staff where auth_user_id = :'TECH2'
-  on conflict (week_start, staff_id, discipline) do update set done = 1, by_me = 1, total = 9;
+  select public.week_start_of(public.cairo_today()) - 7, s.id, 'fire', s.full_name,
+    (select count(distinct i.store_code) from public.inspections i where i.tech_id = s.id
+      and i.inspection_date between public.week_start_of(public.cairo_today()) - 7 and public.week_start_of(public.cairo_today()) - 1),
+    (select count(distinct i.store_code) from public.inspections i where i.tech_id = s.id
+      and i.inspection_date between public.week_start_of(public.cairo_today()) - 7 and public.week_start_of(public.cairo_today()) - 1),
+    9, '{}' from public.staff s where auth_user_id = :'TECH2'
+  on conflict (week_start, staff_id, discipline) do update
+    set done = excluded.done, by_me = excluded.by_me, total = 9;
 select pg_temp.send(:'TECH2', pg_temp.pl('OF9', 'cccccccc-0000-4000-8000-000000000009', '{"offline_seconds": 604800}'));
 select pg_temp.expect((select w.done = n.c and w.by_me = n.c and n.c >= 2 and w.total = 9 from public.weekly_snapshots w,
     (select count(distinct store_code) c from public.inspections i join public.staff s on s.id = i.tech_id where s.auth_user_id = :'TECH2'
