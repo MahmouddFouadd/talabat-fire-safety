@@ -159,6 +159,7 @@ export default function App() {
           <Route path="/fire/new" element={<Only {...SCREENS["/fire/new"]}><FireReport /></Only>} />
           <Route path="/faults/new" element={<Only {...SCREENS["/faults/new"]}><ReportFault /></Only>} />
           <Route path="/faults/:id" element={<FridgeFaults><FaultPage /></FridgeFaults>} />
+          <Route path="/equipment" element={<Only {...SCREENS["/equipment"]}><EquipmentSearch /></Only>} />
           <Route path="/equipment-search" element={<Only {...SCREENS["/equipment-search"]}><EquipmentSearch /></Only>} />
           <Route path="/asset/:id" element={<Only {...SCREENS["/equipment-search"]}><AssetHistory /></Only>} />
           <Route path="/service/:id" element={<Only roles={["admin", "refrigeration_tech", "ac_tech"]} perm={["maintenance.perform", "audits.perform"]}><Service /></Only>} />

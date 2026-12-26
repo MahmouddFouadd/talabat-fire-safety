@@ -22,6 +22,7 @@ export const SCREENS = {
   "/inbox": { roles: ["technician", ...MAINT_ROLES] },
   "/faults": { roles: BUILTIN_MAINT, perm: ["faults.view"] },
   "/faults/new": { roles: ["branch_manager"], perm: ["faults.report"] },
+  "/equipment": { roles: BUILTIN_MAINT, perm: ["equipment.view", "equipment.history", "equipment.catalog", "equipment.register", "equipment.edit", "equipment.activate", "labels.print", "labels.templates"] },
   "/equipment-search": { roles: BUILTIN_MAINT, perm: ["equipment.view", "equipment.history"] },
   "/audits": { roles: BUILTIN_MAINT, perm: ["audits.view", "audits.perform"] },
   "/due": { roles: ["maintenance_manager"], perm: ["maintenance.view"] },

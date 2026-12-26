@@ -3,7 +3,10 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Shell } from "../../components/Shell";
 import { FilterBox } from "../../components/FilterBar";
 import { Empty, Field, Loaded } from "../../components/ui";
+import { Icon } from "../../components/icons";
 import { useI18n } from "../../lib/i18n";
+import { useAuth } from "../../lib/auth";
+import { useCan } from "../../lib/access";
 import { useCatalog } from "../../lib/catalog";
 import { useDeptInfo } from "../../lib/filters";
 import { isMissing, useEquipmentSearch, type SearchParams, type SearchRow } from "../../lib/history";
@@ -20,6 +23,7 @@ function UnitStatus({ r }: { r: SearchRow }) {
 /** Find any unit the user may see: by branch code, name / number / serial, type — or several at once. Filters live in the URL. */
 export default function EquipmentSearch() {
   const { t, lang, nf } = useI18n();
+  const { staff } = useAuth(); const can = useCan(); const admin = staff?.role === "admin";
   const [sp, setSp] = useSearchParams();
   const catalog = useCatalog(); const dinfo = useDeptInfo(); const when = useWhen();
   // typing is applied to the URL (and the server) after a short pause
@@ -59,8 +63,16 @@ export default function EquipmentSearch() {
   const clear = () => { setStore(""); setQ(""); setSp(new URLSearchParams(), { replace: true }); };
 
   return (
-    <Shell title={t("es_title")}>
+    <Shell title={t("equipmentHub")}>
       <div className="grid" style={{ maxWidth: 900 }}>
+        <section className="card glass" style={{ padding: 12, display: "flex", gap: 8, flexWrap: "wrap" }} data-testid="eq-tools">
+          {(can("equipment.register") || can("equipment.edit") || can("equipment.activate") || can("equipment.catalog")) && <Link className="btn" to="/admin/assets"><Icon name="fridge" size={16} />{t("maintEquipment")}</Link>}
+          {admin && <Link className="btn" to="/admin/equipment"><Icon name="equipment" size={16} />{t("equipment")}</Link>}
+          {can("faults.view") && <Link className="btn" to="/faults"><Icon name="wrench" size={16} />{t("fridgeFaults")}</Link>}
+          {(can("labels.print") || can("labels.templates")) && <Link className="btn" to="/admin/labels"><Icon name="qr" size={16} />{t("labels")}</Link>}
+          {(can("audits.view") || can("audits.perform")) && <Link className="btn" to="/audits"><Icon name="inspections" size={16} />{t("audits")}</Link>}
+          {admin && <Link className="btn" to="/admin/maintenance-settings"><Icon name="settings" size={16} />{t("maintSettings")}</Link>}
+        </section>
         <section className="card glass" style={{ padding: 14, display: "grid", gap: 10 }} data-testid="es-form">
           <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
             <Field label={t("es_store")} hint={t("es_storeHint")}>
