@@ -81,6 +81,8 @@ export default function Faults() {
     } catch (e) { toastErr(e); } finally { setExporting(false); }
   };
   const drop = (...ks: string[]) => { const n = new URLSearchParams(sp); ks.forEach((k) => n.delete(k)); setSp(n, { replace: true }); };
+  /** the branch manager's bar has no FilterBar: its "clear filters" removes every filter of the list, as it does for the other roles */
+  const clearAll = () => drop("dept", "category", "disc", "section", "zone", "store", "asset", "status", "repeat", "type", "from", "to", "by", "rfrom", "rto", "who", "page");
   /** a status tab always shows that status: filters that would hide it are cleared with it */
   const pickStatus = (k: string) => {
     const n = new URLSearchParams(sp); n.delete("repeat");
@@ -108,11 +110,13 @@ export default function Faults() {
           <button key={k} aria-pressed={!repeat && status === k} onClick={() => pickStatus(k)}>{t(l as TKey)}</button>
         ))}
       </div>
-      {staff?.role !== "branch_manager" ? <FilterBar sources={["assets"]} testId="faults-filter" extra={chips.length ? chips : undefined} />
+      {staff?.role !== "branch_manager" ? <FilterBar sources={["assets"]} testId="faults-filter" extra={chips.length ? chips : undefined}
+        moreCount={[status !== "active", repeat, f.type, !repeat && (f.from || f.to), f.by, !f.by && (f.rfrom || f.rto)].filter(Boolean).length}
+        moreKeys={["status", "repeat", "type", "from", "to", "by", "rfrom", "rto", "who"]} />
         : (chips.length > 0 || scope.active > 0) && (
           <div className="filterbar"><div className="filterbar-row" aria-label={t("activeFilters")} data-testid="faults-active">
             {chips}
-            {scope.active > 0 && <button type="button" className="btn ghost sm" onClick={scope.clear}><Icon name="x" size={14} />{t("clearFilters")}</button>}
+            <button type="button" className="btn ghost sm" onClick={clearAll} data-testid="faults-active-clear"><Icon name="x" size={14} />{t("clearFilters")}</button>
           </div></div>
         )}
       <Loaded of={scope.dept ? [list, cat] : [list]}>{() => !rows.length ? <Empty text={t("noFaults")} /> : (
