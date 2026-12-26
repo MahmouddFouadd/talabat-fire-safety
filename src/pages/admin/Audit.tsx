@@ -37,7 +37,7 @@ export default function Audit() {
     <Shell title={t("audit")}>
       <div className="filters">
         <FilterBox count={[entity, actor, store].filter(Boolean).length} onClear={() => setSp({}, { replace: true })} testId="audit-filter">
-        <select className="input" value={entity} onChange={(e) => set("entity", e.target.value)} aria-label={t("entity")}>
+        <select className="input" value={entity} onChange={(e) => set("entity", e.target.value)} aria-label={t("entity")} data-testid="audit-entity">
           {ENTITIES.map((e) => <option key={e} value={e}>{e ? entityName(e) : `${t("entity")}: ${t("all")}`}</option>)}
         </select>
         <select className="input" value={actor} onChange={(e) => set("actor", e.target.value)} aria-label={t("actor")} data-testid="audit-actor">
