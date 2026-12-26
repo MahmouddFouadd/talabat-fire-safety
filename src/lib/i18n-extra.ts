@@ -9,7 +9,7 @@ export const arExtra = {
   role_admin: "مدير النظام", role_technician: "فني كهرباء", role_branch_manager: "مدير فرع", role_refrigeration_tech: "فني تبريد", role_ac_tech: "فني تكييف",
   branch: "الفرع", branchHint: "مدير الفرع بيبلّغ عن أعطال معدات الفرع ده بس.", branchRequired: "اختار الفرع لمدير الفرع.",
   // equipment registry
-  maintEquipment: "سجل المعدات", fridgeEquipment: ".Chrome", acEquipment: "التكييفات", zoneTechs: "فنيين المناطق",
+  maintEquipment: "سجل المعدات", fridgeEquipment: "معدات التبريد", acEquipment: "التكييفات", zoneTechs: "فنيين المناطق",
   equipmentHub: "المعدات",
   t_RE: "تلاجة تبريد", t_FR: "تلاجة تجميد", t_WC: "غرفة تبريد", t_WF: "غرفة تجميد", t_FRESH: "غرفة فريش", t_AC: "تكييف",
   chooseBranch: "اختار الفرع", regHint: "دوس على الرقم عشان تسجّله للفرع. الرقم المسجّل لونه غامق — دوس عليه للتفاصيل. الرقم الفاضي بيتسجّل بعد ما تأكّد.",
@@ -17,7 +17,7 @@ export const arExtra = {
   assetHistoryKept: "تاريخ المعدة بيفضل محفوظ لو اتنقلت أو اتوقفت. المعدة اللي ليها تاريخ مينفعش تتمسح — اوقفها بدل كده.",
   refrigerationTechs: "فنيين التبريد", acTechs: "فنيين التكييف", zoneLimitReached: "المنطقة دي وصلت للحد الأقصى لفنيين القسم. تقدر تغيّر الحد من إعدادات الزون (للتبريد) أو إعدادات القسم.", maxRfTechs: "أقصى عدد فنيين تبريد", noLimit: "بدون حد", maxShort: "الحد", emptyNoLimit: "سيبها فاضية = بدون حد. مينفعش تقل عن عدد الفنيين المتعيّنين حاليًا.", addTech: "إضافة فني", removeTech: "إزالة",
   noTechs: "مفيش فني متعيّن", assignedZones: "المناطق المتعيّنة لك", noAssignment: "لسه مفيش منطقة متعيّنة لك. كلّم مدير النظام.", noBranch: "حسابك مش مربوط بفرع. كلّم مدير النظام.",
-  myBranch: "فرعي", myZone: "منطقتي", equipmentOf: ".Chrome", noEquipment: "مفيش معدات مسجّلة للفرع ده لسه.",
+  myBranch: "فرعي", myZone: "منطقتي", equipmentOf: "معدات", noEquipment: "مفيش معدات مسجّلة للفرع ده لسه.",
   weekRange: "الأسبوع", weekFrom: "من Saturday", weekTo: "للجمعة",
   reportFault: "بلّغ عن عطل", myReports: "بلاغاتي", fridgeFaults: "أعطال المعدات", acFaults: "أعطال التكييف", rfFaults: "أعطال التبريد", notifications: "الإشعارات",
   addPhoto: "صورة", removePhoto: "شيل الصورة", uploading: "بيرفع الصور…", sending: "بيبعت…", faultSent: "البلاغ اتبعت للفني والإدارة",
